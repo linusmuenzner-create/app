@@ -32,7 +32,26 @@ return [
     // Geheimer Schlüssel für die Cronjobs (cron.php?key=...). Mind. 32 Zeichen.
     'cron_key' => 'ÄNDERN-zufaellige-zeichen-3',
 
-    // Claude API (console.anthropic.com → API Keys). Leer lassen = KI aus, nur Regeln.
+    // ---------------------------------------------------------------------------
+    // KI-Anbieter: 'gemini' (Google, kostenloser Tarif möglich) oder 'claude' (Anthropic)
+    // Anleitung: docs/GEMINI.md
+    // ---------------------------------------------------------------------------
+    'ai_provider' => 'gemini',
+
+    // Google AI Studio → "Get API key" (aistudio.google.com/apikey)
+    'gemini_api_key' => '',
+
+    // Modelle: 'default' für Entscheidung/Coach, 'light' für kleine Aufgaben.
+    // Die "-latest"-Namen zeigen immer auf das aktuelle Modell. Prüfen: Profil → KI → "Verbindung testen".
+    'gemini_models' => [
+        'default' => 'gemini-flash-latest',
+        'light'   => 'gemini-flash-lite-latest',
+    ],
+
+    // Eigene Obergrenze pro Tag, damit du sicher im kostenlosen Kontingent bleibst
+    'gemini_daily_limit' => 40,
+
+    // Claude API (console.anthropic.com → API Keys). Nur nötig, wenn ai_provider = 'claude'.
     'anthropic_api_key' => '',
 
     // Welches Modell wofür (Variante B: Mix)

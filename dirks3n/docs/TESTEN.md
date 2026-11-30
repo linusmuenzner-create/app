@@ -68,6 +68,14 @@ Hake nach der Installation diese Punkte ab. Dauer: ca. 10 Minuten.
 - [ ] „Später“ (beim ersten Mal) überspringt den Chat; auf Heute bleibt der Hinweis „Ziele festlegen“.
 - [ ] „Neu planen“ auf Heute → der Plan bezieht sich auf deine Ziele.
 
+## 9. KI über Gemini
+- [ ] `config.php`: `ai_provider`, `gemini_api_key`, `gemini_models`, `gemini_daily_limit` eingetragen (docs/GEMINI.md).
+- [ ] Profil → **KI-Coach · Google Gemini** → „Verbindung testen“ → „Verbindung zu Gemini funktioniert“.
+- [ ] Heute → **Neu planen** → Plan kommt vom „Coach“ (nicht „Regeln“); Profil zeigt „Anfragen heute: 1 / 40“.
+- [ ] Ziel-Chat → Nachricht schicken → Antwort kommt von Gemini.
+- [ ] Profil → Datenschutz: Schalter „Körperfotos“ / „Essensfotos“ lassen sich an- und ausschalten.
+- [ ] (Optional) Falschen Schlüssel eintragen → „Verbindung testen“ meldet „API-Schlüssel prüfen“, Heute plant mit Regeln.
+
 ## Wenn etwas nicht klappt
 - Fehlertexte stehen in `private/logs/app.log` und `private/logs/php-error.log` (per FTP herunterladen).
 - Schick mir die letzten Zeilen (ohne Passwörter/Tokens), dann finden wir den Fehler.

@@ -108,17 +108,15 @@ final class Goals
         if ((int)Db::value('SELECT COUNT(*) FROM d3_chat_messages WHERE thread = ?', [self::THREAD]) >= self::MAX_TURNS * 2) {
             throw new InvalidArgumentException('Das Gespräch ist sehr lang geworden. Tippe auf „Neu beginnen“.');
         }
-        if (!Claude::available()) {
-            throw new InvalidArgumentException(Claude::configured()
-                ? 'Das KI-Monatsbudget ist aufgebraucht. Du kannst deine Ziele unter Profil von Hand eintragen.'
-                : 'Für den Ziel-Chat wird ein Claude-API-Schlüssel benötigt (config.php).');
+        if (!Ai::available()) {
+            throw new InvalidArgumentException('Der Coach ist gerade nicht verfügbar: ' . Ai::unavailableReason() . '.');
         }
         if (!Db::value('SELECT COUNT(*) FROM d3_chat_messages WHERE thread = ?', [self::THREAD])) {
             self::store('assistant', self::greeting(), null);
         }
         self::store('user', $text, null);
 
-        $res = Claude::structured('coach', self::systemPrompt(), [['type' => 'text', 'text' => self::transcript()]], self::schema(), 3000, 'low');
+        $res = Ai::structured('coach', self::systemPrompt(), [['type' => 'text', 'text' => self::transcript()]], self::schema(), 3000);
         if (!$res['ok']) {
             Db::run('DELETE FROM d3_chat_messages WHERE thread = ? ORDER BY id DESC LIMIT 1', [self::THREAD]);
             throw new InvalidArgumentException('Der Coach ist gerade nicht erreichbar (' . $res['error'] . '). Versuch es gleich nochmal.');
@@ -150,7 +148,7 @@ final class Goals
         }
         $ctx = [
             'heute' => today(),
-            'profil' => array_filter(Settings::profile(), fn($v) => $v !== null && $v !== ''),
+            'profil' => Ai::profileForPrompt(),
             'aktuelle_ziele' => self::forPrompt(),
         ];
         return "Kontext (JSON): " . json_encode($ctx, JSON_UNESCAPED_UNICODE) . "\n\nGespräch bisher:\n" . implode("\n", $lines)

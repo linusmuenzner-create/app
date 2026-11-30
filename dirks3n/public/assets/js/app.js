@@ -644,6 +644,28 @@
     </section>`;
   }
 
+  function aiCard(ai) {
+    const gem = ai.provider === 'gemini';
+    const status = ai.available ? `<span class="status good">${ico('check', 'sm')}Aktiv</span>` : `<span class="status warning">${ico('warn', 'sm')}Pause</span>`;
+    const usage = gem
+      ? `<dl class="kv" style="margin-bottom:6px"><dt>Anfragen heute</dt><dd>${fmt(ai.requests_today)} / ${fmt(ai.daily_limit)}</dd><dt>Modell</dt><dd style="overflow-wrap:anywhere">${esc(ai.model)}</dd></dl>
+         <div class="progress"><i style="width:${Math.min(100, (ai.requests_today / (ai.daily_limit || 1)) * 100)}%"></i></div>`
+      : `<dl class="kv" style="margin-bottom:6px"><dt>Budget diesen Monat</dt><dd>${fmt(ai.spent_usd, 2)} $ / ${fmt(ai.budget_usd, 2)} $</dd></dl>
+         <div class="progress"><i style="width:${Math.min(100, (ai.spent_usd / (ai.budget_usd || 1)) * 100)}%"></i></div>`;
+    const photos = Object.entries(ai.photo_labels || {}).map(([k, label]) => `<label class="toggle-row"><span>${esc(label)} an die KI senden</span>
+      <input type="checkbox" data-photo="${esc(k)}" ${ai.photo_consent && ai.photo_consent[k] ? 'checked' : ''}></label>`).join('');
+    return `<section class="card">
+        <div class="card-head"><div class="card-title">${ico('spark', 'sm')}KI-Coach · ${esc(ai.provider_label)}</div>${status}</div>
+        ${ai.reason ? `<div class="warn" style="margin:0 0 12px">${ico('warn', 'sm')}<span>${esc(ai.reason)}. Bis dahin plant dirks3n mit festen Regeln.</span></div>` : ''}
+        ${usage}
+        <button class="btn block" id="aiTest" type="button" style="margin-top:12px">${ico('refresh', 'sm')}Verbindung testen</button>
+        <div class="card-title" style="margin:16px 0 6px">${ico('target', 'sm')}Datenschutz</div>
+        <p class="small secondary" style="margin:0 0 8px">An die KI gehen nur Kennzahlen (Schlaf, HRV, Puls, Belastung), deine Ziele und Termin-Uhrzeiten – kein Name, keine Zugangsdaten, keine Arzt- oder Ortsnamen. Fotos nur, wenn du sie hier freigibst:</p>
+        ${photos}
+        ${gem ? '<p class="small muted" style="margin:10px 0 0">Kostenloser Gemini-Tarif: Google darf Eingaben laut Bedingungen zur Produktverbesserung nutzen und Menschen können sie lesen – für Nutzer in der EU gelten laut Bedingungen die strengeren Regeln des bezahlten Tarifs. Details: docs/GEMINI.md</p>' : ''}
+      </section>`;
+  }
+
   async function renderSettings() {
     $app.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
     let s;
@@ -699,12 +721,7 @@
         <div class="row"><button class="btn" id="showToken" type="button">Anzeigen</button><button class="btn" id="copyToken" type="button">Kopieren</button></div>
       </section>
 
-      <section class="card">
-        <div class="card-head"><div class="card-title">${ico('spark', 'sm')}Coach</div><span class="status ${s.ai.configured ? 'good' : 'none'}">${ico(s.ai.configured ? 'check' : 'dash', 'sm')}${s.ai.configured ? 'Aktiv' : 'Aus'}</span></div>
-        <dl class="kv" style="margin-bottom:6px"><dt>Budget diesen Monat</dt><dd>${fmt(s.ai.spent_usd, 2)} $ / ${fmt(s.ai.budget_usd, 2)} $</dd></dl>
-        <div class="progress"><i style="width:${Math.min(100, (s.ai.spent_usd / (s.ai.budget_usd || 1)) * 100)}%"></i></div>
-        <p class="small muted" style="margin:10px 0 0">${s.ai.configured ? 'Ist das Budget aufgebraucht, plant dirks3n mit festen Regeln weiter.' : 'Ohne API-Schlüssel plant dirks3n mit festen Regeln.'}</p>
-      </section>
+      ${aiCard(s.ai)}
 
       <section class="card">
         <div class="card-head"><div class="card-title">${ico('server', 'sm')}Server</div></div>
@@ -729,6 +746,15 @@
       try { await saveSettings(); const r = await api('calendar_sync', { method: 'POST' }); toast(r.message, 4500); } catch (ex) { toast(ex.message, 5000); }
       b.disabled = false;
     };
+    document.getElementById('aiTest').onclick = async (e) => {
+      const btn = e.currentTarget; btn.disabled = true;
+      try { const r = await api('ai_test', { method: 'POST' }); toast(r.message, 8000); } catch (ex) { toast(ex.message, 6000); }
+      btn.disabled = false;
+    };
+    $app.querySelectorAll('[data-photo]').forEach((cb) => cb.addEventListener('change', async () => {
+      try { await api('ai_photo_consent', { method: 'POST', body: { purpose: cb.dataset.photo, allowed: cb.checked } }); toast(cb.checked ? 'Freigegeben' : 'Nicht mehr freigegeben'); }
+      catch (ex) { cb.checked = !cb.checked; toast(ex.message, 5000); }
+    }));
     const gs = document.getElementById('gSync');
     if (gs) gs.onclick = async () => {
       gs.disabled = true; gs.innerHTML = '<span class="spinner" style="width:16px;height:16px;border-width:2px"></span> Lade …';
@@ -1153,7 +1179,7 @@
       ${d.goals.length ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('target', 'sm')}Aktuell gespeichert</div></div>${goalList(d.goals)}</section>` : ''}
       <div class="chat" id="chat"></div>
       <form class="composer" id="composer">
-        <textarea id="chatIn" rows="1" placeholder="${d.ai ? 'Schreib deine Ziele …' : 'KI nicht verfügbar'}" ${d.ai ? '' : 'disabled'} maxlength="1500"></textarea>
+        <textarea id="chatIn" rows="1" placeholder="${d.ai ? 'Schreib deine Ziele …' : esc(d.ai_reason || 'KI nicht verfügbar')}" ${d.ai ? '' : 'disabled'} maxlength="1500"></textarea>
         <button class="btn primary" type="submit" aria-label="Senden" ${d.ai ? '' : 'disabled'}>${ico('next')}</button>
       </form>`;
     drawChat(d.messages);

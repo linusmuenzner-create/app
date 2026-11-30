@@ -218,21 +218,20 @@ final class Exercises
     public static function translateInstructions(string $id): bool
     {
         $r = self::get($id);
-        if (!$r || $r['instructions_de'] || !Claude::available()) {
+        if (!$r || $r['instructions_de'] || !Ai::available()) {
             return false;
         }
         $steps = json_decode((string)$r['instructions'], true) ?: [];
         if (!$steps) {
             return false;
         }
-        $res = Claude::structured(
+        $res = Ai::structured(
             'translate',
             'Übersetze Übungsanleitungen aus dem Fitnessstudio ins Deutsche (du-Form, kurz, klar). Behalte die Anzahl der Schritte bei.',
             [['type' => 'text', 'text' => json_encode(['exercise' => $r['name'], 'steps' => $steps], JSON_UNESCAPED_UNICODE)]],
             ['type' => 'object', 'properties' => ['name_de' => ['type' => 'string'], 'steps' => ['type' => 'array', 'items' => ['type' => 'string']]],
              'required' => ['name_de', 'steps'], 'additionalProperties' => false],
-            2000,
-            'low'
+            2000
         );
         if (!$res['ok'] || empty($res['data']['steps'])) {
             return false;

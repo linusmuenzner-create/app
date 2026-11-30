@@ -35,6 +35,8 @@ dirks3n/
 │   │   ├── Aggregator.php    Tageswerte berechnen (ohne Doppelzählung)
 │   │   ├── Readiness.php     Bereitschafts-Score (ohne KI)
 │   │   ├── Decision.php      Trainingsentscheidung (KI, Fallback Regeln)
+│   │   ├── Ai.php            KI-Schicht (Anbieter wählbar, Foto-Freigaben, Datensparsamkeit)
+│   │   ├── Gemini.php        Google Gemini API (kostenloser Tarif, Limit-Schutz)
 │   │   ├── Claude.php        Claude-API per cURL + Kostenbremse
 │   │   ├── GoogleAuth.php    Google-Login (OAuth 2.0 + PKCE), Tokens verschlüsselt
 │   │   ├── GoogleHealth.php  Abruf Fitbit-Daten (v4), Nachladen, Speicherung
@@ -47,6 +49,7 @@ dirks3n/
 │   └── logs/ sessions/ uploads/ cache/
 └── docs/
     ├── ANLEITUNG.md        Installation auf ALL-INKL
+    ├── GEMINI.md           KI über Google Gemini (Schlüssel, Limits, Datenschutz)
     ├── GOOGLE-HEALTH.md    Fitbit Charge 6 über Google Health anbinden
     ├── KURZBEFEHL.md       iPhone-Kurzbefehl für Apple Health
     └── TESTEN.md           Test-Checkliste

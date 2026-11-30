@@ -38,7 +38,7 @@ final class Decision
         $result = null;
         $engine = 'rules';
         $aiError = null;
-        if (Claude::available()) {
+        if (Ai::available()) {
             $ai = self::askAi($ctx, $userNote);
             if ($ai['ok']) {
                 $result = self::sanitize($ai['data']);
@@ -50,12 +50,9 @@ final class Decision
         }
         if ($result === null) {
             $result = self::rules($ctx);
-            if ($aiError) {
-                $result['reasoning'] .= " (Regel-Modus: $aiError)";
-            } elseif (!Claude::configured()) {
-                $result['reasoning'] .= ' (Regel-Modus: kein KI-Schlüssel hinterlegt)';
-            } elseif (!Claude::available()) {
-                $result['reasoning'] .= ' (Regel-Modus: KI-Monatsbudget erreicht)';
+            $why = $aiError ?: Ai::unavailableReason();
+            if ($why !== '') {
+                $result['reasoning'] .= " (Regel-Modus: $why)";
             }
         }
 
@@ -106,7 +103,7 @@ final class Decision
         return [
             'day' => $day,
             'weekday' => ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'][(int)$d->format('N') - 1],
-            'profile' => array_filter(Settings::profile(), fn($v) => $v !== null && $v !== ''),
+            'profile' => Ai::profileForPrompt(),
             'goals' => Goals::forPrompt(),
             'constraints' => array_filter(Goals::constraints(), fn($v) => $v !== null && $v !== '' && $v !== 0),
             'readiness' => $readiness,
@@ -120,7 +117,7 @@ final class Decision
             ], $recent),
             'calendar' => [
                 'events' => array_map(fn($e) => [
-                    'title' => mb_substr($e['title'], 0, 60),
+                    'title' => self::eventLabel((string)$e['title']),
                     'from' => (int)$e['all_day'] ? 'ganztägig' : substr($e['start_at'], 11, 5),
                     'to' => (int)$e['all_day'] ? '' : substr($e['end_at'], 11, 5),
                 ], $events),
@@ -187,7 +184,22 @@ TXT;
             'additionalProperties' => false,
         ];
         $content = [['type' => 'text', 'text' => "Daten für heute (JSON):\n" . json_encode($payload, JSON_UNESCAPED_UNICODE)]];
-        return Claude::structured('decision', $system, $content, $schema, 4000, 'low');
+        return Ai::structured('decision', $system, $content, $schema, 4000);
+    }
+
+    /**
+     * Datensparsam: Termintitel nur weitergeben, wenn sie mit Sport zu tun haben.
+     * Alles andere wird zu "Termin" (keine Namen, Orte oder privaten Details an die KI).
+     */
+    public static function eventLabel(string $title): string
+    {
+        $t = mb_strtolower($title);
+        foreach (['fußball', 'fussball', 'training', 'spiel', 'match', 'turnier', 'lauf', 'run', 'gym', 'fitness', 'boxen', 'workout', 'sport', 'wettkampf', 'testspiel', 'pokal'] as $k) {
+            if (str_contains($t, $k)) {
+                return mb_substr($title, 0, 50);
+            }
+        }
+        return 'Termin';
     }
 
     private static function sanitize(array $r): array

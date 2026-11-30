@@ -120,13 +120,24 @@ try {
             if (GoogleAuth::configured()) GoogleAuth::disconnect();
             Http::json(['ok' => true, 'google' => GoogleHealth::statusInfo()]);
 
+        // ------------------------------------------------------------ KI-Einstellungen
+        case 'ai_test':
+            if ($method !== 'POST') Http::error('POST erwartet', 405);
+            Http::json(Ai::test() + ['ai' => Ai::info()]);
+
+        case 'ai_photo_consent':
+            if ($method !== 'POST') Http::error('POST erwartet', 405);
+            $b = Http::body();
+            Ai::setPhotoConsent((string)($b['purpose'] ?? ''), !empty($b['allowed']));
+            Http::json(['ai' => Ai::info()]);
+
         // ------------------------------------------------------------ Ziele (Ziel-Chat)
         case 'goals':
             requireGoals();
             $msgs = Goals::messages();
             Http::json(['goals' => Goals::active(), 'constraints' => Goals::constraints(), 'categories' => Goals::CATEGORIES,
                 'messages' => $msgs ?: [['id' => 0, 'role' => 'assistant', 'content' => Goals::greeting(), 'proposal' => null, 'at' => null]],
-                'ai' => Claude::available()]);
+                'ai' => Ai::available(), 'ai_reason' => Ai::unavailableReason()]);
 
         case 'goal_chat':
             requireGoals();
@@ -167,7 +178,7 @@ try {
             $row = Exercises::get($id);
             if (!$row) Http::error('Übung nicht gefunden', 404);
             Http::json(['exercise' => Exercises::present($row, true), 'progress' => Training::exerciseProgress($id),
-                'can_translate' => !$row['instructions_de'] && Claude::available()]);
+                'can_translate' => !$row['instructions_de'] && Ai::available()]);
 
         case 'exercise_pref':
             requireTraining();
@@ -277,12 +288,7 @@ function exerciseId($id): string
 
 function aiInfo(): array
 {
-    return [
-        'configured' => Claude::configured(),
-        'spent_usd' => round(Claude::monthSpendUsd(), 3),
-        'budget_usd' => Claude::budgetUsd(),
-        'decision_model' => Claude::model('decision'),
-    ];
+    return Ai::info();
 }
 
 function googleInfo(): array

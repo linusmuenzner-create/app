@@ -2,13 +2,13 @@
  * Speichert nur die App-Hülle (HTML/CSS/JS/Icons) für schnelles Starten.
  * Gesundheitsdaten (api.php) werden NIE zwischengespeichert.
  */
-const CACHE = 'dirks3n-shell-v6';
+const CACHE = 'dirks3n-shell-v7';
 const SHELL = [
   './',
   'index.html',
   'manifest.webmanifest',
-  'assets/css/app.css?v=6',
-  'assets/js/app.js?v=6',
+  'assets/css/app.css?v=7',
+  'assets/js/app.js?v=7',
   'assets/fonts/inter-latin.woff2',
   'assets/fonts/space-grotesk-latin.woff2',
   'assets/vendor/chart.umd.min.js?v=4.4.7',
