@@ -1,81 +1,105 @@
-# MVP testen – Checkliste
+# dirks3n testen – Checkliste
 
-Hake nach der Installation diese Punkte ab. Dauer: ca. 10 Minuten.
+Nach der Installation von oben nach unten abhaken. Dauer: ca. 30 Minuten (Fitbit-Verlauf und Lyfta
+laufen danach im Hintergrund weiter). Wenn etwas nicht klappt: Punkt notieren und mir schicken.
 
 ## 1. Login & Sicherheit
-- [ ] <https://dirks3n.munzner.net> → Login-Seite erscheint, Schloss im Browser.
-- [ ] `http://dirks3n.munzner.net` (ohne s) → leitet automatisch auf https um.
+- [ ] <https://dirks3n.munzner.net> → Login-Seite, Schloss im Browser.
+- [ ] `http://dirks3n.munzner.net` (ohne s) → leitet auf https um.
 - [ ] Falsches Passwort → „Benutzername oder Passwort falsch.“
-- [ ] <https://dirks3n.munzner.net/setup.php> → „Einrichtung bereits abgeschlossen“.
-- [ ] <https://dirks3n.munzner.net/../private/config.php> bzw. `/private/config.php` → **nicht erreichbar** (Fehler 403/404).
-- [ ] Profil → Server: PHP ✓, Laufzeit ✓, HTTPS ✓.
+- [ ] `/setup.php` → „Einrichtung bereits abgeschlossen“.
+- [ ] `/private/config.php` → **nicht erreichbar** (403/404).
+- [ ] `/cron.php` ohne `?key=` → „Falscher Schlüssel“.
+- [ ] `/google-webhook.php` im Browser → „POST erwartet“ (kein Inhalt sichtbar).
+- [ ] Profil → Server & Abruf: PHP ✓, Laufzeit ✓, HTTPS ✓.
 
-## 2. Datenempfang
-- [ ] Kurzbefehl „dirks3n Sync“ ausführen → Mitteilung „… Werte gespeichert“.
-- [ ] App öffnen → Heute: Schlaf, HRV, Ruhepuls, Schritte zeigen Werte.
-- [ ] Kurzbefehl nochmal ausführen → Werte bleiben gleich (keine Doppelzählung).
-- [ ] Unten auf der Heute-Seite: „Letzte Gesundheitsdaten: gerade eben“.
+## 2. Aussehen, Tabs, Logo
+- [ ] Unten 5 Tabs: Heute · Training · Yoga · Kalender · Statistik. Oben rechts Glocke, Sprechblase, Person.
+- [ ] iPhone auf Dunkelmodus stellen → dirks3n wird dunkel; zurück → hell.
+- [ ] Profil → Darstellung → „Dunkel“ / „Hell“ / „Automatisch“ funktioniert.
+- [ ] App neu zum Home-Bildschirm hinzufügen → neues Logo (Limette, „d3“).
 
-## 3. Tägliche Trainingsentscheidung
-- [ ] Heute → Karte „Dein Training“ zeigt Art, Intensität, Dauer, Uhrzeit, Begründung und Übungen.
-- [ ] Ohne API-Schlüssel steht am Ende der Begründung „(Regel-Modus …)“ – das ist richtig.
-- [ ] Mit API-Schlüssel: „Neu entscheiden“ → optional „Bin müde“ eingeben → neue Entscheidung „von der KI“.
-- [ ] Nach 3× „Neu entscheiden“ ist der Knopf weg (Kostenschutz).
-- [ ] Profil → KI: Kosten werden hochgezählt (pro Entscheidung ca. 0,01 $).
+## 3. Cronjob alle 5 Minuten
+- [ ] cron-job.org eingerichtet (ANLEITUNG Schritt 10), „Test-Lauf“ → Antwort z. B. „Fitbit (schnell): Fitbit aktuell“.
+- [ ] Nach 10 Minuten: Profil → Server & Abruf → „Cronjob zuletzt: vor x min“.
+- [ ] Cron-URL mit `&job=lyfta` / `&job=calendar` / `&job=habits` im Browser → jeweils eine Zeile Ergebnis.
 
-## 4. Dashboard / Statistik
-- [ ] Statistik → Woche / Monat / 3 Monate / Jahr umschalten.
-- [ ] Auf ein Diagramm tippen → Tooltip mit Datum und Wert.
-- [ ] „Als Tabelle“ aufklappen → Zahlen sichtbar.
-- [ ] Heute → Pfeil links → gestrige Werte (Tagesansicht).
+## 4. Fitbit (Google Health) & 5-Minuten-Daten
+- [ ] Profil → Fitbit → **Mit Google verbinden** → „Fitbit verbunden“ (alle Häkchen setzen).
+- [ ] Nach 1–3 Stunden: „Verlauf (90 Tage)“ = 100 %.
+- [ ] Heute: „Aktualisiert vor x min“. **Jetzt aktualisieren** → Meldung „Fitbit aktuell“.
+- [ ] Heute nach unten ziehen → „Loslassen zum Aktualisieren“ → lädt neu.
+- [ ] Zweimal innerhalb einer Minute aktualisieren → „Gerade erst aktualisiert“ (Schutz vor zu vielen Abrufen).
+- [ ] Kacheln SpO₂, Atemfrequenz, Hauttemperatur erscheinen (nach der ersten Nacht mit Uhr).
+- [ ] Kachel antippen → Tagesdetails (Schlafphasen, Puls je Minute, Schritte je Stunde).
+- [ ] In den Tagesdetails einen Schritte-Balken antippen → Puls dieser Stunde Minute für Minute; „Ganzer Tag“ zurück.
+- [ ] (Optional, Webhook) GOOGLE-HEALTH.md Teil D → Profil zeigt „Google-Webhook: zuletzt …“.
 
-## 5. Kalender & Cron
-- [ ] Profil → Kalender-Link einfügen → „Kalender jetzt laden“ → „X Termine geladen“.
-- [ ] Heute → Termine von heute sind sichtbar; die Entscheidung schlägt eine freie Uhrzeit vor.
-- [ ] Cron-URL im Browser aufrufen → Text mit „Kalender: …“ und „Entscheidung: …“.
+## 5. KI (Gemini)
+- [ ] Profil → KI-Coach → „Verbindung testen“ → „Verbindung zu Gemini funktioniert“.
+- [ ] Heute → **Neu planen** → Plan kommt vom „Coach“, Profil zeigt „Anfragen heute: 1 / 40“.
+- [ ] Datenschutz-Schalter Körper-/Essensfotos lassen sich schalten.
 
-## 6. Fitbit (Google Health)
-- [ ] Profil → Fitbit → **Mit Google verbinden** → nach dem Google-Login erscheint „Fitbit verbunden“.
-- [ ] Profil → Fitbit zeigt **Charge 6**, Akku und „Uhr → App“.
-- [ ] Heute: Schlaf, HRV, Ruhepuls, Schritte, Puls Ø kommen von Fitbit; Karte **„Puls heute“** zeigt den Tagesverlauf.
-- [ ] Statistik → **Herzfrequenz** zeigt Ø pro Tag mit Spanne.
-- [ ] Nach 1–3 Stunden: Profil → Fitbit → „Verlauf (90 Tage)“ steht auf **100 %**.
-- [ ] Cron-URL im Browser → Zeile „Fitbit: Fitbit-Daten aktualisiert (… Verlauf … %)“.
-- [ ] Ein Training, das Fitbit und Apple Health beide melden, erscheint nur **einmal**.
-- [ ] (Bei „Extern + Testing“, nach 7 Tagen) Gelber Hinweis „Neu verbinden“ → antippen → wieder verbunden.
+## 6. Lyfta
+- [ ] `lyfta_api_key` eingetragen (LYFTA.md) → Training → „Jetzt abrufen“ → „x Trainings aktualisiert“.
+- [ ] Profil → Lyfta zeigt Anzahl Trainings und Übungen.
+- [ ] Training-Tab: Uhrzeiten der Lyfta-Trainings stimmen (sonst `lyfta_time_utc` umstellen).
+- [ ] Ein Krafttraining, bei dem die Fitbit mitlief, erscheint **einmal** mit „Lyfta + Fitbit“.
+- [ ] Tagesplan mit Kraftübungen → **In Lyfta übernehmen** → in Lyfta unter Programme → „dirks3n“ ist die Vorlage.
+- [ ] Gewicht in der Vorlage entspricht deinem letzten Training (bzw. +2,5 kg, wenn du alle Wdh. geschafft hast).
 
-## 7. Training (Workout-Tracking)
-- [ ] `private/sql/update_003_training.sql` in phpMyAdmin ausgeführt (nur bei bestehender Installation).
-- [ ] Tab **Training** → „Plan für heute“ zeigt Übungen mit Bild, Sätzen × Wiederholungen und Gewicht
-      (beim ersten Mal „Startgewicht wählen“).
-- [ ] **Training starten** → Gewicht/Wiederholungen eintragen → ✓ → Pausentimer erscheint unten,
-      mit −15 s / +15 s / Weiter. Am Ende Signalton + „Nächster Satz!“ (Ton erst nach dem ersten Antippen).
-- [ ] Gewicht im ersten Satz ändern → wird in die folgenden leeren Sätze übernommen.
-- [ ] **Übung hinzufügen** → Suche „curl“ → Übung antippen → erscheint im Training.
-- [ ] **Fertig** → Zusammenfassung mit Volumen, Sätzen, Minuten und ggf. „Neuer Rekord“.
-- [ ] Nächster Plan mit derselben Übung: Gewicht steigt, wenn du alle Wiederholungen geschafft hast.
-- [ ] Übung antippen → Detailseite mit Bildern, Fortschritt (ab 2 Einheiten Diagramm), „Gerne / Lieber nicht“.
-- [ ] „Auf Deutsch übersetzen“ → Anleitung erscheint auf Deutsch (einmalig ca. 0,0003 $).
-- [ ] Bildschirm bleibt während des Trainings an (iPhone ab iOS 16.4).
+## 7. Training-Tab
+- [ ] 4 Wochen / 3 Monate / Jahr umschalten; Diagramm „Minuten pro Woche“ nach Art.
+- [ ] „Belastung akut/chronisch“ zeigt Verhältnis und Einschätzung.
+- [ ] Ein Training antippen → Puls je Minute, Pulszonen, Sätze mit 1RM, „Plan vs. gemacht“.
+- [ ] Eine Übung antippen → Verlauf (1RM, schwerster Satz, Volumen); 👍/👎 setzen.
+- [ ] Ein Lauf (Strava-App → Apple Health → Kurzbefehl) erscheint mit km, Pace und Puls.
 
-## 8. Ziel-Chat
-- [ ] `private/sql/update_004_goals.sql` in phpMyAdmin ausgeführt (nur bei bestehender Installation).
-- [ ] Abmelden und neu anmelden → es öffnet sich direkt **„Deine Ziele“** (nur solange noch keine Ziele gespeichert sind).
-- [ ] Ziel frei hineinschreiben, z. B. „5 km unter 20 Minuten und Muskeln aufbauen“ → der Coach fragt nach (Zeitraum, aktueller Stand, Beschwerden, Zeit pro Tag).
-- [ ] Nach ein paar Antworten erscheint ein **Vorschlag** mit nummerierten Zielen → **Ziele bestätigen**.
-- [ ] Heute zeigt die Karte **„Deine Ziele“**, Profil ebenso.
-- [ ] Profil → „Im Chat ändern“ → z. B. „Das Laufziel ist mir wichtiger, Muskelaufbau nur nebenbei“ → neuer Vorschlag → bestätigen.
-- [ ] „Später“ (beim ersten Mal) überspringt den Chat; auf Heute bleibt der Hinweis „Ziele festlegen“.
-- [ ] „Neu planen“ auf Heute → der Plan bezieht sich auf deine Ziele.
+## 8. Fußball, Kalender, Coach
+- [ ] Heute → „Spielst du Fußball?“ → Trainingstage + Spieltag eintragen → stehen jede Woche im Kalender (↻).
+- [ ] Kalender: Tag mit Spiel zeigt **MD**, Tag davor **MD-1**, danach **MD+1**.
+- [ ] „+ Termin“ → Fußballspiel morgen eintragen → Hinweis „Coach hat einen Vorschlag“ (falls der Plan anders wird)
+      → im Kalender/auf Heute: Grund, alt → neu, **Übernehmen** / **Ablehnen**.
+- [ ] Serien-Termin antippen → „Nur am … entfernen“ entfernt genau diesen einen Termin.
+- [ ] Coach-Chat (💬): „Samstag 15 Uhr Spiel, Donnerstag 19 Uhr Training“ → beide Termine eingetragen, im Chat bestätigt.
+- [ ] Coach-Chat: „Heute lieber Laufen statt Kraft“ → Plan wird **sofort** geändert, Kalender zeigt „Deine Änderung: … → …“.
+- [ ] Sonntag: Heute zeigt „Woche planen“ → öffnet den Coach mit vorbereitetem Text.
 
-## 9. KI über Gemini
-- [ ] `config.php`: `ai_provider`, `gemini_api_key`, `gemini_models`, `gemini_daily_limit` eingetragen (docs/GEMINI.md).
-- [ ] Profil → **KI-Coach · Google Gemini** → „Verbindung testen“ → „Verbindung zu Gemini funktioniert“.
-- [ ] Heute → **Neu planen** → Plan kommt vom „Coach“ (nicht „Regeln“); Profil zeigt „Anfragen heute: 1 / 40“.
-- [ ] Ziel-Chat → Nachricht schicken → Antwort kommt von Gemini.
-- [ ] Profil → Datenschutz: Schalter „Körperfotos“ / „Essensfotos“ lassen sich an- und ausschalten.
-- [ ] (Optional) Falschen Schlüssel eintragen → „Verbindung testen“ meldet „API-Schlüssel prüfen“, Heute plant mit Regeln.
+## 9. Yoga
+- [ ] Yoga-Tab: Einheit vom Coach (Fokus + Minuten); Fokus/Dauer umschalten ändert die Posen.
+- [ ] Pose in der Liste antippen → Strichfigur, Anleitung, „Leichter“-Variante.
+- [ ] **Einheit starten** (Ton an!) → Ansage der Pose, 10 s Vorbereitung, Signalton, Countdown mit Ring.
+- [ ] Seitige Posen: erst rechte, dann linke Seite (Figur gespiegelt).
+- [ ] Pause / Zurück / Überspringen funktionieren; Bildschirm bleibt an.
+- [ ] Nach dem Ende: „Geschafft!“ mit Serie; Training-Tab zeigt „Yoga · …“; Heute-Karte „Heute erledigt ✓“.
+- [ ] Beweglichkeitstest eintragen (z. B. Sitz-Reichweite) → zweiter Wert → Diagramm erscheint.
+
+## 10. Gewohnheiten
+- [ ] Profil → „Gewohnheiten verwalten“ → **Neu**: z. B. „Wasser“ 💧, täglich, Ziel 3 Liter, Erinnerung 09:00.
+- [ ] Weitere: „Dehnen“ an Mo/Mi/Fr morgens; „Lesen“ 3× pro Woche; „Yoga“ automatisch (Yoga gemacht).
+- [ ] Heute zeigt die Liste nach Tageszeit, „x von y erledigt“; ein Tipp hakt ab, nochmal tippen hebt auf.
+- [ ] Zähler +/− bei „Wasser“; bei 3 Liter wird es automatisch erledigt.
+- [ ] Nach einer Yoga-Einheit ist „Yoga“ automatisch abgehakt („automatisch“).
+- [ ] Gewohnheit antippen (Verwalten-Liste) → Serie, Erfolgsquote, 90-Tage-Kalender.
+- [ ] „Diesen Monat bisher ansehen“ → Quoten-Tabelle und Diagramm.
+- [ ] Monatsbericht sofort testen: Cron-URL mit `&job=report&force=1` → Glocke zeigt „Deine Gewohnheiten im …“.
+
+## 11. Mitteilungen (Push)
+- [ ] App vom **Home-Bildschirm** öffnen → Profil → **Mitteilungen aktivieren** → erlauben.
+- [ ] „Test senden“ → Mitteilung „Mitteilungen funktionieren 🎉“ erscheint (auch bei geschlossener App).
+- [ ] Gewohnheit mit Erinnerung auf in 5 Minuten stellen → Push kommt (innerhalb von 5–10 Minuten).
+- [ ] Mitteilung antippen → App öffnet die passende Seite.
+
+## 12. Statistik
+- [ ] Woche / Monat / 3 Mon. / Jahr / **Eigener** (Zeitraum wählen) funktionieren.
+- [ ] Karten zeigen Ø, min, max mit Datum und Vergleich zum Zeitraum davor.
+- [ ] „Auffällig“, „Bestwerte“ und (ab ca. 2 Wochen Daten) „Zusammenhänge“ erscheinen.
+- [ ] Balken/Punkt antippen → Tagesdetails dieses Tages.
+
+## 13. Ziele & Apple Health
+- [ ] Ziel-Chat (Profil → Ziele → „Im Chat ändern“) funktioniert wie bisher.
+- [ ] Kurzbefehl „dirks3n Sync“ → „… Werte gespeichert“; zweimal ausführen → keine doppelten Werte.
 
 ## Wenn etwas nicht klappt
 - Fehlertexte stehen in `private/logs/app.log` und `private/logs/php-error.log` (per FTP herunterladen).
-- Schick mir die letzten Zeilen (ohne Passwörter/Tokens), dann finden wir den Fehler.
+- Schick mir die letzten Zeilen (ohne Passwörter/Tokens/Schlüssel).

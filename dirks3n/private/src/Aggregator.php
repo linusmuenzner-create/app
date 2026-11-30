@@ -7,7 +7,7 @@ final class Aggregator
     /** Summen pro Tag (bei mehreren Quellen zählt die Quelle mit dem höchsten Wert → keine Doppelzählung) */
     private const SUM = ['steps', 'active_kcal', 'basal_kcal', 'exercise_min'];
     /** Durchschnitt pro Tag */
-    private const AVG = ['hrv', 'resting_hr'];
+    private const AVG = ['hrv', 'resting_hr', 'spo2', 'skin_temp', 'resp_rate'];
     /** Letzter Wert des Tages */
     private const LAST = ['weight', 'body_fat', 'vo2max'];
 
@@ -27,11 +27,18 @@ final class Aggregator
 
     /** Alle Tagesmetriken, die hier berechnet werden (zum Aufräumen alter Werte) */
     private const COMPUTED = [
-        'steps', 'active_kcal', 'basal_kcal', 'exercise_min', 'hrv', 'resting_hr', 'weight', 'body_fat', 'vo2max',
+        'steps', 'active_kcal', 'basal_kcal', 'exercise_min', 'hrv', 'resting_hr', 'spo2', 'skin_temp', 'resp_rate', 'weight', 'body_fat', 'vo2max',
         'hr_avg', 'hr_min', 'hr_max',
         'sleep_min', 'sleep_deep_min', 'sleep_rem_min', 'sleep_core_min', 'sleep_awake_min', 'sleep_inbed_min', 'sleep_bedtime',
-        'training_min', 'training_load', 'strength_min', 'workouts',
+        'training_min', 'training_load', 'strength_min', 'workouts', 'yoga_min', 'run_km',
     ];
+
+    /**
+     * Vorrang bei Überschneidungen (dasselbe Training aus mehreren Quellen):
+     * Lyfta (Sätze) und dirks3n-Yoga (Posen) haben die meisten Details, dann Fitbit, dann Apple Health.
+     * Puls kommt ohnehin aus den Minutenwerten der Uhr – egal welche Quelle gewinnt.
+     */
+    public const SOURCE_RANK = ['lyfta' => 0, 'dirks3n' => 1, 'google' => 2];
 
     /** Zu welchem Tag gehört ein Messwert? Schlaf zählt zum Aufwach-Tag. */
     public static function daysForSample(string $metric, DateTimeImmutable $start, DateTimeImmutable $end): array
@@ -180,34 +187,60 @@ final class Aggregator
         if (!$list) {
             return [];
         }
-        $out = ['training_min' => 0, 'training_load' => 0, 'strength_min' => 0, 'workouts' => count($list)];
+        $out = ['training_min' => 0, 'training_load' => 0, 'strength_min' => 0, 'workouts' => count($list), 'yoga_min' => 0, 'run_km' => 0];
         foreach ($list as $w) {
             $out['training_min'] += (float)$w['duration_min'];
             $out['training_load'] += (float)$w['load_score'];
             if ($w['category'] === 'strength') {
                 $out['strength_min'] += (float)$w['duration_min'];
             }
+            if ($w['category'] === 'mobility') {
+                $out['yoga_min'] += (float)$w['duration_min'];
+            }
+            if (self::isRun($w)) {
+                $out['run_km'] += (float)$w['distance_km'];
+            }
         }
         return array_map(fn($v) => round($v, 1), $out);
     }
 
+    public static function isRun(array $w): bool
+    {
+        return $w['category'] === 'cardio' && (float)($w['distance_km'] ?? 0) > 0.3
+            && preg_match('/lauf|run|jog|trail|laufband|treadmill/i', (string)$w['activity']) === 1;
+    }
+
     public static function dedupedWorkouts(string $from, string $to): array
     {
-        // Bei Überschneidungen gewinnt Fitbit (Google Health), danach das längere Training
-        $rows = Db::all('SELECT * FROM d3_workouts WHERE start_at >= ? AND start_at < ? ORDER BY (source = ?) DESC, duration_min DESC', [$from, $to, self::PRIMARY_SOURCE]);
+        $rows = Db::all('SELECT * FROM d3_workouts WHERE start_at >= ? AND start_at < ?', [$from, $to]);
+        usort($rows, function ($a, $b) {
+            $ra = self::SOURCE_RANK[$a['source']] ?? 9;
+            $rb = self::SOURCE_RANK[$b['source']] ?? 9;
+            return $ra <=> $rb ?: (float)$b['duration_min'] <=> (float)$a['duration_min'];
+        });
         $kept = [];
         foreach ($rows as $w) {
             $s = strtotime($w['start_at']);
             $e = strtotime($w['end_at']);
             $dup = false;
-            foreach ($kept as $k) {
+            foreach ($kept as &$k) {
                 $overlap = min($e, strtotime($k['end_at'])) - max($s, strtotime($k['start_at']));
-                if ($overlap > 0 && $overlap >= 0.5 * max(1, $e - $s)) {
+                $shorter = max(1, min($e - $s, strtotime($k['end_at']) - strtotime($k['start_at'])));
+                if ($overlap > 0 && $overlap >= 0.5 * $shorter) {
+                    // Fehlende Werte (Kalorien, Distanz, Ø-Puls) aus der doppelten Quelle übernehmen
+                    foreach (['energy_kcal', 'distance_km', 'avg_hr'] as $f) {
+                        if (($k[$f] ?? null) === null && ($w[$f] ?? null) !== null) {
+                            $k[$f] = $w[$f];
+                        }
+                    }
+                    $k['merged_sources'][] = $w['source'];
                     $dup = true;
                     break;
                 }
             }
+            unset($k);
             if (!$dup) {
+                $w['merged_sources'] = [];
                 $kept[] = $w;
             }
         }

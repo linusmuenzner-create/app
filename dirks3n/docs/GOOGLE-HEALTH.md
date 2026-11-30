@@ -103,11 +103,8 @@ Apple-Health-Daten. Einmal tippen, bei Google bestätigen – fertig, nichts geh
 
 ## Teil B – dirks3n vorbereiten
 
-### B1. Datenbank erweitern
-phpMyAdmin → deine Datenbank → Reiter **SQL** → Inhalt von **`private/sql/update_002_google.sql`**
-einfügen → **OK**. (Legt 4 neue Tabellen an und ergänzt die Trainings um den Ø-Puls.)
-
-> Neuinstallation? Dann ist alles schon in `schema.sql` enthalten – diesen Schritt überspringen.
+### B1. Datenbank
+Alles ist in `private/sql/schema.sql` enthalten (siehe ANLEITUNG, Schritt 2) – hier ist nichts extra zu tun.
 
 ### B2. Konfiguration ergänzen
 In **`private/config.php`** vor der letzten Zeile `];` einfügen (Vorlage: `config.sample.php`):
@@ -153,7 +150,14 @@ Neu sind u. a.: `public/google-connect.php`, `public/google-callback.php`,
 
 ## Wie es danach läuft
 
-- **Stündlich** (dein bestehender Cronjob) holt dirks3n die letzten 3 Tage neu und lädt fehlende ältere Tage nach.
+- **Alle 5 Minuten** (Cronjob über cron-job.org, siehe ANLEITUNG Schritt 10) holt dirks3n Puls (je Minute),
+  Schritte, Kalorien und Trainings von heute – ca. 5–7 kleine Anfragen.
+- **Stündlich** werden zusätzlich die letzten 3 Tage komplett neu geholt (Schlaf, HRV, Ruhepuls, SpO₂,
+  Hauttemperatur, Atemfrequenz, VO₂max) und fehlende ältere Tage nachgeladen.
+- **„Jetzt aktualisieren“** (oder auf Heute nach unten ziehen) macht sofort einen Schnellabruf (max. 1× pro Minute).
+- Wichtig: dirks3n sieht nur, was die **Uhr schon an die Fitbit-App** übertragen hat. Damit das oft passiert:
+  Fitbit-App im Hintergrund lassen (nicht wegwischen), Bluetooth an, „Hintergrundaktualisierung“ für die
+  Fitbit-App erlauben (iPhone: Einstellungen → Allgemein → Hintergrundaktualisierung), die App ab und zu öffnen.
 - **Fitbit hat Vorrang** vor Apple Health. Apple Health (Kurzbefehl) springt nur ein, wenn Fitbit für
   einen Tag nichts liefert – und liefert weiterhin z. B. dein Gewicht.
 - **Morgens:** Sobald Fitbit deinen Schlaf hat, erstellt dirks3n die Trainingsentscheidung.
@@ -173,7 +177,12 @@ Neu sind u. a.: `public/google-connect.php`, `public/google-callback.php`,
 | Schlaf mit Phasen (Tief/Leicht/REM/Wach) | ✅ | Nickerchen werden ignoriert |
 | Ruhepuls (täglich) | ✅ | |
 | HRV (täglich, RMSSD) | ✅ | **Nur nachts gemessen** – ohne ca. 3 h Schlaf kein Wert für den Tag |
-| Herzfrequenz | ✅ | gespeichert als 5-Minuten-Werte (Ø, min, max) |
+| Herzfrequenz | ✅ | gespeichert **je Minute** (Ø, min, max) – für Tages-, Stunden- und Trainingsansicht |
+| Schritte & aktive Kalorien je Stunde | ✅ | Tagesdetails in der Statistik |
+| SpO₂ (Sauerstoffsättigung, nachts) | ✅ | Tageswert |
+| Hauttemperatur (Abweichung zur Basis) | ✅ | nachts gemessen |
+| Atemfrequenz (im Schlaf) | ✅ | |
+| VO₂max / Cardio-Fitness | ✅ | Schätzung von Fitbit |
 | Schritte | ✅ | |
 | Trainings (Art, Dauer, kcal, Ø-Puls, Distanz) | ✅ | auch automatisch erkannte (SmartTrack) |
 | Kalorien (aktiv + Grundumsatz) | ✅ | |
@@ -195,6 +204,38 @@ Unter Profil → Fitbit zeigt dirks3n das tatsächlich gemeldete Gerät, den Akk
 | „Abruflimit erreicht“ (429) | Kein Problem – der nächste Cronjob macht weiter. |
 | „Google hat keinen Refresh-Token geschickt“ | <https://myaccount.google.com/permissions> → dirks3n entfernen → neu verbinden. |
 | Daten von heute fehlen | Fitbit-App auf dem iPhone öffnen (Uhr synchronisiert), dann Profil → Fitbit → **Abrufen**. |
-| Hinweis „Datenbank-Update 002 fehlt“ | Teil B1 ausführen. |
 
 Fehlerdetails stehen in `private/logs/app.log`.
+
+---
+
+## Teil D – Webhook (optional, für noch schnellere Daten)
+
+Der Cronjob alle 5 Minuten reicht völlig. Wer möchte, kann Google zusätzlich **sofort Bescheid geben
+lassen**, wenn neue Daten da sind (bei Google heißt das „Subscriber“). Laut Google gibt es diese
+Meldungen nur für **Schlaf, Schritte, Distanz, Stockwerke, Höhe und Gewicht** – Puls und HRV kommen
+weiterhin über den Cronjob.
+
+1. Geheimnis erzeugen: `openssl rand -hex 24` → in `config.php` eintragen:
+   `'google_webhook_secret' => 'DEIN-GEHEIMNIS',` → hochladen.
+2. Projektnummer nachsehen: Google Cloud Console → Dashboard → **Projektnummer** (nur Ziffern).
+3. Die Seite der API-Methode **projects.subscribers.create** in der Google-Health-Dokumentation öffnen
+   (developers.google.com/health → Reference → REST → projects.subscribers → create) und rechts
+   **„Try this API“** verwenden:
+   - `parent`: `projects/DEINE-PROJEKTNUMMER`
+   - Request body:
+   ```json
+   {
+     "endpointUri": "https://dirks3n.munzner.net/google-webhook.php",
+     "endpointAuthorization": { "secret": "Bearer DEIN-GEHEIMNIS" },
+     "subscriberConfigs": [ { "dataTypes": ["sleep", "steps"], "subscriptionCreatePolicy": "AUTOMATIC" } ]
+   }
+   ```
+   - „Execute“ → mit deinem Google-Konto (Projekt-Inhaber) anmelden.
+4. Google prüft dabei `google-webhook.php` (zwei Testaufrufe – mit Geheimnis antwortet dirks3n mit 201,
+   ohne mit 401). Antwort enthält `"state": "ACTIVE"` → fertig. ✅
+5. Kontrolle: Profil → Server & Abruf → „Google-Webhook: zuletzt …“ (sobald Google das erste Mal meldet).
+
+Die Meldung enthält **keine Gesundheitsdaten** – dirks3n holt die Daten danach selbst ab.
+Ohne Webhook funktioniert alles genauso, nur eben im 5-Minuten-Takt.
+

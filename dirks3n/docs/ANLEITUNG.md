@@ -34,8 +34,12 @@ Notiere sie kurz (z. B. in deinem Passwort-Manager). Sie kommen gleich in die Ko
 4. In der Liste bei der neuen Datenbank auf **phpMyAdmin** klicken und mit Datenbankname + Passwort anmelden.
 5. Links die Datenbank anklicken → oben Reiter **SQL**.
 6. Die Datei `private/sql/schema.sql` in deinem Editor öffnen, **alles** kopieren, in das SQL-Feld einfügen → **OK**.
-7. Links sollten jetzt 19 Tabellen erscheinen, die mit `d3_` beginnen. ✅
-   (Bei einer Neuinstallation sind damit alle Updates schon enthalten – die Dateien `update_00x_….sql` brauchst du dann **nicht**.)
+7. Links sollten jetzt **30 Tabellen** erscheinen, die mit `d3_` beginnen. ✅
+   (Neuinstallation: Es gibt keine einzelnen Update-Dateien mehr – `schema.sql` enthält alles.)
+
+> **Du hattest schon eine ältere Version installiert?** Dann vorher in phpMyAdmin alle Tabellen mit
+> `d3_` markieren → „Löschen“ (Drop). Danach `schema.sql` ausführen. Deine `config.php` bleibt gültig.
+> Fitbit musst du danach einmal neu verbinden (Profil → Fitbit), der Verlauf wird automatisch neu geladen.
 
 ---
 
@@ -53,8 +57,12 @@ Notiere sie kurz (z. B. in deinem Passwort-Manager). Sie kommen gleich in die Ko
 | `setup_key` | Geheimnis Nr. 1 |
 | `ingest_token` | Geheimnis Nr. 2 |
 | `cron_key` | Geheimnis Nr. 3 |
-| `anthropic_api_key` | erst mal leer lassen (Schritt 9) |
-| `ai_monthly_budget_usd` | `3.00` (deine Obergrenze) |
+| `gemini_api_key` | Schlüssel aus Google AI Studio (Schritt 9, docs/GEMINI.md) |
+| `encryption_key` | 64 Hex-Zeichen (`openssl rand -hex 32`) – für Fitbit-Tokens & Push-Schlüssel |
+| `google → client_id / client_secret` | siehe docs/GOOGLE-HEALTH.md |
+| `lyfta_api_key` | siehe docs/LYFTA.md |
+| `google_webhook_secret` | optional, siehe docs/GOOGLE-HEALTH.md |
+| `anthropic_api_key` | leer lassen (nur falls du statt Gemini Claude nutzt) |
 
 3. Speichern. **Wichtig:** Die Anführungszeichen `'…'` müssen stehen bleiben.
 
@@ -126,30 +134,34 @@ Notiere sie kurz (z. B. in deinem Passwort-Manager). Sie kommen gleich in die Ko
 
 ---
 
-## Schritt 9 – Claude-API-Schlüssel (für die KI)
+## Schritt 9 – KI-Schlüssel (Google Gemini, kostenlos)
 
-1. <https://console.anthropic.com> → Konto anlegen.
-2. **Billing / Plans** → Guthaben aufladen (z. B. 5 $). Zusätzlich unter **Limits** ein
-   **monatliches Ausgabenlimit** (z. B. 5 $) setzen – doppelte Sicherheit zur App-Grenze.
-3. **API Keys → Create Key** → Namen `dirks3n` → Schlüssel kopieren (beginnt mit `sk-ant-`).
-4. In `private/config.php` bei `anthropic_api_key` einfügen, Datei per FTP erneut hochladen.
-5. In der App „Neu entscheiden“ tippen → unten steht „Entschieden von der KI“. ✅
+Anleitung: **[GEMINI.md](GEMINI.md)**. Kurz: aistudio.google.com → „Get API key“ → in neuem Projekt
+erstellen → Schlüssel in `config.php` bei `gemini_api_key` eintragen → hochladen → in der App
+**Profil → KI-Coach → Verbindung testen**.
 
 > Den Schlüssel **nie** ins Frontend, in Chats oder in Git. Er liegt nur in `private/config.php`.
 
 ---
 
-## Schritt 10 – Cronjob einrichten
+## Schritt 10 – Cronjob einrichten (alle 5 Minuten)
 
-Der Cronjob ruft stündlich eine Adresse auf. Dabei lädt er den Kalender, erstellt bei Bedarf die
-Tagesentscheidung (spätestens um 10 Uhr, falls morgens keine Daten kamen) und räumt nachts auf.
+Ein einziger Cronjob erledigt alles. Bei jedem Aufruf prüft dirks3n selbst, was fällig ist:
+Fitbit-Schnellabruf (alle 5 Min.), kompletter Fitbit-Abruf (stündlich), Lyfta (alle 15 Min.),
+Kalender (stündlich), Tagesplan, Gewohnheits-Erinnerungen, Monatsbericht (am 1.), Aufräumen (nachts).
 
-1. KAS → **Tools** → **Cronjobs** → **Neuen Cronjob anlegen**.
-2. Protokoll/URL: `https://dirks3n.munzner.net/cron.php?key=GEHEIMNIS-NR-3`
-3. Zeit: **jede Stunde** (Minute z. B. `7`). Falls dein Tarif nur wenige Cronjobs erlaubt: mindestens
-   täglich um **10:07 Uhr**, dann kommt der Kalender nur einmal am Tag.
-4. Optional: E-Mail-Benachrichtigung **aus** (sonst bekommst du jede Stunde eine Mail).
-5. Test: Die URL im Browser öffnen → es erscheinen Zeilen wie „Kalender: …“, „Entscheidung: …“. ✅
+**Empfohlen: cron-job.org (kostenlos, alle 5 Minuten möglich)**
+1. <https://cron-job.org> → kostenloses Konto anlegen → **Cronjob erstellen**.
+2. Titel `dirks3n`, URL: `https://dirks3n.munzner.net/cron.php?key=GEHEIMNIS-NR-3`
+3. Ausführung: **Alle 5 Minuten**.
+4. Unter „Erweitert“: Timeout **30 Sekunden**, Benachrichtigungen nur **bei Fehlschlag**.
+5. Speichern → „Test-Lauf“ → Antwort enthält Zeilen wie „Fitbit (schnell): …“. ✅
+
+**Alternative ALL-INKL-KAS:** Tools → Cronjobs → gleiche URL. Je nach Tarif geht dort oft nur
+stündlich – das funktioniert auch, die Daten sind dann eben nur stündlich aktuell
+(plus „Jetzt aktualisieren“ in der App).
+
+> Der Cron-Schlüssel steht in der URL. Behandle die URL wie ein Passwort.
 
 ---
 
@@ -164,13 +176,23 @@ Tagesentscheidung (spätestens um 10 Uhr, falls morgens keine Daten kamen) und r
 1. Am Computer <https://calendar.google.com> → Zahnrad → **Einstellungen** → links deinen Kalender.
 2. Ganz unten **„Privatadresse im iCal-Format“** kopieren.
 
-Dann in dirks3n → **Profil → Kalender** den Link einfügen (ein Link pro Zeile) → **Kalender jetzt laden**.
+Dann in dirks3n → **Profil → Externe Kalender** den Link einfügen (ein Link pro Zeile) → **Kalender jetzt laden**.
 
 ---
 
 ## Schritt 12 – Kurzbefehl für Apple Health
 
-Siehe **[KURZBEFEHL.md](KURZBEFEHL.md)**.
+Siehe **[KURZBEFEHL.md](KURZBEFEHL.md)** (bringt u. a. deine Strava-Läufe über Apple Health in die App).
+
+---
+
+## Schritt 13 – Fitbit, Lyfta, Mitteilungen
+
+- Fitbit Charge 6: **[GOOGLE-HEALTH.md](GOOGLE-HEALTH.md)**
+- Lyfta (Krafttraining): **[LYFTA.md](LYFTA.md)**
+- iPhone-Mitteilungen (Erinnerungen, Coach, Monatsbericht): App **vom Home-Bildschirm** öffnen →
+  Profil → **Mitteilungen aktivieren** → erlauben → „Test senden“. Klappt ab iOS 16.4.
+  Details und Habits/Yoga: **[MODULE.md](MODULE.md)**
 
 ---
 
@@ -179,7 +201,7 @@ Siehe **[KURZBEFEHL.md](KURZBEFEHL.md)**.
 | Grenze | Wo sie dich betrifft | Lösung in dirks3n |
 |---|---|---|
 | PHP-Laufzeit (oft 30 s) | KI-Aufrufe dauern 5–20 s | `.user.ini` setzt 60 s; die KI-Anfrage bricht nach 55 s ab und dann greifen die Regeln |
-| Keine dauerhaften Prozesse | Nichts läuft „im Hintergrund“ | Cronjob jede Stunde + Entscheidung direkt nach dem Datenempfang |
+| Keine dauerhaften Prozesse | Nichts läuft „im Hintergrund“ | Cronjob alle 5 Minuten (cron-job.org) + Webhook + „Jetzt aktualisieren“ |
 | Upload-Größe | Fotos (spätere Module) | Fotos werden auf dem iPhone auf ca. 1024 px verkleinert, Limit 10 MB |
 | Arbeitsspeicher | große Datenmengen | Daten werden in Blöcken gespeichert; 256 MB reichen locker |
 | Cron-Anzahl je Tarif | Häufigkeit | Ein einziger Cronjob erledigt alles |
@@ -197,3 +219,6 @@ Siehe **[KURZBEFEHL.md](KURZBEFEHL.md)**.
 
 Neue Versionen: einfach die geänderten Dateien per FTP überschreiben. **`private/config.php` nie überschreiben.**
 Falls sich die Datenbank ändert, liefere ich ein kleines SQL-Update mit.
+
+Nach einem Update zeigt das iPhone manchmal noch die alte Oberfläche (Zwischenspeicher):
+App einmal komplett schließen und neu öffnen – beim zweiten Start ist die neue Version da.

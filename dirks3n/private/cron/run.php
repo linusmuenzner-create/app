@@ -1,7 +1,11 @@
 <?php
 /**
- * Cron-Aufgaben. Wird über public/cron.php (Web-Cronjob von ALL-INKL) aufgerufen
- * oder direkt per Kommandozeile:  php private/cron/run.php hourly
+ * Cron-Aufgaben. Ein einziger Aufruf alle 5 Minuten genügt (cron-job.org oder ALL-INKL):
+ *   https://dirks3n.munzner.net/cron.php?key=<cron_key>
+ * Jede Aufgabe prüft selbst, ob sie gerade fällig ist (Fitbit schnell alle 5 Min., Fitbit komplett stündlich,
+ * Lyfta alle 15 Min., Kalender stündlich, Erinnerungen, Monatsbericht, Aufräumen).
+ * Läuft auch stündlich (dann eben seltener aktuell). Kommandozeile: php private/cron/run.php tick
+ * Einzelne Aufgabe erzwingen: ?job=google | google_fast | lyfta | calendar | decision | habits | report | cleanup
  */
 declare(strict_types=1);
 
@@ -9,65 +13,116 @@ if (PHP_SAPI === 'cli' && !function_exists('cfg')) {
     require dirname(__DIR__) . '/src/bootstrap.php';
 }
 
+/** Ist seit dem letzten Lauf dieser Aufgabe genug Zeit vergangen? (merkt sich den Zeitpunkt) */
+function d3_due(string $task, int $minutes, bool $force = false): bool
+{
+    $last = Settings::get('cron_last_' . $task);
+    if (!$force && $last && strtotime((string)$last) > time() - $minutes * 60 + 30) {
+        return false;
+    }
+    Settings::set('cron_last_' . $task, now()->format('Y-m-d H:i:s'));
+    return true;
+}
+
 function d3_run_cron(string $job): string
 {
     @set_time_limit(150);
+    $started = microtime(true);
+    $limit = (int)ini_get('max_execution_time');
+    $budget = $limit > 0 ? max(15, $limit - 15) : 120;
+    $timeLeft = fn() => $budget - (microtime(true) - $started);
+    $job = $job === 'hourly' ? 'tick' : $job; // alter Name funktioniert weiter
+    $all = $job === 'tick';
     $log = [];
     $hour = (int)now()->format('G');
     $day = today();
+    $googleOk = GoogleAuth::configured() && (GoogleAuth::status()['status'] ?? '') === 'connected';
 
-    // 1) Kalender alle ~55 Minuten aktualisieren
-    if (in_array($job, ['hourly', 'calendar'], true)) {
-        $last = Db::value("SELECT MAX(received_at) FROM d3_sync_log WHERE kind = 'calendar'");
-        if ($job === 'calendar' || !$last || strtotime((string)$last) < time() - 55 * 60) {
-            try {
-                $r = Ics::syncAll();
-                $log[] = 'Kalender: ' . $r['message'];
-            } catch (Throwable $e) {
-                $log[] = 'Kalender-Fehler: ' . $e->getMessage();
-            }
-        } else {
-            $log[] = 'Kalender: noch aktuell';
+    // 1) Fitbit schnell (Puls, Schritte, Kalorien von heute) – alle 5 Minuten
+    if ($googleOk && ($job === 'google_fast' || ($all && d3_due('google_fast', 5)))) {
+        try {
+            $r = GoogleHealth::syncFast(20);
+            $log[] = 'Fitbit (schnell): ' . $r['message'] . " ({$r['requests']} Abrufe)";
+        } catch (Throwable $e) {
+            $log[] = 'Fitbit-Fehler: ' . $e->getMessage();
         }
     }
 
-    // 1b) Fitbit-Daten über Google Health holen (inkl. Nachladen früherer Tage)
-    if (in_array($job, ['hourly', 'google'], true) && GoogleAuth::configured() && Aggregator::hasTable('d3_oauth_tokens')) {
-        $st = GoogleAuth::status();
-        if ($st && $st['status'] === 'connected') {
-            try {
-                $limit = (int)ini_get('max_execution_time');
-                $budget = $limit > 0 ? max(10, min(40, $limit - 20)) : 40; // genug Zeit für den Rest des Cronjobs lassen
-                $r = GoogleHealth::sync($budget);
-                $log[] = 'Fitbit: ' . $r['message'] . " ({$r['days']} Tage, {$r['requests']} Abrufe, Verlauf {$r['backfill']} %)";
-            } catch (Throwable $e) {
-                $log[] = 'Fitbit-Fehler: ' . $e->getMessage();
-            }
-        } elseif ($st && $st['status'] === 'reauth') {
-            $log[] = 'Fitbit: Google-Verbindung abgelaufen – bitte in der App neu verbinden';
-        } else {
-            $log[] = 'Fitbit: nicht verbunden';
+    // 2) Fitbit komplett inkl. Nachladen früherer Tage – stündlich (bzw. bei Webhook-Meldung)
+    if ($googleOk && ($job === 'google' || ($all && $timeLeft() > 30 && (d3_due('google', 55) || Settings::get('google_dirty'))))) {
+        try {
+            Settings::set('google_dirty', false);
+            $r = GoogleHealth::sync((int)max(10, min(40, $timeLeft() - 20)));
+            $log[] = 'Fitbit: ' . $r['message'] . " ({$r['days']} Tage, {$r['requests']} Abrufe, Verlauf {$r['backfill']} %)";
+        } catch (Throwable $e) {
+            $log[] = 'Fitbit-Fehler: ' . $e->getMessage();
+        }
+    } elseif (!$googleOk && in_array($job, ['google', 'google_fast'], true)) {
+        $log[] = 'Fitbit: nicht verbunden';
+    }
+
+    // 3) Lyfta – alle 15 Minuten (1 Anfrage; erstes Mal kompletter Verlauf)
+    if (Lyfta::configured() && ($job === 'lyfta' || ($all && $timeLeft() > 15 && d3_due('lyfta', 15)))) {
+        try {
+            $r = Lyfta::sync(!Settings::get('lyfta_last_sync'));
+            $log[] = 'Lyfta: ' . $r['message'];
+        } catch (Throwable $e) {
+            $log[] = 'Lyfta-Fehler: ' . $e->getMessage();
         }
     }
 
-    // 2) Tagesentscheidung – falls noch keine da ist
-    if (in_array($job, ['hourly', 'decision'], true)) {
-        if (Decision::get($day)) {
-            $log[] = 'Entscheidung: existiert bereits';
-        } else {
+    // 4) Kalender – stündlich
+    if (Settings::calendarUrls() && ($job === 'calendar' || ($all && $timeLeft() > 10 && d3_due('calendar', 55)))) {
+        try {
+            $log[] = 'Kalender: ' . Ics::syncAll()['message'];
+        } catch (Throwable $e) {
+            $log[] = 'Kalender-Fehler: ' . $e->getMessage();
+        }
+    }
+
+    // 5) Tagesentscheidung – sobald Schlafdaten da sind (spätestens zur Deadline)
+    if ($job === 'decision' || $all) {
+        if (!Decision::get($day)) {
             $hasSleep = (Aggregator::dayValues($day)['sleep_min'] ?? 0) > 0;
             $deadline = (int)cfg('decision_deadline_hour', 10);
             if ($job === 'decision' || ($hasSleep && $hour >= 4) || $hour >= $deadline) {
                 $d = Decision::make($day);
                 $log[] = 'Entscheidung erstellt (' . $d['engine'] . '): ' . $d['kind'];
-            } else {
+                if ($d['train'] && Lyfta::configured() && self_has_lyfta_items($d)) {
+                    try {
+                        $log[] = 'Lyfta-Vorlage: ' . Lyfta::pushPlan($day)['message'];
+                    } catch (Throwable $e) {
+                        $log[] = 'Lyfta-Vorlage-Fehler: ' . $e->getMessage();
+                    }
+                }
+            } elseif ($job === 'decision') {
                 $log[] = "Entscheidung: warte auf Schlafdaten (spätestens $deadline Uhr)";
             }
         }
     }
 
-    // 3) Aufräumen (einmal pro Nacht um 3 Uhr)
-    if ($job === 'cleanup' || ($job === 'hourly' && $hour === 3)) {
+    // 6) Gewohnheiten: automatisch abhaken + Erinnerungen
+    if (Habits::available() && ($job === 'habits' || $all)) {
+        $n = Habits::autoComplete($day);
+        $sent = Habits::sendReminders();
+        if ($n || $sent || $job === 'habits') $log[] = "Gewohnheiten: $n automatisch erledigt, $sent Erinnerungen";
+    }
+
+    // 7) Monatsbericht – am 1. ab 7 Uhr für den Vormonat (1 KI-Aufruf pro Monat)
+    if (Habits::available() && ($job === 'report' || ($all && (int)now()->format('j') <= 3 && $hour >= 7))) {
+        $month = now()->modify('first day of last month')->format('Y-m');
+        try {
+            $r = Habits::createReport($month, $job === 'report' && isset($_GET['force']));
+            if ($r) $log[] = 'Monatsbericht ' . $r['label'] . ' erstellt';
+            elseif ($job === 'report') $log[] = 'Monatsbericht: existiert schon oder keine Gewohnheiten';
+        } catch (Throwable $e) {
+            $log[] = 'Monatsbericht-Fehler: ' . $e->getMessage();
+        }
+    }
+
+    // 8) Aufräumen – einmal pro Nacht ab 3 Uhr
+    if ($job === 'cleanup' || ($all && $hour >= 3 && $hour < 5 && Settings::get('cron_cleanup_day') !== $day)) {
+        Settings::set('cron_cleanup_day', $day);
         $lifetime = (int)cfg('session_days', 30) * 86400;
         $removed = 0;
         foreach (glob(D3_PRIVATE . '/sessions/sess_*') ?: [] as $f) {
@@ -77,14 +132,13 @@ function d3_run_cron(string $job): string
             }
         }
         Db::run('DELETE FROM d3_login_attempts WHERE attempted_at < ?', [now()->modify('-1 day')->format('Y-m-d H:i:s')]);
-        Db::run('DELETE FROM d3_sync_log WHERE received_at < ?', [now()->modify('-90 days')->format('Y-m-d H:i:s')]);
-        if (Aggregator::hasTable('d3_oauth_states')) {
-            Db::run('DELETE FROM d3_oauth_states WHERE created_at < ?', [now()->modify('-1 hour')->format('Y-m-d H:i:s')]);
-        }
-        if (Aggregator::hasTable('d3_heart_rate')) {
-            // 5-Minuten-Puls nach 400 Tagen löschen (Tageswerte bleiben erhalten)
-            Db::run('DELETE FROM d3_heart_rate WHERE ts < ?', [now()->modify('-400 days')->format('Y-m-d H:i:s')]);
-        }
+        Db::run('DELETE FROM d3_sync_log WHERE received_at < ?', [now()->modify('-30 days')->format('Y-m-d H:i:s')]);
+        Db::run('DELETE FROM d3_oauth_states WHERE created_at < ?', [now()->modify('-1 hour')->format('Y-m-d H:i:s')]);
+        Db::run('DELETE FROM d3_push_sent WHERE sent_at < ?', [now()->modify('-14 days')->format('Y-m-d H:i:s')]);
+        Db::run('DELETE FROM d3_notifications WHERE created_at < ? AND read_at IS NOT NULL', [now()->modify('-90 days')->format('Y-m-d H:i:s')]);
+        // Minutenwerte nach 400 Tagen löschen (Tageswerte bleiben erhalten)
+        Db::run('DELETE FROM d3_heart_rate WHERE ts < ?', [now()->modify('-400 days')->format('Y-m-d H:i:s')]);
+        Db::run('DELETE FROM d3_intraday WHERE ts < ?', [now()->modify('-400 days')->format('Y-m-d H:i:s')]);
         foreach (['app.log', 'php-error.log'] as $lf) {
             $p = D3_PRIVATE . '/logs/' . $lf;
             if (is_file($p) && filesize($p) > 2 * 1024 * 1024) {
@@ -94,20 +148,23 @@ function d3_run_cron(string $job): string
         $log[] = "Aufräumen: $removed alte Sitzungen entfernt";
     }
 
-    // 4) Übungsbilder der Kernübungen vorab laden (nachts, in kleinen Portionen)
-    if (($job === 'images' || ($job === 'hourly' && $hour >= 1 && $hour <= 5)) && Exercises::available()) {
-        try {
-            $n = Exercises::prefetchImages($job === 'images' ? 60 : 30);
-            $log[] = $n ? "Übungsbilder: $n geladen" : 'Übungsbilder: alle da';
-        } catch (Throwable $e) {
-            $log[] = 'Übungsbilder-Fehler: ' . $e->getMessage();
-        }
+    if (!$log) $log[] = 'Nichts fällig';
+    // Nur Läufe mit Inhalt protokollieren (sonst 288 Zeilen am Tag)
+    if ($log !== ['Nichts fällig']) {
+        Db::run('INSERT INTO d3_sync_log (kind, items, info) VALUES (?,?,?)', ['cron', 0, mb_substr(implode(' | ', $log), 0, 500)]);
     }
-
-    Db::run('INSERT INTO d3_sync_log (kind, items, info) VALUES (?,?,?)', ['cron', 0, mb_substr(implode(' | ', $log), 0, 500)]);
+    Settings::set('cron_last_run', now()->format('Y-m-d H:i:s'));
     return implode("\n", $log) . "\n";
 }
 
+function self_has_lyfta_items(array $d): bool
+{
+    foreach ((array)($d['details']['session'] ?? []) as $s) {
+        if (!empty($s['lyfta_id']) || !empty($s['lyfta_name'])) return true;
+    }
+    return false;
+}
+
 if (PHP_SAPI === 'cli' && realpath($argv[0] ?? '') === __FILE__) {
-    echo d3_run_cron($argv[1] ?? 'hourly');
+    echo d3_run_cron($argv[1] ?? 'tick');
 }

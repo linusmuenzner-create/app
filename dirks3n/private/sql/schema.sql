@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS d3_workouts (
   energy_kcal  DOUBLE       NULL,
   distance_km  DOUBLE       NULL,
   avg_hr       DOUBLE       NULL,
+  details_json MEDIUMTEXT   NULL,                   -- z. B. Splits, Zonen (falls vorhanden)
   load_score   DOUBLE       NOT NULL DEFAULT 0,       -- berechnete Belastung
   created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -94,16 +95,20 @@ CREATE TABLE IF NOT EXISTS d3_decisions (
   PRIMARY KEY (day)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Kalendertermine (aus ICS-Link und später aus dem Wochen-Chat)
+-- Kalendertermine (ICS-Import, selbst eingetragen oder vom Coach im Chat)
 CREATE TABLE IF NOT EXISTS d3_calendar_events (
   id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  origin     VARCHAR(20)  NOT NULL DEFAULT 'ics', -- 'ics' oder 'app'
+  origin     VARCHAR(20)  NOT NULL DEFAULT 'ics', -- 'ics' (importiert), 'app' (selbst eingetragen), 'coach' (vom Coach)
   uid        VARCHAR(255) NOT NULL,
   title      VARCHAR(255) NOT NULL DEFAULT '',
   location   VARCHAR(255) NOT NULL DEFAULT '',
   start_at   DATETIME     NOT NULL,
   end_at     DATETIME     NOT NULL,
   all_day    TINYINT(1)   NOT NULL DEFAULT 0,
+  category   VARCHAR(20)  NOT NULL DEFAULT 'termin', -- termin | football_training | football_match | sport | other
+  notes      VARCHAR(500) NOT NULL DEFAULT '',
+  repeat_weekly TINYINT(1) NOT NULL DEFAULT 0,       -- wöchentlich wiederholen (z. B. Mannschaftstraining)
+  repeat_until  DATE      NULL,
   created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_event (origin, uid, start_at),
@@ -170,70 +175,13 @@ CREATE TABLE IF NOT EXISTS d3_google_sync (
   PRIMARY KEY (data_type)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Herzfrequenz in 5-Minuten-Fenstern (Ø / min / max)
+-- Herzfrequenz minutengenau (Ø / min / max je Minute)
 CREATE TABLE IF NOT EXISTS d3_heart_rate (
-  ts      DATETIME NOT NULL,   -- Beginn des 5-Minuten-Fensters (Ortszeit)
+  ts      DATETIME NOT NULL,   -- Beginn der Minute (Ortszeit)
   bpm_avg DOUBLE   NOT NULL,
   bpm_min DOUBLE   NOT NULL,
   bpm_max DOUBLE   NOT NULL,
   PRIMARY KEY (ts)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- ===== Workout-Tracking (seit Update 003) =====
-
--- Übungsbibliothek (wird beim ersten Öffnen automatisch aus private/data/exercises.json befüllt)
-CREATE TABLE IF NOT EXISTS d3_exercises (
-  id                VARCHAR(100) NOT NULL,
-  name              VARCHAR(160) NOT NULL,
-  name_de           VARCHAR(160) NULL,
-  category          VARCHAR(40)  NOT NULL DEFAULT '',
-  equipment         VARCHAR(40)  NOT NULL DEFAULT '',
-  level             VARCHAR(20)  NOT NULL DEFAULT '',
-  mechanic          VARCHAR(20)  NOT NULL DEFAULT '',
-  primary_muscles   VARCHAR(255) NOT NULL DEFAULT '',
-  secondary_muscles VARCHAR(255) NOT NULL DEFAULT '',
-  instructions      TEXT         NULL,
-  instructions_de   TEXT         NULL,
-  image_count       TINYINT      NOT NULL DEFAULT 0,
-  curated           TINYINT(1)   NOT NULL DEFAULT 0,
-  preference        TINYINT      NOT NULL DEFAULT 0,  -- -1 mag ich nicht, 0 neutral, 1 mag ich (Onboarding)
-  PRIMARY KEY (id),
-  KEY idx_curated (curated)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Trainingseinheiten
-CREATE TABLE IF NOT EXISTS d3_training_sessions (
-  id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  day         DATE         NOT NULL,
-  title       VARCHAR(160) NOT NULL DEFAULT '',
-  origin      VARCHAR(20)  NOT NULL DEFAULT 'plan',   -- plan | free
-  status      VARCHAR(20)  NOT NULL DEFAULT 'active', -- active | done
-  started_at  DATETIME     NOT NULL,
-  finished_at DATETIME     NULL,
-  notes       TEXT         NULL,
-  PRIMARY KEY (id),
-  KEY idx_day (day),
-  KEY idx_status (status)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Sätze
-CREATE TABLE IF NOT EXISTS d3_training_sets (
-  id            INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  session_id    INT UNSIGNED NOT NULL,
-  exercise_id   VARCHAR(100) NOT NULL,
-  ex_order      SMALLINT     NOT NULL DEFAULT 0,
-  set_no        SMALLINT     NOT NULL DEFAULT 1,
-  target_reps_min SMALLINT   NULL,
-  target_reps_max SMALLINT   NULL,
-  target_weight DOUBLE       NULL,
-  reps          SMALLINT     NULL,
-  weight        DOUBLE       NULL,
-  done          TINYINT(1)   NOT NULL DEFAULT 0,
-  done_at       DATETIME     NULL,
-  rest_sec      SMALLINT     NOT NULL DEFAULT 90,
-  PRIMARY KEY (id),
-  KEY idx_session (session_id, ex_order, set_no),
-  KEY idx_exercise (exercise_id, done)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ===== Ziel-Chat (seit Update 004) =====
@@ -267,3 +215,197 @@ CREATE TABLE IF NOT EXISTS d3_goals (
   PRIMARY KEY (id),
   KEY idx_status (status, priority)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ===== Feine Tagesverläufe (stündliche Schritte/Kalorien) =====
+
+CREATE TABLE IF NOT EXISTS d3_intraday (
+  metric VARCHAR(30) NOT NULL,   -- steps_hour | active_kcal_hour
+  ts     DATETIME    NOT NULL,   -- Beginn der Stunde (Ortszeit)
+  value  DOUBLE      NOT NULL,
+  PRIMARY KEY (metric, ts)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ===== Lyfta (Krafttraining) =====
+
+-- Übungen aus Lyfta (deine ausgeführten + gesuchte aus dem Katalog)
+CREATE TABLE IF NOT EXISTS d3_lyfta_exercises (
+  id             INT UNSIGNED NOT NULL,
+  name           VARCHAR(160) NOT NULL,
+  exercise_type  VARCHAR(40)  NOT NULL DEFAULT '',
+  image_name     VARCHAR(160) NOT NULL DEFAULT '',
+  equipment      VARCHAR(160) NOT NULL DEFAULT '',
+  body_parts     VARCHAR(160) NOT NULL DEFAULT '',
+  target_muscles VARCHAR(255) NOT NULL DEFAULT '',
+  performed      TINYINT(1)   NOT NULL DEFAULT 0,
+  preference     TINYINT      NOT NULL DEFAULT 0,   -- -1 mag ich nicht, 0 automatisch, 1 mag ich
+  updated_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Abgeschlossene Lyfta-Trainings
+CREATE TABLE IF NOT EXISTS d3_lyfta_workouts (
+  id           BIGINT UNSIGNED NOT NULL,          -- ID bei Lyfta
+  title        VARCHAR(200) NOT NULL DEFAULT '',
+  performed_at DATETIME     NOT NULL,
+  duration_min DOUBLE       NULL,
+  volume       DOUBLE       NULL,
+  body_weight  DOUBLE       NULL,
+  synced_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_performed (performed_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Einzelne Sätze der Lyfta-Trainings
+CREATE TABLE IF NOT EXISTS d3_lyfta_sets (
+  id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  workout_id    BIGINT UNSIGNED NOT NULL,
+  ex_order      SMALLINT     NOT NULL,
+  exercise_id   INT UNSIGNED NOT NULL,
+  exercise_name VARCHAR(160) NOT NULL,
+  set_no        SMALLINT     NOT NULL,
+  set_type      TINYINT      NOT NULL DEFAULT 0,   -- 0 normal, sonst Aufwärm-/Drop-Satz usw.
+  weight        DOUBLE       NULL,
+  reps          SMALLINT     NULL,
+  rir           DOUBLE       NULL,
+  duration_s    INT          NULL,
+  distance      DOUBLE       NULL,
+  is_record     TINYINT(1)   NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_workout (workout_id, ex_order, set_no),
+  KEY idx_exercise (exercise_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Welche Tagespläne schon als Vorlage in Lyfta angelegt wurden
+CREATE TABLE IF NOT EXISTS d3_lyfta_pushes (
+  day          DATE         NOT NULL,
+  revision     INT          NOT NULL DEFAULT 0,
+  template_id  BIGINT UNSIGNED NULL,
+  title        VARCHAR(200) NOT NULL DEFAULT '',
+  created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (day, revision)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ===== Coach: Planänderungen (sichtbar im Kalender) =====
+
+CREATE TABLE IF NOT EXISTS d3_plan_changes (
+  id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  day         DATE         NOT NULL,
+  initiator   VARCHAR(10)  NOT NULL,                 -- coach | user
+  status      VARCHAR(10)  NOT NULL DEFAULT 'proposed', -- proposed | applied | rejected
+  reason      VARCHAR(500) NOT NULL DEFAULT '',
+  old_json    MEDIUMTEXT   NULL,
+  new_json    MEDIUMTEXT   NOT NULL,
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  decided_at  DATETIME     NULL,
+  PRIMARY KEY (id),
+  KEY idx_day (day, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ===== Yoga & Mobility =====
+
+CREATE TABLE IF NOT EXISTS d3_yoga_sessions (
+  id           INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  day          DATE         NOT NULL,
+  title        VARCHAR(160) NOT NULL DEFAULT '',
+  focus        VARCHAR(160) NOT NULL DEFAULT '',
+  planned_min  SMALLINT     NOT NULL DEFAULT 30,
+  actual_sec   INT          NOT NULL DEFAULT 0,
+  plan_json    MEDIUMTEXT   NOT NULL,                -- geplante Posen mit Haltezeiten
+  done_json    MEDIUMTEXT   NULL,                    -- tatsächlich gehaltene Posen
+  status       VARCHAR(10)  NOT NULL DEFAULT 'done', -- done | partial
+  started_at   DATETIME     NOT NULL,
+  finished_at  DATETIME     NULL,
+  PRIMARY KEY (id),
+  KEY idx_day (day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Selbst gemessene Beweglichkeitswerte
+CREATE TABLE IF NOT EXISTS d3_mobility_tests (
+  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  test_key   VARCHAR(40)  NOT NULL,
+  day        DATE         NOT NULL,
+  value      DOUBLE       NOT NULL,
+  note       VARCHAR(200) NOT NULL DEFAULT '',
+  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_test (test_key, day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ===== Habits =====
+
+CREATE TABLE IF NOT EXISTS d3_habits (
+  id             INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  name           VARCHAR(80)  NOT NULL,
+  emoji          VARCHAR(16)  NOT NULL DEFAULT '✅',
+  color          VARCHAR(9)   NOT NULL DEFAULT '#7cc000',
+  schedule_type  VARCHAR(16)  NOT NULL DEFAULT 'daily',  -- daily | weekdays | per_week
+  weekdays       VARCHAR(20)  NOT NULL DEFAULT '1,2,3,4,5,6,7', -- 1 = Montag
+  times_per_week TINYINT      NOT NULL DEFAULT 0,
+  part_of_day    VARCHAR(10)  NOT NULL DEFAULT 'anytime', -- morning | midday | evening | anytime
+  time_of_day    TIME         NULL,
+  reminder       TINYINT(1)   NOT NULL DEFAULT 0,
+  target_value   DOUBLE       NULL,                   -- z. B. 3 (Liter)
+  target_unit    VARCHAR(20)  NOT NULL DEFAULT '',
+  auto_source    VARCHAR(16)  NOT NULL DEFAULT '',    -- '' | yoga | training | steps | sleep
+  auto_threshold DOUBLE       NULL,                   -- z. B. 10000 Schritte, 7,5 h Schlaf
+  sort           SMALLINT     NOT NULL DEFAULT 0,
+  archived       TINYINT(1)   NOT NULL DEFAULT 0,
+  created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS d3_habit_logs (
+  habit_id   INT UNSIGNED NOT NULL,
+  day        DATE         NOT NULL,
+  value      DOUBLE       NOT NULL DEFAULT 0,
+  done       TINYINT(1)   NOT NULL DEFAULT 0,
+  auto       TINYINT(1)   NOT NULL DEFAULT 0,
+  updated_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (habit_id, day),
+  KEY idx_day (day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Monatsauswertungen (Archiv)
+CREATE TABLE IF NOT EXISTS d3_habit_reports (
+  month      CHAR(7)      NOT NULL,                  -- YYYY-MM
+  stats_json MEDIUMTEXT   NOT NULL,
+  summary    TEXT         NULL,                      -- Text der KI (oder Regeln)
+  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (month)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ===== Mitteilungen =====
+
+-- Mitteilungen in der App (Glocke oben rechts)
+CREATE TABLE IF NOT EXISTS d3_notifications (
+  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  kind       VARCHAR(20)  NOT NULL,                  -- habit_report | reminder | plan_change | info
+  title      VARCHAR(160) NOT NULL,
+  body       VARCHAR(500) NOT NULL DEFAULT '',
+  url        VARCHAR(200) NOT NULL DEFAULT '',
+  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  read_at    DATETIME     NULL,
+  PRIMARY KEY (id),
+  KEY idx_unread (read_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Push-Abos (iPhone-Mitteilungen)
+CREATE TABLE IF NOT EXISTS d3_push_subscriptions (
+  id            INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  endpoint_hash CHAR(64)     NOT NULL,
+  endpoint      TEXT         NOT NULL,
+  p256dh        VARCHAR(200) NOT NULL,
+  auth          VARCHAR(100) NOT NULL,
+  created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_ok_at    DATETIME     NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_endpoint (endpoint_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Bereits verschickte Erinnerungen (keine doppelten Mitteilungen)
+CREATE TABLE IF NOT EXISTS d3_push_sent (
+  sent_key VARCHAR(80) NOT NULL,
+  sent_at  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (sent_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+

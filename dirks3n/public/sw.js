@@ -1,19 +1,22 @@
 /* dirks3n – Service Worker
  * Speichert nur die App-Hülle (HTML/CSS/JS/Icons) für schnelles Starten.
  * Gesundheitsdaten (api.php) werden NIE zwischengespeichert.
+ * Empfängt außerdem Push-Mitteilungen (Erinnerungen, Coach, Monatsbericht).
  */
-const CACHE = 'dirks3n-shell-v7';
+const CACHE = 'dirks3n-shell-v8';
+const V = '?v=8';
 const SHELL = [
   './',
   'index.html',
   'manifest.webmanifest',
-  'assets/css/app.css?v=7',
-  'assets/js/app.js?v=7',
+  'assets/css/app.css' + V,
+  ...['core', 'ui', 'heute', 'gewohnheiten', 'training', 'yoga', 'kalender', 'statistik', 'coach', 'profil'].map((f) => `assets/js/${f}.js${V}`),
   'assets/fonts/inter-latin.woff2',
   'assets/fonts/space-grotesk-latin.woff2',
   'assets/vendor/chart.umd.min.js?v=4.4.7',
   'assets/icons/icon-192.png',
   'assets/icons/apple-touch-icon.png',
+  'assets/icons/favicon.svg',
 ];
 
 self.addEventListener('install', (e) => {
@@ -31,13 +34,35 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  // PHP-Endpunkte immer direkt vom Server
-  if (url.pathname.endsWith('.php')) return; // inkl. Google-Login
-  // HTML: zuerst Netzwerk (damit Updates sofort ankommen), sonst Cache
+  if (url.pathname.endsWith('.php')) return; // API & Google-Login immer direkt vom Server
   if (e.request.mode === 'navigate') {
     e.respondWith(fetch(e.request).catch(() => caches.match('index.html')));
     return;
   }
-  // Dateien: zuerst Cache, sonst Netzwerk
   e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request)));
+});
+
+// ------------------------------------------------------------------ Push-Mitteilungen
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { title: 'dirks3n', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'dirks3n', {
+    body: d.body || '',
+    icon: 'assets/icons/icon-192.png',
+    badge: 'assets/icons/icon-192.png',
+    tag: d.tag || undefined,
+    data: { url: d.url || '#/heute' },
+  }));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const target = (e.notification.data && e.notification.data.url) || '#/heute';
+  e.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of all) {
+      if ('focus' in c) { c.postMessage({ url: target }); return c.focus(); }
+    }
+    return self.clients.openWindow('./' + (target.startsWith('#') ? target : '#' + target));
+  })());
 });

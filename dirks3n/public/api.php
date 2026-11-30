@@ -34,33 +34,251 @@ try {
     if ($method !== 'GET') {
         Auth::requireCsrf();
     }
+    $post = function () use ($method): array {
+        if ($method !== 'POST') Http::error('POST erwartet', 405);
+        return Http::body();
+    };
 
     switch ($action) {
         case 'logout':
             Auth::logout();
             Http::json(['ok' => true]);
 
+        // ------------------------------------------------------------ Heute
         case 'today':
             $day = validDay($_GET['day'] ?? today());
+            if ($day === today()) Habits::autoComplete($day);
             Http::json(todayPayload($day));
 
+        case 'refresh':
+            // „Jetzt aktualisieren“ / nach unten ziehen – höchstens alle 60 Sekunden
+            $post();
+            $last = Settings::get('manual_refresh_at');
+            $msg = [];
+            if ($last && strtotime((string)$last) > time() - 60) {
+                $msg[] = 'Gerade erst aktualisiert';
+            } else {
+                Settings::set('manual_refresh_at', now()->format('Y-m-d H:i:s'));
+                if (GoogleAuth::configured() && GoogleAuth::isConnected()) {
+                    $r = GoogleHealth::syncFast(20);
+                    $msg[] = $r['reauth'] ? 'Fitbit: neu verbinden' : ($r['ok'] ? 'Fitbit aktuell' : 'Fitbit: ' . $r['message']);
+                }
+                $ls = Settings::get('lyfta_last_sync');
+                if (Lyfta::configured() && (!$ls || strtotime((string)$ls) < time() - 300)) {
+                    try {
+                        $r = Lyfta::sync(!$ls);
+                        $msg[] = 'Lyfta: ' . $r['message'];
+                    } catch (Throwable $e) {
+                        $msg[] = 'Lyfta: ' . $e->getMessage();
+                    }
+                }
+                if (Decision::get(today()) === null && (int)now()->format('G') >= 4 && (Aggregator::dayValues(today())['sleep_min'] ?? 0) > 0) {
+                    Decision::make(today());
+                    $msg[] = 'Plan erstellt';
+                }
+                Habits::autoComplete(today());
+            }
+            Http::json(todayPayload(today()) + ['message' => implode(' · ', $msg) ?: 'Aktuell']);
+
         case 'decide':
-            if ($method !== 'POST') Http::error('POST erwartet', 405);
-            $b = Http::body();
+            $b = $post();
             $day = validDay($b['day'] ?? today());
             $existing = Decision::get($day);
             $max = (int)cfg('max_regenerations_per_day', 3);
             if ($existing && $existing['revisions'] >= $max) {
-                Http::error("Heute schon $max× neu entschieden – Limit erreicht (spart KI-Kosten).", 429);
+                Http::error("Heute schon $max× neu geplant – Limit erreicht (spart KI-Anfragen).", 429);
             }
             Decision::make($day, true, trim((string)($b['note'] ?? '')));
             Http::json(todayPayload($day));
 
+        case 'day_detail':
+            Http::json(Analysis::dayDetail(validDay($_GET['day'] ?? today())));
+
+        // ------------------------------------------------------------ Statistik
         case 'stats':
-            $range = max(7, min(365, (int)($_GET['range'] ?? 30)));
-            $end = validDay($_GET['end'] ?? today());
+            if (isset($_GET['start'])) {
+                $start = validDay($_GET['start']);
+                $end = validDay($_GET['end'] ?? today());
+                if ($end < $start) [$start, $end] = [$end, $start];
+                $range = (int)(new DateTimeImmutable($start))->diff(new DateTimeImmutable($end))->days + 1;
+                if ($range > 731) Http::error('Höchstens 2 Jahre auf einmal');
+            } else {
+                $range = max(1, min(731, (int)($_GET['range'] ?? 30)));
+                $end = validDay($_GET['end'] ?? today());
+            }
             Http::json(statsPayload($end, $range));
 
+        // ------------------------------------------------------------ Training (alle Quellen)
+        case 'trainings':
+            Http::json(Analysis::overview(max(7, min(365, (int)($_GET['days'] ?? 28)))));
+
+        case 'workout':
+            $w = Analysis::workoutDetail((int)($_GET['id'] ?? 0));
+            if (!$w) Http::error('Training nicht gefunden', 404);
+            Http::json($w);
+
+        case 'exercise_progress':
+            Http::json(Lyfta::exerciseProgress((int)($_GET['id'] ?? 0)));
+
+        case 'exercise_pref':
+            $b = $post();
+            Lyfta::setPreference((int)($b['id'] ?? 0), (int)($b['preference'] ?? 0));
+            Http::json(['ok' => true]);
+
+        case 'lyfta_sync':
+            $post();
+            if (!Lyfta::configured()) Http::error('Kein Lyfta-API-Schlüssel in config.php (docs/LYFTA.md)');
+            Http::json(Lyfta::sync(!empty(Http::body()['full'])));
+
+        case 'lyfta_push':
+            $b = $post();
+            if (!Lyfta::configured()) Http::error('Kein Lyfta-API-Schlüssel in config.php (docs/LYFTA.md)');
+            Http::json(Lyfta::pushPlan(validDay($b['day'] ?? today())));
+
+        // ------------------------------------------------------------ Kalender & Fußball
+        case 'calendar_week':
+            $monday = (new DateTimeImmutable(validDay($_GET['day'] ?? today())))->modify('monday this week')->format('Y-m-d');
+            Http::json(Calendar::week($monday));
+
+        case 'event_save':
+            $b = $post();
+            Http::json(['event' => Calendar::save($b), 'pending' => Coach::pendingChanges()]);
+
+        case 'event_delete':
+            $b = $post();
+            Calendar::delete((int)($b['id'] ?? 0), isset($b['only_day']) && $b['only_day'] ? validDay($b['only_day']) : null);
+            Http::json(['ok' => true, 'pending' => Coach::pendingChanges()]);
+
+        case 'calendar_sync':
+            $post();
+            Http::json(Ics::syncAll());
+
+        case 'football':
+            if ($method === 'POST') {
+                $b = Http::body();
+                if (!empty($b['skip'])) {
+                    Settings::set('football_skipped', true);
+                    Http::json(['football' => null]);
+                }
+                Http::json(['football' => Calendar::saveFootball($b)]);
+            }
+            Http::json(['football' => Calendar::football(), 'seasons' => Calendar::SEASONS, 'weekdays' => Calendar::WEEKDAYS]);
+
+        // ------------------------------------------------------------ Coach
+        case 'coach':
+            $msgs = Coach::messages();
+            Http::json(['messages' => $msgs ?: [['id' => 0, 'role' => 'assistant', 'content' => Coach::greeting(), 'at' => null, 'events' => [], 'changes' => []]],
+                'pending' => Coach::pendingChanges(), 'ai' => Ai::available(), 'ai_reason' => Ai::unavailableReason()]);
+
+        case 'coach_send':
+            $b = $post();
+            Http::json(['messages' => Coach::send((string)($b['message'] ?? '')), 'pending' => Coach::pendingChanges()]);
+
+        case 'coach_reset':
+            $post();
+            Coach::reset();
+            Http::json(['ok' => true]);
+
+        case 'plan_change':
+            $b = $post();
+            Http::json(['change' => Coach::decide((int)($b['id'] ?? 0), !empty($b['accept'])), 'pending' => Coach::pendingChanges()]);
+
+        // ------------------------------------------------------------ Yoga
+        case 'yoga':
+            $focus = isset($_GET['focus']) && isset(Yoga::FOCUS[$_GET['focus']]) ? (string)$_GET['focus'] : null;
+            $min = isset($_GET['minutes']) ? max(5, min(60, (int)$_GET['minutes'])) : null;
+            Http::json(['plan' => Yoga::today($focus, $min), 'stats' => Yoga::stats(), 'tests' => Yoga::tests(),
+                'focus_options' => array_map(fn($f) => $f[0], Yoga::FOCUS)]);
+
+        case 'yoga_poses':
+            header('Cache-Control: private, max-age=86400');
+            Http::json(['poses' => YogaPoses::all(), 'targets' => YogaPoses::TARGETS]);
+
+        case 'yoga_finish':
+            $b = $post();
+            Http::json(Yoga::finish((array)($b['plan'] ?? []), (array)($b['done'] ?? []), (string)($b['started_at'] ?? ''), (int)($b['actual_sec'] ?? 0)));
+
+        case 'yoga_session':
+            $s = Yoga::session((int)($_GET['id'] ?? 0));
+            if (!$s) Http::error('Nicht gefunden', 404);
+            Http::json($s);
+
+        case 'mobility_test':
+            $b = $post();
+            if (!empty($b['delete'])) {
+                Yoga::deleteTest((int)$b['delete']);
+            } else {
+                Yoga::saveTest((string)($b['key'] ?? ''), (float)str_replace(',', '.', (string)($b['value'] ?? '0')), validDay($b['day'] ?? today()), (string)($b['note'] ?? ''));
+            }
+            Http::json(['tests' => Yoga::tests()]);
+
+        // ------------------------------------------------------------ Gewohnheiten
+        case 'habits':
+            Http::json(['habits' => Habits::all(true), 'parts' => Habits::PARTS, 'auto' => array_map(fn($a) => ['label' => $a[0], 'default' => $a[1], 'unit' => $a[2]], Habits::AUTO),
+                'colors' => Habits::COLORS, 'reports' => Habits::reports(), 'push' => pushInfo()]);
+
+        case 'habit_save':
+            Http::json(['habit' => Habits::save($post())]);
+
+        case 'habit_archive':
+            $b = $post();
+            Habits::archive((int)($b['id'] ?? 0), !empty($b['archived']));
+            Http::json(['ok' => true]);
+
+        case 'habit_delete':
+            $b = $post();
+            Habits::delete((int)($b['id'] ?? 0));
+            Http::json(['ok' => true]);
+
+        case 'habit_reorder':
+            $b = $post();
+            Habits::reorder((array)($b['ids'] ?? []));
+            Http::json(['ok' => true]);
+
+        case 'habit_log':
+            $b = $post();
+            $day = validDay($b['day'] ?? today());
+            $value = isset($b['value']) && $b['value'] !== null && $b['value'] !== '' ? (float)str_replace(',', '.', (string)$b['value']) : null;
+            Http::json(Habits::log((int)($b['id'] ?? 0), $day, $value, isset($b['done']) ? (bool)$b['done'] : null));
+
+        case 'habit_detail':
+            Http::json(Habits::detail((int)($_GET['id'] ?? 0)));
+
+        case 'habit_report':
+            $month = (string)($_GET['month'] ?? '');
+            if (!preg_match('/^\d{4}-\d{2}$/', $month)) Http::error('Monat fehlt');
+            if ($method === 'POST') {
+                $r = Habits::createReport($month, true);
+                if (!$r) Http::error('Keine Gewohnheiten in diesem Monat');
+                Http::json($r);
+            }
+            $r = Habits::report($month) ?? ['month' => $month, 'label' => Habits::monthLabel($month), 'stats' => Habits::monthStats($month), 'summary' => null, 'preview' => true];
+            Http::json($r);
+
+        // ------------------------------------------------------------ Mitteilungen & Push
+        case 'notifications':
+            if ($method === 'POST') {
+                $b = Http::body();
+                Notify::markRead(isset($b['id']) ? (int)$b['id'] : null);
+            }
+            Http::json(['items' => Notify::list(), 'unread' => Notify::unread()]);
+
+        case 'push_subscribe':
+            $b = $post();
+            WebPush::subscribe((array)($b['subscription'] ?? []));
+            Http::json(['ok' => true, 'push' => pushInfo()]);
+
+        case 'push_unsubscribe':
+            $b = $post();
+            WebPush::unsubscribe((string)($b['endpoint'] ?? ''));
+            Http::json(['ok' => true, 'push' => pushInfo()]);
+
+        case 'push_test':
+            $post();
+            $n = WebPush::sendAll('dirks3n', 'Mitteilungen funktionieren 🎉', '#/heute', 'test');
+            Http::json(['ok' => $n > 0, 'message' => $n > 0 ? "An $n Gerät(e) gesendet" : 'Kein Gerät erreicht – Mitteilungen im Profil aktivieren']);
+
+        // ------------------------------------------------------------ Profil & Einstellungen
         case 'settings':
             if ($method === 'POST') {
                 $b = Http::body();
@@ -90,9 +308,14 @@ try {
                 'calendar_urls' => Settings::calendarUrls(),
                 'ingest_url' => rtrim((string)cfg('base_url'), '/') . '/ingest.php',
                 'ingest_token' => (string)cfg('ingest_token'),
-                'ai' => aiInfo(),
+                'ai' => Ai::info(),
                 'google' => googleInfo(),
                 'goals' => Goals::active(),
+                'football' => Calendar::football(),
+                'lyfta' => ['configured' => Lyfta::configured(), 'last_sync' => Settings::get('lyfta_last_sync'),
+                    'workouts' => (int)Db::value('SELECT COUNT(*) FROM d3_lyfta_workouts'), 'exercises' => (int)Db::value('SELECT COUNT(*) FROM d3_lyfta_exercises WHERE performed = 1')],
+                'push' => pushInfo(),
+                'cron' => ['last_run' => Settings::get('cron_last_run'), 'webhook_last' => Settings::get('google_webhook_last'), 'webhook' => (string)cfg('google_webhook_secret', '') !== ''],
                 'server' => [
                     'php' => PHP_VERSION,
                     'max_execution_time' => (int)ini_get('max_execution_time'),
@@ -104,10 +327,9 @@ try {
             ]);
 
         case 'google_sync':
-            if ($method !== 'POST') Http::error('POST erwartet', 405);
+            $post();
             if (!GoogleAuth::configured() || !GoogleAuth::isConnected()) Http::error('Fitbit ist nicht verbunden', 400);
             $r = GoogleHealth::sync(25);
-            // Neue Schlafdaten da und noch keine Entscheidung? Dann jetzt entscheiden.
             if (!$r['reauth'] && Decision::get(today()) === null && (int)now()->format('G') >= 4
                 && (Aggregator::dayValues(today())['sleep_min'] ?? 0) > 0) {
                 Decision::make(today());
@@ -116,130 +338,44 @@ try {
             Http::json($r + ['google' => GoogleHealth::statusInfo()]);
 
         case 'google_disconnect':
-            if ($method !== 'POST') Http::error('POST erwartet', 405);
+            $post();
             if (GoogleAuth::configured()) GoogleAuth::disconnect();
             Http::json(['ok' => true, 'google' => GoogleHealth::statusInfo()]);
 
-        // ------------------------------------------------------------ KI-Einstellungen
         case 'ai_test':
-            if ($method !== 'POST') Http::error('POST erwartet', 405);
+            $post();
             Http::json(Ai::test() + ['ai' => Ai::info()]);
 
         case 'ai_photo_consent':
-            if ($method !== 'POST') Http::error('POST erwartet', 405);
-            $b = Http::body();
+            $b = $post();
             Ai::setPhotoConsent((string)($b['purpose'] ?? ''), !empty($b['allowed']));
             Http::json(['ai' => Ai::info()]);
 
         // ------------------------------------------------------------ Ziele (Ziel-Chat)
         case 'goals':
-            requireGoals();
             $msgs = Goals::messages();
             Http::json(['goals' => Goals::active(), 'constraints' => Goals::constraints(), 'categories' => Goals::CATEGORIES,
                 'messages' => $msgs ?: [['id' => 0, 'role' => 'assistant', 'content' => Goals::greeting(), 'proposal' => null, 'at' => null]],
                 'ai' => Ai::available(), 'ai_reason' => Ai::unavailableReason()]);
 
         case 'goal_chat':
-            requireGoals();
-            if ($method !== 'POST') Http::error('POST erwartet', 405);
-            Http::json(['messages' => Goals::send((string)(Http::body()['message'] ?? ''))]);
+            $b = $post();
+            Http::json(['messages' => Goals::send((string)($b['message'] ?? ''))]);
 
         case 'goal_confirm':
-            requireGoals();
-            if ($method !== 'POST') Http::error('POST erwartet', 405);
-            $goals = Goals::confirm((int)(Http::body()['message_id'] ?? 0));
+            $b = $post();
+            $goals = Goals::confirm((int)($b['message_id'] ?? 0));
             Http::json(['goals' => $goals, 'messages' => Goals::messages()]);
 
         case 'goals_reset':
-            requireGoals();
-            if ($method !== 'POST') Http::error('POST erwartet', 405);
+            $post();
             Goals::reset();
             Http::json(['ok' => true]);
 
         case 'goals_skip':
-            requireGoals();
-            if ($method !== 'POST') Http::error('POST erwartet', 405);
+            $post();
             Settings::set('goals_skipped', true);
             Http::json(['ok' => true]);
-
-        // ------------------------------------------------------------ Übungen & Training
-        case 'exercises':
-            requireTraining();
-            Http::json(['items' => Exercises::search(mb_substr(trim((string)($_GET['q'] ?? '')), 0, 60),
-                mb_substr((string)($_GET['muscle'] ?? ''), 0, 40), ($_GET['curated'] ?? '') === '1', (int)($_GET['limit'] ?? 60)),
-                'muscles' => array_values(Exercises::MUSCLES_DE)]);
-
-        case 'exercise':
-            requireTraining();
-            $id = exerciseId($_GET['id'] ?? '');
-            if (($_GET['translate'] ?? '') === '1') {
-                Exercises::translateInstructions($id);
-            }
-            $row = Exercises::get($id);
-            if (!$row) Http::error('Übung nicht gefunden', 404);
-            Http::json(['exercise' => Exercises::present($row, true), 'progress' => Training::exerciseProgress($id),
-                'can_translate' => !$row['instructions_de'] && Ai::available()]);
-
-        case 'exercise_pref':
-            requireTraining();
-            if ($method !== 'POST') Http::error('POST erwartet', 405);
-            $b = Http::body();
-            Db::run('UPDATE d3_exercises SET preference = ? WHERE id = ?', [max(-1, min(1, (int)($b['preference'] ?? 0))), exerciseId($b['id'] ?? '')]);
-            Http::json(['ok' => true]);
-
-        case 'training':
-            requireTraining();
-            $day = today();
-            Http::json(['active' => Training::active(), 'proposal' => Training::proposal($day),
-                'decision' => Decision::get($day), 'history' => Training::history(20)]);
-
-        case 'training_session':
-            requireTraining();
-            Http::json(Training::summary((int)($_GET['id'] ?? 0)));
-
-        case 'training_start':
-            requireTraining();
-            if ($method !== 'POST') Http::error('POST erwartet', 405);
-            $b = Http::body();
-            Http::json(Training::start(today(), ($b['from'] ?? 'plan') === 'plan'));
-
-        case 'training_set':
-            requireTraining();
-            if ($method !== 'POST') Http::error('POST erwartet', 405);
-            $b = Http::body();
-            Http::json(Training::updateSet((int)($b['set_id'] ?? 0),
-                isset($b['reps']) && $b['reps'] !== '' && $b['reps'] !== null ? (int)$b['reps'] : null,
-                isset($b['weight']) && $b['weight'] !== '' && $b['weight'] !== null ? round((float)str_replace(',', '.', (string)$b['weight']), 2) : null,
-                !empty($b['done'])));
-
-        case 'training_add_set':
-        case 'training_add_exercise':
-            requireTraining();
-            if ($method !== 'POST') Http::error('POST erwartet', 405);
-            $b = Http::body();
-            $sid = (int)($b['session_id'] ?? 0);
-            $ex = exerciseId($b['exercise_id'] ?? '');
-            Http::json($action === 'training_add_set' ? Training::addSet($sid, $ex) : Training::addExercise($sid, $ex));
-
-        case 'training_remove_set':
-            requireTraining();
-            if ($method !== 'POST') Http::error('POST erwartet', 405);
-            Http::json(Training::removeSet((int)(Http::body()['set_id'] ?? 0)));
-
-        case 'training_finish':
-            requireTraining();
-            if ($method !== 'POST') Http::error('POST erwartet', 405);
-            Http::json(Training::finish((int)(Http::body()['session_id'] ?? 0)));
-
-        case 'training_discard':
-            requireTraining();
-            if ($method !== 'POST') Http::error('POST erwartet', 405);
-            Training::discard((int)(Http::body()['session_id'] ?? 0));
-            Http::json(['ok' => true]);
-
-        case 'calendar_sync':
-            if ($method !== 'POST') Http::error('POST erwartet', 405);
-            Http::json(Ics::syncAll());
 
         default:
             Http::error('Unbekannte Aktion', 404);
@@ -263,85 +399,81 @@ function validDay($d): string
     return $d;
 }
 
-function requireGoals(): void
-{
-    if (!Goals::available()) {
-        Http::error('Datenbank-Update 004 fehlt: private/sql/update_004_goals.sql in phpMyAdmin ausführen.', 409);
-    }
-}
-
-function requireTraining(): void
-{
-    if (!Training::available()) {
-        Http::error('Datenbank-Update 003 fehlt: private/sql/update_003_training.sql in phpMyAdmin ausführen.', 409);
-    }
-}
-
-function exerciseId($id): string
-{
-    $id = (string)$id;
-    if (!preg_match('/^[A-Za-z0-9_,()\-]{1,100}$/', $id)) {
-        Http::error('Ungültige Übung');
-    }
-    return $id;
-}
-
-function aiInfo(): array
-{
-    return Ai::info();
-}
-
 function googleInfo(): array
 {
-    if (!Aggregator::hasTable('d3_oauth_tokens')) {
-        return ['configured' => GoogleAuth::configured(), 'config_issues' => GoogleAuth::configIssues(), 'connected' => false, 'reauth' => false, 'needs_update' => true];
-    }
-    return GoogleHealth::statusInfo() + ['needs_update' => false];
+    return GoogleHealth::statusInfo();
 }
 
-/** Herzfrequenz eines Tages in 5-Minuten-Werten: [[HH:MM, Ø, min, max], …] */
-function hrIntraday(string $day): array
+function pushInfo(): array
 {
-    if (!Aggregator::hasTable('d3_heart_rate')) {
-        return [];
-    }
-    $next = (new DateTimeImmutable($day))->modify('+1 day')->format('Y-m-d');
-    return array_map(fn($r) => [substr($r['ts'], 11, 5), (float)$r['bpm_avg'], (float)$r['bpm_min'], (float)$r['bpm_max']],
-        Db::all('SELECT ts, bpm_avg, bpm_min, bpm_max FROM d3_heart_rate WHERE ts >= ? AND ts < ? ORDER BY ts', ["$day 00:00:00", "$next 00:00:00"]));
+    return [
+        'supported' => WebPush::supported(),
+        'public_key' => WebPush::supported() ? WebPush::vapid()['public'] : null,
+        'devices' => (int)Db::value('SELECT COUNT(*) FROM d3_push_subscriptions'),
+    ];
+}
+
+/** Zuletzt aktualisiert: jüngster Datenabruf (Fitbit, Apple Health, Lyfta) */
+function lastUpdated(): ?string
+{
+    $t = Db::value("SELECT MAX(received_at) FROM d3_sync_log WHERE kind IN ('google','google_fast','health','lyfta')");
+    return $t !== null ? (string)$t : null;
 }
 
 function todayPayload(string $day): array
 {
     $readiness = Readiness::forDay($day);
-    $events = Ics::eventsForDay($day);
-    $lastHealth = Db::one("SELECT received_at, items, info FROM d3_sync_log WHERE kind = 'health' ORDER BY id DESC LIMIT 1");
-    $lastCal = Db::one("SELECT received_at, items, info FROM d3_sync_log WHERE kind = 'calendar' ORDER BY id DESC LIMIT 1");
+    $events = Calendar::eventsForDay($day);
     $values = Aggregator::dayValues($day);
-    $yesterday = Aggregator::dayValues((new DateTimeImmutable($day))->modify('-1 day')->format('Y-m-d'));
-    $workouts = Aggregator::dedupedWorkouts($day . ' 00:00:00', (new DateTimeImmutable($day))->modify('+1 day')->format('Y-m-d 00:00:00'));
+    $prevDay = (new DateTimeImmutable($day))->modify('-1 day')->format('Y-m-d');
+    $yesterday = Aggregator::dayValues($prevDay);
+    $next = (new DateTimeImmutable($day))->modify('+1 day')->format('Y-m-d');
+    $dec = Decision::get($day);
+    $isToday = $day === today();
+    $hr = Analysis::hrBetween("$day 00:00:00", "$next 00:00:00");
+    // Für die Übersicht reichen 5-Minuten-Werte (die Detailansicht zeigt jede Minute)
+    $hr5 = [];
+    foreach ($hr as $r) {
+        $k = substr($r[0], 11, 4) . (substr($r[0], 15, 1) < '5' ? '0' : '5');
+        $hr5[$k] ??= [$k, [], PHP_FLOAT_MAX, 0];
+        $hr5[$k][1][] = $r[1];
+        $hr5[$k][2] = min($hr5[$k][2], $r[2]);
+        $hr5[$k][3] = max($hr5[$k][3], $r[3]);
+    }
+    $hr5 = array_values(array_map(fn($x) => [$x[0], round(array_sum($x[1]) / count($x[1]), 1), $x[2], $x[3]], $hr5));
+    $pushed = $dec ? Db::one('SELECT title, created_at FROM d3_lyfta_pushes WHERE day = ? AND revision = ?', [$day, $dec['revisions']]) : null;
     return [
         'day' => $day,
-        'is_today' => $day === today(),
-        'decision' => Decision::get($day),
+        'is_today' => $isToday,
+        'weekday' => (int)(new DateTimeImmutable($day))->format('N'),
+        'decision' => $dec,
         'readiness' => $readiness,
         'values' => $values,
         'yesterday' => $yesterday,
-        'workouts' => array_map(fn($w) => [
-            'activity' => $w['activity'], 'category' => $w['category'], 'start' => substr($w['start_at'], 11, 5),
-            'duration_min' => (float)$w['duration_min'], 'energy_kcal' => $w['energy_kcal'] !== null ? (float)$w['energy_kcal'] : null,
-            'avg_hr' => isset($w['avg_hr']) && $w['avg_hr'] !== null ? round((float)$w['avg_hr']) : null,
-        ], $workouts),
+        'workouts' => Analysis::trainings($day, $next),
         'events' => array_map(fn($e) => [
-            'title' => $e['title'], 'location' => $e['location'], 'all_day' => (bool)$e['all_day'],
+            'id' => $e['id'], 'title' => $e['title'], 'location' => $e['location'], 'all_day' => (bool)$e['all_day'], 'category' => $e['category'],
             'start' => substr($e['start_at'], 11, 5), 'end' => substr($e['end_at'], 11, 5),
         ], $events),
-        'sync' => ['health' => $lastHealth, 'calendar' => $lastCal, 'google' => Db::one("SELECT received_at, info FROM d3_sync_log WHERE kind = 'google' ORDER BY id DESC LIMIT 1")],
+        'last_updated' => lastUpdated(),
+        'sync' => ['health' => Db::one("SELECT received_at FROM d3_sync_log WHERE kind = 'health' ORDER BY id DESC LIMIT 1"),
+            'google' => Db::one("SELECT received_at FROM d3_sync_log WHERE kind IN ('google','google_fast') ORDER BY id DESC LIMIT 1"),
+            'lyfta' => Settings::get('lyfta_last_sync'), 'calendar' => Db::one("SELECT received_at FROM d3_sync_log WHERE kind = 'calendar' ORDER BY id DESC LIMIT 1")],
         'google' => googleInfo(),
         'goals' => Goals::active(),
-        'hr_intraday' => hrIntraday($day),
+        'habits' => Habits::today($day),
+        'football' => Calendar::footballContext($day),
+        'football_setup' => $isToday && Calendar::needsFootballSetup(),
+        'pending_changes' => Coach::pendingChanges(),
+        'yoga' => ['plan' => $dec['details']['yoga'] ?? null, 'streak' => Yoga::streak()],
+        'lyfta' => ['configured' => Lyfta::configured(), 'pushed' => $pushed],
+        'unread' => Notify::unread(),
+        'week_planning' => $isToday && (int)now()->format('N') === 7
+            && !Db::value("SELECT COUNT(*) FROM d3_chat_messages WHERE thread = 'coach' AND role = 'user' AND created_at >= ?", [today() . ' 00:00:00']),
+        'hr_intraday' => $hr5,
         'spark' => sparkSeries($day),
-        'ai' => aiInfo(),
-        'regenerations_left' => max(0, (int)cfg('max_regenerations_per_day', 3) - (int)(Decision::get($day)['revisions'] ?? 0)),
+        'ai' => Ai::info(),
+        'regenerations_left' => max(0, (int)cfg('max_regenerations_per_day', 3) - (int)($dec['revisions'] ?? 0)),
     ];
 }
 
@@ -349,7 +481,7 @@ function todayPayload(string $day): array
 function sparkSeries(string $day): array
 {
     $from = (new DateTimeImmutable($day))->modify('-6 days')->format('Y-m-d');
-    $metrics = ['sleep_min', 'hrv', 'resting_hr', 'steps', 'active_kcal', 'weight', 'hr_avg'];
+    $metrics = ['sleep_min', 'hrv', 'resting_hr', 'steps', 'active_kcal', 'weight', 'hr_avg', 'spo2', 'resp_rate', 'skin_temp'];
     $s = Aggregator::series($from, $day, $metrics);
     $out = [];
     foreach ($metrics as $m) {
@@ -369,8 +501,9 @@ function statsPayload(string $end, int $range): array
     $start = $endD->modify('-' . ($range - 1) . ' days')->format('Y-m-d');
     $prevStart = $endD->modify('-' . (2 * $range - 1) . ' days')->format('Y-m-d');
     $prevEnd = $endD->modify("-$range days")->format('Y-m-d');
-    $metrics = ['sleep_min', 'sleep_deep_min', 'sleep_rem_min', 'sleep_core_min', 'sleep_bedtime', 'hrv', 'resting_hr', 'steps',
-        'weight', 'body_fat', 'active_kcal', 'basal_kcal', 'training_load', 'training_min', 'vo2max', 'hr_avg', 'hr_min', 'hr_max'];
+    $metrics = ['sleep_min', 'sleep_deep_min', 'sleep_rem_min', 'sleep_core_min', 'sleep_awake_min', 'sleep_bedtime', 'hrv', 'resting_hr', 'steps',
+        'weight', 'body_fat', 'active_kcal', 'basal_kcal', 'training_load', 'training_min', 'vo2max', 'hr_avg', 'hr_min', 'hr_max',
+        'spo2', 'skin_temp', 'resp_rate', 'yoga_min', 'run_km', 'strength_min'];
     $cur = Aggregator::series($start, $end, $metrics);
     $prev = Aggregator::series($prevStart, $prevEnd, $metrics);
 
@@ -382,12 +515,18 @@ function statsPayload(string $end, int $range): array
     $summary = [];
     foreach ($metrics as $m) {
         $series[$m] = array_map(fn($day) => $cur[$m][$day] ?? null, $days);
-        $avg = $cur[$m] ? array_sum($cur[$m]) / count($cur[$m]) : null;
+        $vals = array_values($cur[$m]);
+        $avg = $vals ? array_sum($vals) / count($vals) : null;
         $pavg = $prev[$m] ? array_sum($prev[$m]) / count($prev[$m]) : null;
+        $minDay = $vals ? array_search(min($vals), $cur[$m], true) : null;
+        $maxDay = $vals ? array_search(max($vals), $cur[$m], true) : null;
         $summary[$m] = [
-            'avg' => $avg !== null ? round($avg, 1) : null,
-            'prev_avg' => $pavg !== null ? round($pavg, 1) : null,
-            'count' => count($cur[$m]),
+            'avg' => $avg !== null ? round($avg, 2) : null,
+            'prev_avg' => $pavg !== null ? round($pavg, 2) : null,
+            'min' => $vals ? round(min($vals), 2) : null, 'min_day' => $minDay,
+            'max' => $vals ? round(max($vals), 2) : null, 'max_day' => $maxDay,
+            'sum' => $vals ? round(array_sum($vals), 1) : null,
+            'count' => count($vals),
         ];
     }
     $readiness = [];
@@ -396,7 +535,6 @@ function statsPayload(string $end, int $range): array
     }
     $series['readiness'] = array_map(fn($day) => $readiness[$day] ?? null, $days);
 
-    $workouts = Aggregator::dedupedWorkouts($start . ' 00:00:00', $endD->modify('+1 day')->format('Y-m-d 00:00:00'));
     return [
         'range' => $range,
         'start' => $start,
@@ -404,11 +542,9 @@ function statsPayload(string $end, int $range): array
         'days' => $days,
         'series' => $series,
         'summary' => $summary,
-        'workouts' => array_map(fn($w) => [
-            'date' => substr($w['start_at'], 0, 10), 'start' => substr($w['start_at'], 11, 5), 'activity' => $w['activity'],
-            'category' => $w['category'], 'duration_min' => round((float)$w['duration_min']), 'load' => (float)$w['load_score'],
-            'avg_hr' => isset($w['avg_hr']) && $w['avg_hr'] !== null ? round((float)$w['avg_hr']) : null, 'source' => $w['source'],
-            'energy_kcal' => $w['energy_kcal'] !== null ? round((float)$w['energy_kcal']) : null,
-        ], array_reverse($workouts)),
+        'workouts' => Analysis::trainings($start, $endD->modify('+1 day')->format('Y-m-d')),
+        'correlations' => $range >= 14 ? Analysis::correlations($start, $end) : [],
+        'anomalies' => Analysis::anomalies($end),
+        'bests' => Analysis::bests($start, $end),
     ];
 }

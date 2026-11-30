@@ -1,0 +1,91 @@
+# Die Module von dirks3n – kurz erklärt
+
+Tabs unten: **Heute · Training · Yoga · Kalender · Statistik**. Oben rechts: 🔔 Mitteilungen,
+💬 Coach-Chat, 👤 Profil.
+
+## Heute
+- Bereitschaft (HRV, Schlaf, Ruhepuls, Belastung), **Plan für heute** mit Übungen/Lauf-Blöcken,
+  „Neu planen“ (max. 3× pro Tag), „In Lyfta übernehmen“, „Mit dem Coach ändern“.
+- **Gewohnheiten** des Tages (wie in „Structured“: morgens / mittags / abends / jederzeit), ein Tipp
+  zum Abhaken, Zähler (z. B. 1,5 von 3 Liter), „3 von 5 erledigt“.
+- Yoga-Karte, Ziele, Werte-Kacheln (Tippen öffnet die Tagesdetails), Puls heute, Trainings, Termine.
+- **Aktualisieren:** „Jetzt aktualisieren“ oder Seite nach unten ziehen. Oben steht, wann zuletzt neue Daten kamen.
+- Einmalig: **„Spielst du Fußball?“** – Trainingstage, Spieltag, Position, Saison.
+  Sonntags: **„Woche planen“** öffnet den Coach-Chat.
+
+## Fußball-Logik (ohne eigenen Fußball-Tab)
+- Spiele und Mannschaftstrainings stehen im Kalender (wöchentlich wiederholend oder einzeln).
+- dirks3n erkennt **MD** (Spieltag), **MD-1** (Tag davor: keine schweren Beine, keine Sprünge),
+  **MD-2** (moderat), **MD+1** (Erholung) und plant drumherum. Mannschaftstraining zählt als Training.
+- Kommt ein Spiel/Training für heute oder morgen dazu, schlägt der Coach automatisch einen angepassten Plan vor.
+
+## Kalender & Coach
+- Woche mit allen Terminen (eigene, vom Coach, extern per ICS), dem Plan pro Tag und allen Planänderungen.
+- **Termin eintragen:** „+ Termin“ oder „+“ am Tag. Arten: Fußballspiel, Fußballtraining, Sport, Termin, Sonstiges.
+  „Jede Woche wiederholen“ für feste Trainings; einzelne Termine einer Serie lassen sich entfernen.
+- **Coach-Chat:** „Samstag 15 Uhr Spiel, Donnerstag fällt Training aus“ → der Coach trägt ein/löscht.
+  „Heute lieber Laufen“ → **deine** Änderung wird sofort übernommen.
+  Schlägt der **Coach von sich aus** etwas vor, siehst du Grund + alt → neu und tippst „Übernehmen“ oder „Ablehnen“.
+- Jede Nachricht an den Coach = 1 KI-Anfrage.
+
+## Training
+- **Alle Trainings** aus Lyfta (Kraft), Apple Health (Läufe aus der Strava-App), Fitbit und dirks3n-Yoga –
+  doppelte (z. B. Uhr + Lyfta gleichzeitig) werden zusammengeführt.
+- Minuten pro Woche nach Art, Belastung akut/chronisch (Verletzungsrisiko), Bestwerte, Sätze pro Körperteil,
+  Lauf-Pace-Verlauf, deine Lieblingsübungen (👍/👎).
+- **Training antippen:** Puls je Minute, Pulszonen, Erholungspuls, Sätze mit Gewicht/Wdh./1RM,
+  Vergleich zum letzten Mal, **Plan vs. gemacht** (z. B. Lauf-Dauer und Pace).
+- Strava: Die Strava-API wird nicht genutzt (deren Regeln verbieten KI-Auswertung). Läufe kommen über
+  Strava-App → Apple Health → Kurzbefehl. Splits/Runden gibt es so nicht, aber Dauer, Distanz, Pace und Puls.
+
+## Yoga & Mobility
+- Täglich ca. 30 Minuten, Fokus für Fußballer (Beinbeuger, Hüftbeuger, Waden, Sprunggelenke,
+  unterer Rücken, Hüfte). Der Coach wählt Fokus und Dauer passend zur Belastung
+  (harte Tage 10–15 min, Ruhetag/nach dem Spiel länger, vor dem Spiel „Aktivierung“).
+  Fokus und Dauer kannst du auch selbst wählen.
+- **Geführter Timer:** Ansage der Pose (Sprache), Signalton bei Start/Ende, Haltezeit mit Ring,
+  Seitenwechsel, Übergänge, Pause/Zurück/Überspringen, Bildschirm bleibt an.
+  ⚠️ iPhone nicht auf lautlos, Lautstärke an.
+- 36 Posen als **eigene Strichfiguren** mit Kurzanleitung und „Leichter“-Variante (Posen-Bibliothek).
+- Serie (Tage in Folge), Verlauf, **Beweglichkeitstests** (z. B. Sitz-Reichweite, Knie zur Wand) mit Diagramm.
+- Eine Yoga-Einheit zählt als Mobility-Training; läuft die Uhr mit, wird nichts doppelt gezählt.
+
+## Gewohnheiten
+- Profil → „Gewohnheiten verwalten“ (oder auf Heute „Verwalten“): Name, Symbol, Farbe, Häufigkeit
+  (täglich, bestimmte Wochentage, X-mal pro Woche), Tageszeit/Uhrzeit, Erinnerung, Tagesziel mit Einheit.
+- **Automatisch abhaken** (optional): Yoga gemacht (ab 10 min), Training (ab 20 min), Schritte (ab 10.000),
+  Schlaf (ab 7,5 h) – Schwelle änderbar.
+- Antippen → Serie (aktuell/längste), Erfolgsquote, Kalender der letzten 90 Tage.
+- **Monatsbericht** am 1. des Monats: Quote je Gewohnheit, beste/schwächste, längste Serien, Wochentage mit
+  den meisten Auslassern, Vergleich zum Vormonat, Diagramm + kurzes Fazit mit Tipps von Gemini
+  (**1 KI-Anfrage pro Monat**, es gehen nur Zahlen und Gewohnheits-Namen raus). Mitteilung in der App + Push.
+
+## Mitteilungen aufs iPhone (Push)
+- Nur mit der App **vom Home-Bildschirm** (iOS 16.4+). Profil → „Mitteilungen aktivieren“ → erlauben → „Test senden“.
+- Kommen für: Gewohnheits-Erinnerungen (zur eingestellten Uhrzeit, Cronjob prüft alle 5 Minuten),
+  Vorschläge vom Coach, Monatsbericht.
+- Technik: Web-Push mit eigener Verschlüsselung, Schlüssel liegen nur auf deinem Server.
+
+## Statistik
+- Woche / Monat / 3 Monate / Jahr / **eigener Zeitraum**. Ø, min, max (mit Datum), Vergleich zum Zeitraum davor.
+- Neu: SpO₂, Hauttemperatur, Atemfrequenz, VO₂max, Trainingsminuten, Laufkilometer, Yoga-Minuten.
+- **Auffälligkeiten** (z. B. Ruhepuls deutlich höher als sonst), **Bestwerte**, **Zusammenhänge**
+  (Schlaf ↔ HRV ↔ Ruhepuls ↔ Belastung ↔ Kraft-Volumen).
+- **Antippen** eines Balkens/Punkts → Tagesdetails: Schlafphasen, Puls je Minute, Schritte je Stunde →
+  Stunde antippen → Puls dieser Stunde Minute für Minute.
+
+## Darstellung
+- Hell & dunkel folgen automatisch der iPhone-Einstellung; Profil → Darstellung zum festen Umschalten.
+- Logo: Variante A (Limette) ist installiert. Varianten B und C liegen in `docs/logo/`.
+  Wechseln: gewünschte `logo-X.svg` als `public/assets/icons/favicon.svg` verwenden und die PNGs neu
+  erzeugen (oder sag mir Bescheid, dann liefere ich die Dateien).
+
+## KI-Anfragen pro Tag (Gemini, kostenloser Tarif)
+| Wofür | Wie oft |
+|---|---|
+| Tagesplan | 1× morgens (+ „Neu planen“, max. 3×) |
+| Coach-Chat | 1 pro Nachricht |
+| Neuplanung nach Kalenderänderung (Fußball heute/morgen) | 1 pro Änderung |
+| Ziel-Chat | 1 pro Nachricht |
+| Monatsbericht Gewohnheiten | 1 pro Monat |
+| Yoga-Einheit, Gewichte, Auswertungen, Zusammenhänge | 0 (rechnet dirks3n selbst) |

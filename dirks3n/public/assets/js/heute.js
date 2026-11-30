@@ -1,0 +1,283 @@
+/* dirks3n – Heute (Start): Bereitschaft, Plan, Gewohnheiten, Yoga, Werte, Fußball-Fragen */
+(function () {
+  'use strict';
+  const D = window.D3;
+  const { $app, state, esc, fmt, hm, addDays, dayLabel, signed, relTime, toast, api, post, spin, ico, KIND, TYPE_ICON, C, statusOf, tile, topbar, sheet, closeSheet, sessionList, changeCard, bindChanges, goalList, srcLabel } = D;
+
+  function greeting() {
+    const h = new Date().getHours();
+    return h < 11 ? 'Guten Morgen' : h < 17 ? 'Hallo' : 'Guten Abend';
+  }
+
+  async function renderToday() {
+    const day = state.day || null;
+    $app.innerHTML = topbar() + '<div class="skeleton" style="height:70px;background:none"></div><div class="skeleton" style="height:190px"></div><div class="skeleton"></div>';
+    let d;
+    try { d = await api('today', { params: day ? { day } : {} }); } catch (e) { $app.innerHTML = `${topbar()}<div class="card">${esc(e.message)}</div>`; return; }
+    draw(d);
+  }
+
+  function draw(d) {
+    D.destroyCharts();
+    state.unread = d.unread || 0;
+    if (!state.day) state.day = d.day;
+    const c = C();
+    const r = d.readiness;
+    const st = statusOf(r.score);
+    const v = d.values || {};
+    const f = r.facts || {};
+    const isToday = d.is_today;
+    const sp = d.spark || {};
+    const circ = 2 * Math.PI * 62;
+    const pct = r.score == null ? 0 : r.score / 100;
+    const comp = r.components || {};
+    const meter = (label, key) => comp[key] == null ? '' :
+      `<div class="meter"><div class="lbl"><span>${label}</span><b>${Math.round(comp[key])}</b></div><div class="bar"><i style="width:${Math.round(comp[key])}%"></i></div></div>`;
+    const g = d.google || {};
+    const dayLink = `#/tag/${d.day}`;
+
+    $app.innerHTML = `
+      ${topbar()}
+      <div id="ptr" class="ptr"></div>
+      <header class="header fade-in">
+        <div>
+          <div class="eyebrow">${esc(dayLabel(d.day))}</div>
+          <h1>${isToday ? esc(greeting()) : esc(dayLabel(d.day, { weekday: 'long' }))}<span class="accent">.</span></h1>
+        </div>
+        <div class="pillnav">
+          <button class="iconbtn" id="prevDay" aria-label="Vorheriger Tag">${ico('prev')}</button>
+          <button class="iconbtn" id="nextDay" aria-label="Nächster Tag" ${isToday ? 'disabled' : ''}>${ico('next')}</button>
+        </div>
+      </header>
+      ${isToday ? `<div class="updated"><span>${d.last_updated ? 'Aktualisiert ' + esc(relTime(d.last_updated)) : 'Noch keine Daten'}</span><button id="refreshBtn" type="button">${ico('refresh', 'sm')}Jetzt aktualisieren</button></div>` : ''}
+
+      ${g.reauth ? `<div class="banner">${ico('warn')}<div class="grow">Die Fitbit-Verbindung ist abgelaufen. Bis dahin nutzt dirks3n Apple Health.</div><a class="btn primary" href="google-connect.php">Neu verbinden</a></div>` : ''}
+      ${d.football_setup ? `<div class="banner info">${ico('ball')}<div class="grow"><b>Spielst du Fußball?</b><br><span class="small secondary">Trainingstage und Spieltag eintragen – dann plant dirks3n drumherum.</span></div><button class="btn sm primary" id="fbSetup">Eintragen</button></div>` : ''}
+      ${d.week_planning ? `<a class="banner lime" href="#/coach?woche">${ico('calendar')}<div class="grow"><b>Sonntag: Woche planen</b><br><span class="small">Sag dem Coach, welche Trainings, Spiele und Termine anstehen.</span></div>${ico('next', 'sm')}</a>` : ''}
+      ${(d.pending_changes || []).map((ch) => changeCard(ch, { compact: true })).join('')}
+
+      <section class="card hero fade-in" style="--glow:${st.glow}">
+        <div class="card-head"><div class="card-title">${ico('gauge', 'sm')}Bereitschaft</div><span class="status ${st.cls}">${ico(st.icon, 'sm')}${esc(r.label)}</span></div>
+        <div class="readiness">
+          <div class="ring" role="img" aria-label="Bereitschaft ${r.score ?? 'unbekannt'} von 100">
+            <svg viewBox="0 0 148 148">
+              <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${st.grad[0]}"/><stop offset="1" stop-color="${st.grad[1]}"/></linearGradient></defs>
+              <circle class="track" cx="74" cy="74" r="62" fill="none" stroke-width="11"/>
+              <circle class="value" cx="74" cy="74" r="62" fill="none" stroke-width="11" stroke="url(#rg)" stroke-dasharray="${circ}" stroke-dashoffset="${circ}" data-target="${circ * (1 - pct)}"/>
+            </svg>
+            <div class="center"><div><div class="score">${r.score ?? '–'}</div><div class="of">von 100</div></div></div>
+          </div>
+          <div>
+            <div class="meters">${meter('HRV', 'hrv')}${meter('Schlaf', 'sleep')}${meter('Ruhepuls', 'rhr')}${meter('Belastung', 'load')}</div>
+            ${r.score == null ? '<p class="small muted" style="margin:10px 0 0">Noch keine Schlaf- oder HRV-Daten.</p>' : ''}
+            ${d.football && d.football.phase ? `<p class="small secondary" style="margin:10px 0 0">${ico('ball', 'sm')} ${esc(footballText(d.football))}</p>` : ''}
+          </div>
+        </div>
+      </section>
+
+      ${decisionCard(d)}
+      <div id="habitsBox"></div>
+      ${yogaCard(d)}
+
+      ${d.goals && d.goals.length ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('target', 'sm')}Deine Ziele</div><a class="linkbtn" href="#/ziele" style="padding:0">Ändern</a></div>${goalList(d.goals)}</section>`
+        : (isToday ? `<a class="banner lime" href="#/ziele">${ico('target')}<div class="grow"><b>Ziele festlegen</b> – damit plant dirks3n gezielt für dich.</div>${ico('next', 'sm')}</a>` : '')}
+
+      <div class="section-title">Werte <a class="linkbtn" href="${dayLink}">Details ${ico('next', 'sm')}</a></div>
+      <div class="tiles fade-in">
+        ${tile('Schlaf', 'moon', v.sleep_min != null ? hm(v.sleep_min) : '–', 'h', v.sleep_min != null ? `Tief ${fmt(v.sleep_deep_min)} · REM ${fmt(v.sleep_rem_min)} min` : 'keine Daten', sp.sleep_min, c.s3, dayLink)}
+        ${tile('HRV', 'wave', fmt(v.hrv), 'ms', f.hrv && f.hrv.baseline7 ? `${signed(f.hrv.change_pct)} % zum 7-T-Schnitt` : '', sp.hrv, c.s2, dayLink)}
+        ${tile('Ruhepuls', 'heart', fmt(v.resting_hr), 'bpm', f.resting_hr && f.resting_hr.baseline7 ? `${signed(f.resting_hr.diff_bpm, 1)} zum 7-T-Schnitt` : '', sp.resting_hr, c.s4, dayLink)}
+        ${tile('Schritte', 'steps', fmt(v.steps), '', isToday && d.yesterday.steps != null ? `gestern ${fmt(d.yesterday.steps)}` : '', sp.steps, c.s1, dayLink)}
+        ${tile('Aktiv', 'flame', fmt(v.active_kcal), 'kcal', v.basal_kcal != null ? `gesamt ${fmt((v.active_kcal || 0) + v.basal_kcal)} kcal` : '', sp.active_kcal, c.s4, dayLink)}
+        ${v.hr_avg != null ? tile('Puls Ø', 'pulse', fmt(v.hr_avg), 'bpm', `${fmt(v.hr_min)}–${fmt(v.hr_max)} bpm`, sp.hr_avg, c.s1, dayLink) : tile('Gewicht', 'scale', fmt(v.weight, 1), 'kg', v.body_fat != null ? `Körperfett ${fmt(v.body_fat, 1)} %` : '', sp.weight, c.s1)}
+        ${v.spo2 != null ? tile('SpO₂', 'drop', fmt(v.spo2, 1), '%', 'Sauerstoff im Schlaf', sp.spo2, c.s3, dayLink) : ''}
+        ${v.resp_rate != null ? tile('Atemfrequenz', 'lungs', fmt(v.resp_rate, 1), '/min', 'im Schlaf', sp.resp_rate, c.s2, dayLink) : ''}
+        ${v.skin_temp != null ? tile('Hauttemp.', 'thermo', signed(v.skin_temp, 1), '°C', 'zur persönlichen Basis', sp.skin_temp, c.s4, dayLink) : ''}
+      </div>
+
+      ${d.hr_intraday && d.hr_intraday.length ? `<a class="card fade-in" href="${dayLink}" style="display:block;color:inherit;font-weight:inherit">
+        <div class="card-head"><div class="card-title">${ico('pulse', 'sm')}Puls ${isToday ? 'heute' : ''}</div><span class="tag">Fitbit · antippen für Minuten</span></div>
+        <div class="chart-box" style="height:150px"><canvas id="ch-hr" role="img" aria-label="Herzfrequenz-Verlauf"></canvas></div>
+      </a>` : ''}
+
+      ${d.workouts.length ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('timer', 'sm')}Trainings ${isToday ? 'heute' : ''}</div></div><ul class="list">
+        ${d.workouts.map((w) => `<li class="tap" data-href="#/training/w/${w.id}"><span class="badge-ico">${ico(TYPE_ICON[w.type] || 'pulse', 'sm')}</span><span class="grow">${esc(w.activity)}<div class="small muted">${esc(w.start)} Uhr${w.avg_hr ? ' · Ø ' + fmt(w.avg_hr) + ' bpm' : ''}${w.distance_km ? ' · ' + fmt(w.distance_km, 1) + ' km' : ''} · ${esc(w.sources.map(srcLabel).join(' + '))}</div></span><span class="secondary num">${fmt(w.duration_min)} min</span>${ico('next', 'sm chev')}</li>`).join('')}
+      </ul></section>` : ''}
+
+      <section class="card fade-in">
+        <div class="card-head"><div class="card-title">${ico('calendar', 'sm')}Termine</div><a class="linkbtn" href="#/kalender" style="padding:0">Kalender ${ico('next', 'sm')}</a></div>
+        ${d.events.length ? `<ul class="list">${d.events.map((e) => `<li class="cat-${esc(e.category)}"><span class="catbar"></span><span class="time">${e.all_day ? 'ganztägig' : esc(e.start) + '–' + esc(e.end)}</span><span class="grow">${esc(e.title)}${e.location ? `<div class="small muted">${esc(e.location)}</div>` : ''}</span></li>`).join('')}</ul>`
+          : '<p class="muted small" style="margin:0">Keine Termine. Im Kalender eintragen oder dem Coach sagen.</p>'}
+      </section>
+
+      <div class="footer-info">
+        ${g.connected ? `<span class="dot"></span>Fitbit: ${d.sync.google ? esc(relTime(d.sync.google.received_at)) : 'noch nie'}<br>` : ''}
+        ${d.lyfta && d.lyfta.configured ? `Lyfta: ${d.sync.lyfta ? esc(relTime(d.sync.lyfta)) : 'noch nie'} · ` : ''}Apple Health: ${d.sync.health ? esc(relTime(d.sync.health.received_at)) : 'noch nie'}
+      </div>`;
+
+    requestAnimationFrame(() => { const ring = $app.querySelector('.ring .value'); if (ring) ring.style.strokeDashoffset = ring.dataset.target; });
+    document.getElementById('prevDay').onclick = () => { state.day = addDays(d.day, -1); renderToday(); };
+    document.getElementById('nextDay').onclick = () => { if (!isToday) { state.day = addDays(d.day, 1); renderToday(); } };
+    $app.querySelectorAll('[data-href]').forEach((el) => el.addEventListener('click', () => { location.hash = el.dataset.href; }));
+    const btn = document.getElementById('decideBtn');
+    if (btn) btn.onclick = () => decide(d, btn);
+    const lb = document.getElementById('lyftaPush');
+    if (lb) lb.onclick = async () => { const done = spin(lb, 'Übertrage …'); try { const r = await post('lyfta_push', { day: d.day }); toast(r.message, 5000); renderToday(); } catch (e) { toast(e.message, 6000); done(); } };
+    const fb = document.getElementById('fbSetup');
+    if (fb) fb.onclick = () => footballSheet(null, renderToday);
+    const rb = document.getElementById('refreshBtn');
+    if (rb) rb.onclick = () => refresh(rb);
+    if (isToday) state.onRefresh = () => refresh(null);
+    bindChanges($app, renderToday);
+    if (D.habitList) D.habitList(document.getElementById('habitsBox'), d.habits, d.day, (h) => { d.habits = h; });
+    if (d.hr_intraday && d.hr_intraday.length) drawIntraday(d.hr_intraday);
+  }
+
+  async function refresh(btn) {
+    const done = btn ? spin(btn, 'Aktualisiere …') : () => {};
+    try { const r = await post('refresh'); toast(r.message); draw(r); } catch (e) { toast(e.message, 5000); done(); const p = document.getElementById('ptr'); if (p) p.classList.remove('show'); }
+  }
+
+  function footballText(fb) {
+    const m = { 'MD': 'Heute ist Spieltag', 'MD-1': 'Morgen ist Spiel', 'MD-2': 'In 2 Tagen ist Spiel', 'MD+1': 'Gestern war Spiel', 'MD+2': 'Vorgestern war Spiel' };
+    return [m[fb.phase] || '', (fb.training_today || []).length ? 'Training ' + fb.training_today.join(', ') : ''].filter(Boolean).join(' · ');
+  }
+
+  function decisionCard(d) {
+    const dec = d.decision;
+    if (!dec) {
+      return `<section class="card fade-in">
+        <div class="card-head"><div class="card-title">${ico('target', 'sm')}Plan für heute</div></div>
+        <div class="plan-title">Noch kein Plan</div>
+        <p class="reason" style="margin-top:8px">${d.is_today ? 'Sobald deine Schlafdaten da sind, plant dirks3n automatisch. Oder du lässt jetzt sofort planen.' : 'Für diesen Tag gibt es keinen Plan.'}</p>
+        ${d.is_today ? `<button class="btn primary block" id="decideBtn" style="margin-top:14px">${ico('spark', 'sm')}Jetzt planen</button>` : ''}
+      </section>`;
+    }
+    const det = dec.details || {};
+    const session = det.session || [];
+    const warnings = det.warnings || [];
+    const k = KIND[dec.kind] || { icon: 'pulse', cls: '' };
+    const hasLyfta = session.some((s) => s.lyfta_id || s.lyfta_name);
+    const pushed = d.lyfta && d.lyfta.pushed;
+    const engine = { ai: 'Coach', rules: 'Regeln', coach: 'Coach · geändert' }[dec.engine] || dec.engine;
+    return `<section class="card fade-in">
+      <div class="card-head"><div class="card-title">${ico('target', 'sm')}${dec.train ? 'Plan für heute' : 'Heute ist Erholung'}</div><span class="tag">${esc(engine)}</span></div>
+      <div class="plan-top">
+        <div class="kind-ico ${k.cls}">${ico(k.icon)}</div>
+        <div><div class="small muted">${esc(dec.kind)}</div><div class="plan-title">${esc(dec.focus || dec.kind)}</div></div>
+      </div>
+      <div class="chips">
+        ${dec.train ? `<span class="chip">${ico('gauge')}<b>${esc(dec.intensity)}</b></span>` : ''}
+        ${dec.duration_min ? `<span class="chip">${ico('timer')}<b>${fmt(dec.duration_min)} min</b></span>` : ''}
+        ${dec.time_hint ? `<span class="chip">${ico('clock')}<b>${esc(dec.time_hint)}</b></span>` : ''}
+      </div>
+      <p class="reason">${esc(dec.reasoning)}</p>
+      ${warnings.map((w) => `<div class="warn">${ico('warn', 'sm')}<span>${esc(w)}</span></div>`).join('')}
+      ${sessionList(session)}
+      <div class="engine"><span>Aktualisiert ${esc(relTime(dec.updated_at))}</span>${d.is_today ? `<span>${d.regenerations_left}× neu planbar</span>` : ''}</div>
+      ${d.is_today && hasLyfta && d.lyfta && d.lyfta.configured ? (pushed
+        ? `<div class="trophy">${ico('check', 'sm')}<span>In Lyfta angelegt: <b>${esc(pushed.title)}</b> – Programm „dirks3n“</span></div>`
+        : `<button class="btn dark block" id="lyftaPush" style="margin-top:12px">${ico('upload', 'sm')}In Lyfta übernehmen</button>`) : ''}
+      ${d.is_today && d.regenerations_left > 0 ? `<button class="btn ghost block" id="decideBtn" style="margin-top:8px">${ico('refresh', 'sm')}Neu planen</button>` : ''}
+      ${d.is_today ? `<a class="btn ghost block" href="#/coach" style="margin-top:8px">${ico('chat', 'sm')}Mit dem Coach ändern</a>` : ''}
+    </section>`;
+  }
+
+  function yogaCard(d) {
+    if (!d.is_today) return '';
+    const y = (d.yoga && d.yoga.plan) || null;
+    const s = (d.yoga && d.yoga.streak) || {};
+    const done = s.done_today;
+    return `<a class="card fade-in" href="#/yoga" style="display:flex;gap:14px;align-items:center;color:inherit;font-weight:inherit">
+      <div class="kind-ico easy">${ico('lotus')}</div>
+      <div style="flex:1;min-width:0"><div class="small muted">Yoga & Mobility</div>
+        <div style="font-weight:700;font-size:17px">${done ? 'Heute erledigt ✓' : (y ? `${y.minutes} min · ${esc(focusName(y.focus))}` : '30 min · Fußballer-Mix')}</div>
+        <div class="small secondary">${s.current ? `Serie: ${s.current} ${s.current === 1 ? 'Tag' : 'Tage'}` : 'Starte deine Serie'}${y && y.note ? ' · ' + esc(y.note) : ''}</div></div>
+      ${ico('next', 'sm')}</a>`;
+  }
+  const FOCUS = { football: 'Fußballer-Mix', hips: 'Hüfte & Leiste', hamstrings: 'Beinrückseite', back: 'Rücken', calves_ankles: 'Waden & Sprunggelenke', recovery: 'Regeneration', activation: 'Aktivierung' };
+  const focusName = (f) => FOCUS[f] || f;
+
+  async function decide(d, btn) {
+    let note = '';
+    if (d.decision) {
+      note = window.prompt('Möchtest du etwas dazu sagen? (optional, z. B. „Bin erkältet“, „Nur 30 Minuten Zeit“, „Lieber Laufen“)', '');
+      if (note === null) return;
+    }
+    const done = spin(btn, 'Plane …');
+    try { await post('decide', { day: d.day, note }); toast('Neuer Plan ist da'); } catch (e) { toast(e.message, 5000); done(); return; }
+    renderToday();
+  }
+
+  function drawIntraday(rows) {
+    const c = C();
+    const o = D.baseOptions();
+    o.plugins.tooltip.callbacks = {
+      label: (ctx) => `Ø ${fmt(ctx.parsed.y)} bpm`,
+      afterLabel: (ctx) => `Spanne ${fmt(rows[ctx.dataIndex][2])}–${fmt(rows[ctx.dataIndex][3])} bpm`,
+    };
+    o.plugins.tooltip.filter = (item) => item.datasetIndex === 2;
+    o.plugins.tooltip.displayColors = false;
+    D.chart(document.getElementById('ch-hr'), {
+      type: 'line',
+      data: {
+        labels: rows.map((r) => r[0]),
+        datasets: [
+          { data: rows.map((r) => r[3]), borderWidth: 0, pointRadius: 0, pointHoverRadius: 0, fill: false, tension: 0.3 },
+          { data: rows.map((r) => r[2]), borderWidth: 0, pointRadius: 0, pointHoverRadius: 0, fill: '-1', backgroundColor: c.s1soft, tension: 0.3 },
+          { data: rows.map((r) => r[1]), borderColor: c.s1, borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: c.s1, pointHoverBorderColor: c.surface, pointHoverBorderWidth: 2, tension: 0.3, fill: false },
+        ],
+      },
+      options: o,
+    });
+  }
+
+  // ------------------------------------------------------------------ Fußball-Fragen (Startseite / Profil)
+  async function footballSheet(current, after) {
+    let fb = current;
+    if (fb === null) { try { fb = (await api('football')).football; } catch (e) { fb = null; } }
+    fb = fb || { plays: true, season: 'saison', trainings: [{ weekday: 2, from: '19:00', to: '20:30' }, { weekday: 4, from: '19:00', to: '20:30' }], match: { weekday: 7, from: '15:00' }, position: '' };
+    const wd = ['', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+    const wdSel = (name, val) => `<select name="${name}">${wd.slice(1).map((n, i) => `<option value="${i + 1}" ${Number(val) === i + 1 ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+    const trRow = (t, i) => `<div class="row tr" style="margin-bottom:8px">${wdSel('wd' + i, t.weekday)}<input name="from${i}" type="time" value="${esc(t.from)}"><input name="to${i}" type="time" value="${esc(t.to || '')}"></div>`;
+    sheet(`<h2>Dein Fußball</h2>
+      <form id="fbForm">
+        <label class="toggle-row" style="border:0;padding-top:0"><span>Ich spiele im Verein</span><input type="checkbox" name="plays" ${fb.plays ? 'checked' : ''}></label>
+        <div id="fbMore">
+          <label class="field"><span>Position (optional)</span><input name="position" value="${esc(fb.position || '')}" placeholder="z. B. Außenverteidiger"></label>
+          <label class="field"><span>Gerade</span><select name="season">${[['saison', 'Saison läuft'], ['winterpause', 'Winterpause'], ['sommerpause', 'Sommerpause'], ['keine', 'Spiele gerade nicht']].map(([k, l]) => `<option value="${k}" ${fb.season === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <div class="small secondary" style="margin:4px 0 6px">Mannschaftstraining (Tag, von, bis)</div>
+          <div id="trList">${(fb.trainings || []).map(trRow).join('')}</div>
+          <button type="button" class="linkbtn" id="addTr">${ico('plus', 'sm')}Trainingstag hinzufügen</button>
+          <div class="small secondary" style="margin:12px 0 6px">Spieltag (meistens)</div>
+          <div class="row" style="margin-bottom:8px">${wdSel('mwd', fb.match ? fb.match.weekday : 7)}<input name="mfrom" type="time" value="${esc(fb.match ? fb.match.from : '15:00')}"></div>
+          <label class="toggle-row"><span>Kein fester Spieltag</span><input type="checkbox" name="nomatch" ${fb.match ? '' : 'checked'}></label>
+          <label class="field" style="margin-top:8px"><span>Saisonende (optional – bis dahin wiederholen)</span><input name="season_end" type="date" value="${esc(fb.season_end || '')}"></label>
+          <p class="small muted">Die Termine erscheinen jede Woche im Kalender. Einzelne Termine (z. B. Pokalspiel, Ausfall) änderst du im Kalender oder sagst es dem Coach.</p>
+        </div>
+        <div class="row" style="margin-top:12px"><button class="btn primary" type="submit">Speichern</button>${current === null ? '<button class="btn" type="button" id="fbSkip">Ich spiele nicht</button>' : ''}</div>
+      </form>`, (el) => {
+      const form = el.querySelector('#fbForm');
+      const more = el.querySelector('#fbMore');
+      const toggle = () => { more.hidden = !form.plays.checked; };
+      form.plays.addEventListener('change', toggle); toggle();
+      let n = (fb.trainings || []).length;
+      el.querySelector('#addTr').onclick = () => { el.querySelector('#trList').insertAdjacentHTML('beforeend', trRow({ weekday: 3, from: '19:00', to: '20:30' }, n++)); };
+      const skip = el.querySelector('#fbSkip');
+      if (skip) skip.onclick = async () => { await post('football', { skip: true }); closeSheet(); if (after) after(); };
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(form);
+        const trainings = [];
+        for (let i = 0; i < n; i++) if (fd.get('wd' + i) && fd.get('from' + i)) trainings.push({ weekday: Number(fd.get('wd' + i)), from: fd.get('from' + i), to: fd.get('to' + i) });
+        const body = { plays: form.plays.checked, position: fd.get('position'), season: fd.get('season'), trainings,
+          match: fd.get('nomatch') ? null : { weekday: Number(fd.get('mwd')), from: fd.get('mfrom') }, season_end: fd.get('season_end') };
+        if (!body.plays) { await post('football', { plays: false, skip: false, season: 'keine' }); closeSheet(); toast('Gespeichert'); if (after) after(); return; }
+        try { await post('football', body); closeSheet(); toast('Gespeichert – steht jetzt im Kalender'); if (after) after(); } catch (ex) { toast(ex.message, 5000); }
+      });
+    });
+  }
+
+  D.register('heute', renderToday);
+  Object.assign(D, { footballSheet, focusName, FOCUS });
+})();

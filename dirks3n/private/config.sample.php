@@ -61,7 +61,8 @@ return [
         'body_photo'    => 'claude-sonnet-5-5', // Körperfoto (späteres Modul)
         'food_photo'    => 'claude-haiku-5-5',  // Essensfoto (späteres Modul)
         'calendar_chat' => 'claude-haiku-5-5',  // Wochen-Chat (späteres Modul)
-        'translate'     => 'claude-haiku-5-5',  // Übungsanleitungen einmalig übersetzen
+        'translate'     => 'claude-haiku-5-5',  // kleine Aufgaben
+        'habit_report'  => 'claude-haiku-5-5',  // Monatsbericht Gewohnheiten (1× pro Monat)
     ],
 
     // Harte Kostengrenze pro Kalendermonat in US-Dollar (4,30 $ ≈ 4 €). Danach nur noch Regeln.
@@ -94,4 +95,23 @@ return [
 
     // Wie viele Tage beim ersten Verbinden nachgeladen werden
     'google_backfill_days' => 90,
+
+    // ---------------------------------------------------------------------------
+    // Lyfta (Krafttraining) – Anleitung: docs/LYFTA.md
+    // Schlüssel: my.lyfta.app → Community → API (wird nur EINMAL angezeigt!)
+    // ---------------------------------------------------------------------------
+    'lyfta_api_key' => '',
+    // Lyfta liefert Uhrzeiten ohne Zeitzone (meist UTC). Steht ein Training im Trainings-Tab
+    // 1–2 Stunden daneben, hier auf false stellen.
+    'lyfta_time_utc' => true,
+
+    // ---------------------------------------------------------------------------
+    // Optional: Google-Health-Webhook ("neue Daten da") – docs/GOOGLE-HEALTH.md
+    // Lange Zufallszeichenkette (z. B. openssl rand -hex 24). Leer = Webhook aus.
+    // ---------------------------------------------------------------------------
+    'google_webhook_secret' => '',
+
+    // Optional: Kontakt für Push-Dienste (Apple/Google). Leer = base_url wird verwendet.
+    // Beispiel: 'mailto:deine-adresse@example.com'
+    'push_contact' => '',
 ];

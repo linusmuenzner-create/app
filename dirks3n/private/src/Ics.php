@@ -44,9 +44,9 @@ final class Ics
             Db::run("DELETE FROM d3_calendar_events WHERE origin = 'ics'");
             foreach ($events as $e) {
                 Db::run(
-                    'INSERT IGNORE INTO d3_calendar_events (origin, uid, title, location, start_at, end_at, all_day) VALUES (?,?,?,?,?,?,?)',
+                    'INSERT IGNORE INTO d3_calendar_events (origin, uid, title, location, start_at, end_at, all_day, category) VALUES (?,?,?,?,?,?,?,?)',
                     ['ics', $e['uid'], mb_substr($e['title'], 0, 250), mb_substr($e['location'], 0, 250),
-                     $e['start']->format('Y-m-d H:i:s'), $e['end']->format('Y-m-d H:i:s'), $e['all_day'] ? 1 : 0]
+                     $e['start']->format('Y-m-d H:i:s'), $e['end']->format('Y-m-d H:i:s'), $e['all_day'] ? 1 : 0, Calendar::autoCategory($e['title'])]
                 );
             }
             $pdo->commit();
@@ -356,9 +356,7 @@ final class Ics
     /** Termine eines Tages aus der Datenbank */
     public static function eventsForDay(string $day): array
     {
-        $from = $day . ' 00:00:00';
-        $to = (new DateTimeImmutable($day))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
-        return Db::all('SELECT title, location, start_at, end_at, all_day, origin FROM d3_calendar_events WHERE start_at < ? AND end_at > ? ORDER BY all_day DESC, start_at', [$to, $from]);
+        return Calendar::eventsForDay($day); // inkl. eigener Termine und wöchentlicher Wiederholungen
     }
 
     /** Freie Zeitfenster eines Tages (zwischen 06:00 und 22:00, mind. 30 Minuten) */

@@ -1,6 +1,6 @@
 # KI über Google Gemini (kostenloser Tarif)
 
-dirks3n nutzt für die KI-Funktionen (Tagesentscheidung, Ziel-Chat, später Coach, Wochen-Chat, Fotos)
+dirks3n nutzt für die KI-Funktionen (Tagesplan, Coach-Chat, Ziel-Chat, Monatsbericht der Gewohnheiten, später Fotos)
 eine eigene **KI-Schicht**. Welcher Anbieter dahinter steckt, steht in `private/config.php`:
 
 ```php
@@ -54,8 +54,9 @@ plant dirks3n automatisch mit festen Regeln weiter.
   beim Tageslimit bis zum Zurücksetzen – und plant solange mit Regeln. Im Profil steht, ab wann es weitergeht.
 
 **So spart dirks3n Anfragen:** Die Tagesentscheidung läuft einmal am Morgen (plus wenn du „Neu planen“ tippst,
-max. 3×). Die KI bekommt nur kurze, vorberechnete Kennzahlen statt Rohdaten. Ein Ziel-Chat braucht pro
-Nachricht genau eine Anfrage.
+max. 3×). Die KI bekommt nur kurze, vorberechnete Kennzahlen statt Rohdaten. Coach- und Ziel-Chat brauchen pro
+Nachricht genau eine Anfrage, der Gewohnheits-Monatsbericht eine pro Monat. Yoga-Einheiten, Gewichte und alle
+Auswertungen rechnet dirks3n ohne KI. Übersicht: docs/MODULE.md.
 
 ---
 
@@ -78,8 +79,8 @@ einer App gilt, die nur du selbst nutzt, ist nicht eindeutig geregelt. Lies im Z
 <https://ai.google.dev/gemini-api/terms>.
 
 **Was dirks3n deshalb tut:**
-- Es werden nur **Kennzahlen** geschickt (Schlaf in Stunden, HRV, Ruhepuls, Belastung, Trainingshistorie als Liste),
-  deine **Ziele** und **Termin-Uhrzeiten**.
+- Es werden nur **Kennzahlen** geschickt (Schlaf in Stunden, HRV, Ruhepuls, Belastung, Trainingshistorie als Liste,
+  Lauf-Pace), deine **Ziele**, **Übungsnamen** aus Lyfta, **Termin-Uhrzeiten** und Gewohnheits-Namen mit Quoten.
 - **Kein Name**, keine E-Mail, keine Zugangsdaten, keine Tokens.
 - **Termintitel nur bei Sport** (z. B. „Fußballtraining“). Alles andere wird zu „Termin“ – so landen keine Arzt-,
   Personen- oder Ortsnamen bei Google.

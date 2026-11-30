@@ -12,7 +12,12 @@ declare(strict_types=1);
  *   active-energy-burned (Tag)     → d3_health_samples metric 'active_kcal'
  *   total-calories − aktiv (Tag)   → d3_health_samples metric 'basal_kcal'
  *   exercise                       → d3_workouts                             (source 'google')
- *   heart-rate (5-Minuten-Fenster) → d3_heart_rate
+ *   heart-rate (Minuten-Fenster)   → d3_heart_rate
+ *   steps / active-energy (stündl.)→ d3_intraday steps_hour / active_kcal_hour
+ *   daily-oxygen-saturation        → d3_health_samples metric 'spo2'       (%)
+ *   daily-sleep-temperature-deriv. → d3_health_samples metric 'skin_temp'  (Abweichung zur Basis, °C)
+ *   daily-respiratory-rate         → d3_health_samples metric 'resp_rate'  (Atemzüge/min)
+ *   daily-vo2-max                  → d3_health_samples metric 'vo2max'
  *
  * Danach berechnet der Aggregator die Tageswerte neu – Dashboard und Trainingsentscheidung
  * nutzen die Daten automatisch. Fitbit hat dabei Vorrang vor Apple Health.
@@ -31,8 +36,16 @@ final class GoogleHealth
         'active_kcal' => 90,
         'total_kcal' => 13,  // API-Grenze 14 Tage – 13, damit die Zeitumstellung (25-h-Tag) nicht darüber kommt
         'exercise'   => 30,
-        'heart_rate' => 13,  // dto.
+        'heart_rate' => 7,   // Minutenwerte: kleinere Portionen
+        'intraday'   => 13,
+        'spo2'       => 90,
+        'skin_temp'  => 90,
+        'resp_rate'  => 90,
+        'vo2max'     => 90,
     ];
+
+    /** Schnellabruf (alle 5 Minuten): nur das, was sich über den Tag ändert */
+    private const FAST_TYPES = ['heart_rate', 'steps', 'active_kcal', 'intraday', 'exercise'];
 
     private float $deadline;
     private array $days = [];
@@ -169,6 +182,40 @@ final class GoogleHealth
         return $self->run($maxSeconds);
     }
 
+    /**
+     * Schnellabruf für den 5-Minuten-Cronjob und „Jetzt aktualisieren“:
+     * nur heute (und gestern bis 3 Uhr), nur Daten, die sich laufend ändern. Ca. 5–7 Anfragen.
+     */
+    public static function syncFast(int $maxSeconds = 20): array
+    {
+        $self = new self();
+        $self->deadline = microtime(true) + $maxSeconds;
+        $from = (int)now()->format('G') < 3 ? now()->modify('-1 day')->format('Y-m-d') : today();
+        $to = now()->modify('+1 day')->format('Y-m-d');
+        $errors = [];
+        foreach (self::FAST_TYPES as $type) {
+            if ($self->timeUp()) break;
+            try {
+                $self->fetch($type, $from, $to);
+            } catch (GoogleReauthNeeded $e) {
+                return $self->finish(['ok' => false, 'reauth' => true, 'message' => $e->getMessage(), 'fast' => true]);
+            } catch (Throwable $e) {
+                $errors[] = "$type: " . $e->getMessage();
+            }
+        }
+        // Schlaf nur morgens (bis 12 Uhr), solange für heute noch keiner da ist
+        if ((int)now()->format('G') < 12 && !$self->timeUp() && (Aggregator::dayValues(today())['sleep_min'] ?? 0) <= 0) {
+            try {
+                $self->fetch('sleep', now()->modify('-1 day')->format('Y-m-d'), $to);
+            } catch (Throwable $e) {
+                $errors[] = 'sleep: ' . $e->getMessage();
+            }
+        }
+        Settings::set('google_fast_sync', now()->format('Y-m-d H:i:s'));
+        return $self->finish(['ok' => !$errors, 'reauth' => false, 'fast' => true,
+            'message' => $errors ? 'Teilweise Fehler: ' . implode(' | ', array_slice($errors, 0, 2)) : 'Fitbit aktuell', 'errors' => $errors]);
+    }
+
     private function run(int $maxSeconds): array
     {
         $this->deadline = microtime(true) + $maxSeconds;
@@ -201,8 +248,11 @@ final class GoogleHealth
             } catch (GoogleReauthNeeded $e) {
                 return $this->finish(['ok' => false, 'reauth' => true, 'message' => $e->getMessage()]);
             } catch (Throwable $e) {
-                $errors[] = "$type: " . $e->getMessage();
-                Db::run('INSERT INTO d3_google_sync (data_type, last_error) VALUES (?,?) ON DUPLICATE KEY UPDATE last_error = VALUES(last_error)', [$type, mb_substr($e->getMessage(), 0, 500)]);
+                // Datenart gibt es für dieses Gerät/Konto nicht (403/404) → beim Nachladen überspringen
+                $unsupported = preg_match('/Fehler (403|404)/', $e->getMessage()) === 1;
+                if (!$unsupported) $errors[] = "$type: " . $e->getMessage();
+                Db::run('INSERT INTO d3_google_sync (data_type, backfill_from, last_error) VALUES (?,?,?) ON DUPLICATE KEY UPDATE last_error = VALUES(last_error), backfill_from = COALESCE(backfill_from, VALUES(backfill_from))',
+                    [$type, $unsupported ? $target : null, mb_substr(($unsupported ? 'Nicht verfügbar: ' : '') . $e->getMessage(), 0, 500)]);
             }
         }
 
@@ -254,7 +304,7 @@ final class GoogleHealth
         $result['days'] = count($days);
         $result['requests'] = $this->requests;
         $result['backfill'] = self::backfillProgress();
-        Db::run('INSERT INTO d3_sync_log (kind, items, info) VALUES (?,?,?)', ['google', count($days), mb_substr((string)$result['message'], 0, 500)]);
+        Db::run('INSERT INTO d3_sync_log (kind, items, info) VALUES (?,?,?)', [empty($result['fast']) ? 'google' : 'google_fast', count($days), mb_substr((string)$result['message'], 0, 500)]);
         return $result;
     }
 
@@ -332,7 +382,88 @@ final class GoogleHealth
             case 'heart_rate':
                 $this->fetchHeartRate($from, $to);
                 break;
+            case 'intraday':
+                $this->fetchIntraday('steps', 'steps_hour', $from, $to);
+                $this->fetchIntraday('active-energy-burned', 'active_kcal_hour', $from, $to);
+                break;
+            case 'spo2':
+                $this->fetchDaily('daily-oxygen-saturation', 'daily_oxygen_saturation', 'dailyOxygenSaturation', 'averagePercentage', 'spo2', $from, $to);
+                break;
+            case 'skin_temp':
+                foreach ($this->listAll('daily-sleep-temperature-derivations', self::dateFilter('daily_sleep_temperature_derivations.date', $from, $to), 1000) as $dp) {
+                    $v = $dp['dailySleepTemperatureDerivations'] ?? null;
+                    if ($v && isset($v['date'], $v['nightlyTemperatureCelsius'])) {
+                        // Wie Fitbit: Abweichung zur persönlichen Basis
+                        $diff = isset($v['baselineTemperatureCelsius']) ? (float)$v['nightlyTemperatureCelsius'] - (float)$v['baselineTemperatureCelsius'] : null;
+                        if ($diff !== null) {
+                            $this->upsertDaily('skin_temp', self::dateStr($v['date']), round($diff, 2));
+                        }
+                    }
+                }
+                break;
+            case 'resp_rate':
+                $this->fetchDaily('daily-respiratory-rate', 'daily_respiratory_rate', 'dailyRespiratoryRate', 'breathsPerMinute', 'resp_rate', $from, $to);
+                break;
+            case 'vo2max':
+                $this->fetchDaily('daily-vo2-max', 'daily_vo2_max', 'dailyVo2Max', 'vo2Max', 'vo2max', $from, $to);
+                break;
         }
+    }
+
+    /** Einfache Tageswerte (ein Wert pro Tag) */
+    private function fetchDaily(string $type, string $filterField, string $key, string $valueField, string $metric, string $from, string $to): void
+    {
+        foreach ($this->listAll($type, self::dateFilter("$filterField.date", $from, $to), 1000) as $dp) {
+            $v = $dp[$key] ?? null;
+            if ($v && isset($v['date'], $v[$valueField]) && is_numeric($v[$valueField])) {
+                $this->upsertDaily($metric, self::dateStr($v['date']), round((float)$v[$valueField], 2));
+            }
+        }
+    }
+
+    /** Stündliche Summen (Schritte, aktive Kalorien) für die Tages-Detailansicht */
+    private function fetchIntraday(string $dataType, string $metric, string $from, string $to): void
+    {
+        $rows = [];
+        foreach ($this->rollUp($dataType, $from, $to, '3600s') as $p) {
+            $ts = self::toLocal($p['startTime'] ?? null);
+            if (!$ts) continue;
+            $v = $dataType === 'steps' ? ($p['steps']['countSum'] ?? null) : ($p['activeEnergyBurned']['kcalSum'] ?? null);
+            if ($v === null) continue;
+            $rows[] = [$metric, $ts->format('Y-m-d H:00:00'), round((float)$v, 1)];
+        }
+        foreach (array_chunk($rows, 300) as $chunk) {
+            $place = implode(',', array_fill(0, count($chunk), '(?,?,?)'));
+            Db::run("INSERT INTO d3_intraday (metric, ts, value) VALUES $place ON DUPLICATE KEY UPDATE value = VALUES(value)", array_merge(...$chunk));
+        }
+    }
+
+    /** rollUp mit festen Zeitfenstern (z. B. 60 s oder 1 h), alle Seiten */
+    private function rollUp(string $dataType, string $from, string $to, string $window): array
+    {
+        $tz = new DateTimeZone(date_default_timezone_get());
+        $utc = new DateTimeZone('UTC');
+        $start = (new DateTimeImmutable("$from 00:00:00", $tz))->setTimezone($utc)->format('Y-m-d\TH:i:s\Z');
+        $endLocal = new DateTimeImmutable("$to 00:00:00", $tz);
+        // Nicht in die Zukunft fragen
+        if ($endLocal > now()) {
+            $endLocal = now()->setTime((int)now()->format('H'), (int)now()->format('i'))->modify('+1 minute');
+        }
+        $end = $endLocal->setTimezone($utc)->format('Y-m-d\TH:i:s\Z');
+        $out = [];
+        $token = '';
+        for ($page = 0; $page < 30; $page++) {
+            $body = ['range' => ['startTime' => $start, 'endTime' => $end], 'windowSize' => $window, 'pageSize' => 10000];
+            if ($token !== '') $body['pageToken'] = $token;
+            $this->requests++;
+            $res = self::post("users/me/dataTypes/$dataType/dataPoints:rollUp", $body);
+            foreach ((array)($res['rollupDataPoints'] ?? []) as $p) {
+                $out[] = $p;
+            }
+            $token = (string)($res['nextPageToken'] ?? '');
+            if ($token === '' || $this->timeUp()) break;
+        }
+        return $out;
     }
 
     private function fetchSleep(string $from, string $to): void
@@ -403,27 +534,14 @@ final class GoogleHealth
 
     private function fetchHeartRate(string $from, string $to): void
     {
-        $tz = new DateTimeZone(date_default_timezone_get());
-        $utc = new DateTimeZone('UTC');
-        $start = (new DateTimeImmutable("$from 00:00:00", $tz))->setTimezone($utc)->format('Y-m-d\TH:i:s\Z');
-        $end = (new DateTimeImmutable("$to 00:00:00", $tz))->setTimezone($utc)->format('Y-m-d\TH:i:s\Z');
-        $token = '';
         $rows = [];
-        for ($page = 0; $page < 10; $page++) {
-            $body = ['range' => ['startTime' => $start, 'endTime' => $end], 'windowSize' => '300s', 'pageSize' => 10000];
-            if ($token !== '') $body['pageToken'] = $token;
-            $this->requests++;
-            $res = self::post('users/me/dataTypes/heart-rate/dataPoints:rollUp', $body);
-            foreach ((array)($res['rollupDataPoints'] ?? []) as $p) {
-                $hr = $p['heartRate'] ?? null;
-                $ts = self::toLocal($p['startTime'] ?? null);
-                if (!$hr || !$ts || !isset($hr['beatsPerMinuteAvg'])) continue;
-                $rows[] = [$ts->format('Y-m-d H:i:s'), round((float)$hr['beatsPerMinuteAvg'], 1),
-                           (float)($hr['beatsPerMinuteMin'] ?? $hr['beatsPerMinuteAvg']), (float)($hr['beatsPerMinuteMax'] ?? $hr['beatsPerMinuteAvg'])];
-                $this->days[$ts->format('Y-m-d')] = true;
-            }
-            $token = (string)($res['nextPageToken'] ?? '');
-            if ($token === '') break;
+        foreach ($this->rollUp('heart-rate', $from, $to, '60s') as $p) {
+            $hr = $p['heartRate'] ?? null;
+            $ts = self::toLocal($p['startTime'] ?? null);
+            if (!$hr || !$ts || !isset($hr['beatsPerMinuteAvg'])) continue;
+            $rows[] = [$ts->format('Y-m-d H:i:00'), round((float)$hr['beatsPerMinuteAvg'], 1),
+                       (float)($hr['beatsPerMinuteMin'] ?? $hr['beatsPerMinuteAvg']), (float)($hr['beatsPerMinuteMax'] ?? $hr['beatsPerMinuteAvg'])];
+            $this->days[$ts->format('Y-m-d')] = true;
         }
         foreach (array_chunk($rows, 300) as $chunk) {
             $place = implode(',', array_fill(0, count($chunk), '(?,?,?,?)'));
@@ -539,7 +657,7 @@ final class GoogleHealth
     {
         $configured = GoogleAuth::configured();
         $st = $configured ? GoogleAuth::status() : null;
-        $last = Db::one("SELECT received_at, info FROM d3_sync_log WHERE kind = 'google' ORDER BY id DESC LIMIT 1");
+        $last = Db::one("SELECT received_at, info FROM d3_sync_log WHERE kind IN ('google','google_fast') ORDER BY id DESC LIMIT 1");
         $missing = [];
         if ($st && $st['scopes'] !== null && $st['scopes'] !== '') {
             foreach (GoogleAuth::SCOPES as $s) {

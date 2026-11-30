@@ -1,0 +1,447 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Auswertungen ohne KI: Trainingsliste aus allen Quellen, Details (Puls, Zonen, Sätze, Pace),
+ * Tagesdetails (Minuten-Puls, Stunden-Schritte, Schlafphasen), Zusammenhänge, Auffälligkeiten, Bestwerte.
+ */
+final class Analysis
+{
+    public const ZONES = [
+        ['Z1', 'Sehr leicht', 0.50], ['Z2', 'Grundlage', 0.60], ['Z3', 'Tempo', 0.70], ['Z4', 'Schwelle', 0.80], ['Z5', 'Maximum', 0.90],
+    ];
+
+    /** Geschätztes Maximalgewicht (Epley), nur sinnvoll bis ca. 12 Wiederholungen */
+    public static function e1rm(float $weight, int $reps): float
+    {
+        if ($weight <= 0 || $reps <= 0) return 0.0;
+        if ($reps === 1) return $weight;
+        return $weight * (1 + min($reps, 12) / 30);
+    }
+
+    public static function paceStr(?float $secPerKm): ?string
+    {
+        if (!$secPerKm || $secPerKm <= 0) return null;
+        $s = (int)round($secPerKm);
+        return intdiv($s, 60) . ':' . str_pad((string)($s % 60), 2, '0', STR_PAD_LEFT);
+    }
+
+    /** Letzte Läufe (für Tempo-Vorgaben) */
+    public static function recentRuns(int $n, string $beforeDay): array
+    {
+        $rows = Db::all("SELECT * FROM d3_workouts WHERE category = 'cardio' AND distance_km > 0.3 AND start_at < ? AND start_at >= ? ORDER BY start_at DESC LIMIT 40",
+            ["$beforeDay 00:00:00", (new DateTimeImmutable($beforeDay))->modify('-90 days')->format('Y-m-d')]);
+        $out = [];
+        $seen = [];
+        foreach ($rows as $w) {
+            if (!Aggregator::isRun($w)) continue;
+            $key = substr($w['start_at'], 0, 15); // gleiche Läufe aus mehreren Quellen nur einmal
+            if (isset($seen[$key])) continue;
+            $seen[$key] = true;
+            $pace = (float)$w['duration_min'] * 60 / (float)$w['distance_km'];
+            $out[] = ['date' => substr($w['start_at'], 0, 10), 'km' => round((float)$w['distance_km'], 2), 'min' => round((float)$w['duration_min']),
+                'pace' => self::paceStr($pace), 'pace_s' => (int)round($pace), 'avg_hr' => $w['avg_hr'] !== null ? (int)$w['avg_hr'] : null];
+            if (count($out) >= $n) break;
+        }
+        return $out;
+    }
+
+    /** Maximalpuls: höherer Wert aus Alter (220 − Alter) und gemessenem Maximum */
+    public static function maxHr(): int
+    {
+        $p = Settings::profile();
+        $age = !empty($p['birth_year']) ? (int)date('Y') - (int)$p['birth_year'] : 30;
+        $byAge = 220 - $age;
+        $observed = (float)(Db::value('SELECT MAX(bpm_avg) FROM d3_heart_rate WHERE ts >= ?', [now()->modify('-180 days')->format('Y-m-d')]) ?? 0);
+        return (int)max($byAge, min(215, $observed));
+    }
+
+    public static function zoneOf(float $bpm, int $max): int
+    {
+        $pct = $bpm / max(1, $max);
+        $z = -1;
+        foreach (self::ZONES as $i => $zz) {
+            if ($pct >= $zz[2]) $z = $i;
+        }
+        return $z;
+    }
+
+    /** Puls im Zeitraum (Minutenwerte) */
+    public static function hrBetween(string $from, string $to): array
+    {
+        return array_map(fn($r) => [$r['ts'], (float)$r['bpm_avg'], (float)$r['bpm_min'], (float)$r['bpm_max']],
+            Db::all('SELECT ts, bpm_avg, bpm_min, bpm_max FROM d3_heart_rate WHERE ts >= ? AND ts < ? ORDER BY ts', [$from, $to]));
+    }
+
+    // ------------------------------------------------------------------ Trainings-Tab
+
+    /** Alle Trainings aus allen Quellen (ohne Doppelte), neueste zuerst */
+    public static function trainings(string $from, string $to): array
+    {
+        $out = [];
+        foreach (array_reverse(Aggregator::dedupedWorkouts("$from 00:00:00", "$to 00:00:00")) as $w) {
+            $out[] = self::presentWorkout($w);
+        }
+        return $out;
+    }
+
+    public static function presentWorkout(array $w): array
+    {
+        $km = $w['distance_km'] !== null ? (float)$w['distance_km'] : null;
+        $run = Aggregator::isRun($w);
+        $lyftaId = $w['source'] === 'lyfta' ? Db::value('SELECT id FROM d3_lyfta_workouts WHERE performed_at = ? LIMIT 1', [$w['start_at']]) : null;
+        $yogaId = $w['source'] === 'dirks3n' ? Db::value('SELECT id FROM d3_yoga_sessions WHERE started_at = ? LIMIT 1', [$w['start_at']]) : null;
+        return [
+            'id' => (int)$w['id'],
+            'source' => $w['source'],
+            'sources' => array_values(array_unique(array_merge([$w['source']], $w['merged_sources'] ?? []))),
+            'activity' => $w['activity'],
+            'category' => $w['category'],
+            'type' => $lyftaId ? 'strength' : ($yogaId ? 'yoga' : ($run ? 'run' : $w['category'])),
+            'day' => substr($w['start_at'], 0, 10),
+            'start' => substr($w['start_at'], 11, 5),
+            'start_at' => $w['start_at'],
+            'end_at' => $w['end_at'],
+            'duration_min' => round((float)$w['duration_min']),
+            'energy_kcal' => $w['energy_kcal'] !== null ? round((float)$w['energy_kcal']) : null,
+            'distance_km' => $km !== null ? round($km, 2) : null,
+            'pace' => $run && $km ? self::paceStr((float)$w['duration_min'] * 60 / $km) : null,
+            'avg_hr' => $w['avg_hr'] !== null ? round((float)$w['avg_hr']) : null,
+            'load' => round((float)$w['load_score']),
+            'lyfta_id' => $lyftaId ? (int)$lyftaId : null,
+            'yoga_id' => $yogaId ? (int)$yogaId : null,
+        ];
+    }
+
+    /** Ein Training im Detail */
+    public static function workoutDetail(int $id): ?array
+    {
+        $w = Db::one('SELECT * FROM d3_workouts WHERE id = ?', [$id]);
+        if (!$w) return null;
+        // Falls dieses Training in der Liste mit einem anderen zusammengeführt wurde: zusammengeführte Fassung nehmen
+        foreach (Aggregator::dedupedWorkouts(substr($w['start_at'], 0, 10) . ' 00:00:00', (new DateTimeImmutable(substr($w['start_at'], 0, 10)))->modify('+1 day')->format('Y-m-d 00:00:00')) as $x) {
+            if ((int)$x['id'] === $id) { $w = $x; break; }
+        }
+        $out = self::presentWorkout($w);
+        $from = (new DateTimeImmutable($w['start_at']))->modify('-3 minutes')->format('Y-m-d H:i:s');
+        $to = (new DateTimeImmutable($w['end_at']))->modify('+10 minutes')->format('Y-m-d H:i:s');
+        $hr = self::hrBetween($from, $to);
+        $max = self::maxHr();
+        $zones = array_fill(0, 5, 0);
+        $inside = array_filter($hr, fn($r) => $r[0] >= $w['start_at'] && $r[0] < $w['end_at']);
+        foreach ($inside as $r) {
+            $z = self::zoneOf($r[1], $max);
+            if ($z >= 0) $zones[$z]++;
+        }
+        $avg = $inside ? array_sum(array_column($inside, 1)) / count($inside) : null;
+        // Erholung: Puls 2 Minuten nach Ende vs. letzte Minute
+        $endHr = $inside ? end($inside)[1] : null;
+        $after = array_values(array_filter($hr, fn($r) => $r[0] >= (new DateTimeImmutable($w['end_at']))->modify('+2 minutes')->format('Y-m-d H:i:s')));
+        $out['hr'] = [
+            'series' => array_map(fn($r) => [substr($r[0], 11, 5), $r[1]], $hr),
+            'start' => substr($w['start_at'], 11, 5), 'end' => substr($w['end_at'], 11, 5),
+            'avg' => $avg !== null ? round($avg) : $out['avg_hr'],
+            'max' => $inside ? max(array_column($inside, 3)) : null,
+            'max_hr' => $max,
+            'zones' => array_map(fn($zz, $min) => ['zone' => $zz[0], 'label' => $zz[1], 'from_bpm' => (int)round($zz[2] * $max), 'minutes' => $min], self::ZONES, $zones),
+            'recovery_2min' => $endHr !== null && $after ? (int)round($endHr - $after[0][1]) : null,
+        ];
+        if ($out['lyfta_id']) $out['lyfta'] = Lyfta::workout($out['lyfta_id']);
+        if ($out['yoga_id']) $out['yoga'] = Yoga::session($out['yoga_id']);
+        $dec = Decision::get($out['day']);
+        if ($dec) {
+            $out['plan'] = Decision::summary($dec);
+            $out['plan_vs_actual'] = self::planVsActual($dec, $w, $out);
+        }
+        return $out;
+    }
+
+    /** Plan und tatsächliche Einheit vergleichen */
+    public static function planVsActual(array $dec, array $w, array $present): array
+    {
+        $session = (array)($dec['details']['session'] ?? []);
+        $rows = [];
+        if ($present['type'] === 'run') {
+            $plannedMin = 0.0;
+            $paceSum = 0.0;
+            $paceMin = 0.0;
+            foreach ($session as $s) {
+                if (!in_array($s['block'] ?? '', ['aufwaermen', 'lauf', 'intervall', 'cooldown'], true)) continue;
+                $m = (float)($s['minutes'] ?? 0) * max(1, (int)($s['sets'] ?? 1));
+                if (($s['block'] ?? '') === 'intervall') $m += max(0, (int)($s['sets'] ?? 1) - 1) * (int)($s['rest_s'] ?? 0) / 60;
+                $plannedMin += $m;
+                if (!empty($s['pace']) && preg_match('/^(\d+):(\d{2})$/', $s['pace'], $mm)) {
+                    $paceSum += ($mm[1] * 60 + $mm[2]) * $m;
+                    $paceMin += $m;
+                }
+            }
+            if ($plannedMin > 0) {
+                $rows[] = ['label' => 'Dauer', 'plan' => round($plannedMin) . ' min', 'actual' => $present['duration_min'] . ' min',
+                    'ok' => abs($present['duration_min'] - $plannedMin) <= max(5, $plannedMin * 0.15)];
+            }
+            if ($paceMin > 0 && $present['pace']) {
+                $planned = $paceSum / $paceMin;
+                [$pm, $ps] = array_map('intval', explode(':', $present['pace']));
+                $actual = $pm * 60 + $ps;
+                $rows[] = ['label' => 'Ø Pace', 'plan' => self::paceStr($planned) . ' /km', 'actual' => $present['pace'] . ' /km',
+                    'ok' => abs($actual - $planned) <= 20, 'note' => $actual < $planned - 20 ? 'schneller als geplant' : ($actual > $planned + 20 ? 'langsamer als geplant' : '')];
+            }
+        } elseif ($present['type'] === 'strength' && !empty($present['lyfta_id'])) {
+            $done = [];
+            foreach (Db::all('SELECT exercise_id, COUNT(*) c FROM d3_lyfta_sets WHERE workout_id = ? GROUP BY exercise_id', [$present['lyfta_id']]) as $r) {
+                $done[(int)$r['exercise_id']] = (int)$r['c'];
+            }
+            foreach ($session as $s) {
+                if (($s['block'] ?? '') !== 'uebung') continue;
+                $id = (int)($s['lyfta_id'] ?? 0);
+                $rows[] = ['label' => $s['name'], 'plan' => ($s['sets'] ?? '?') . ' Sätze', 'actual' => isset($done[$id]) ? $done[$id] . ' Sätze' : '–',
+                    'ok' => isset($done[$id]) && $done[$id] >= (int)($s['sets'] ?? 0)];
+            }
+        } else {
+            $rows[] = ['label' => 'Dauer', 'plan' => $dec['duration_min'] ? $dec['duration_min'] . ' min' : '–', 'actual' => $present['duration_min'] . ' min',
+                'ok' => !$dec['duration_min'] || abs($present['duration_min'] - $dec['duration_min']) <= max(5, $dec['duration_min'] * 0.2)];
+        }
+        return ['planned_kind' => $dec['kind'], 'rows' => $rows];
+    }
+
+    /** Übersicht für den Trainings-Tab */
+    public static function overview(int $days = 28): array
+    {
+        $to = now()->modify('+1 day')->format('Y-m-d');
+        $from = now()->modify("-$days days")->format('Y-m-d');
+        $list = self::trainings($from, $to);
+        $byType = [];
+        foreach ($list as $t) {
+            $k = $t['type'];
+            $byType[$k] ??= ['type' => $k, 'count' => 0, 'minutes' => 0, 'km' => 0.0];
+            $byType[$k]['count']++;
+            $byType[$k]['minutes'] += $t['duration_min'];
+            $byType[$k]['km'] += (float)($t['distance_km'] ?? 0);
+        }
+        // Wochen (12) nach Art
+        $weeks = [];
+        $start = new DateTimeImmutable('monday this week');
+        $start = $start->modify('-11 weeks');
+        foreach (self::trainings($start->format('Y-m-d'), $to) as $t) {
+            $wk = (new DateTimeImmutable($t['day']))->modify('monday this week')->format('Y-m-d');
+            $weeks[$wk][$t['type']] = ($weeks[$wk][$t['type']] ?? 0) + $t['duration_min'];
+        }
+        $weekRows = [];
+        for ($i = 0; $i < 12; $i++) {
+            $wk = $start->modify("+$i weeks")->format('Y-m-d');
+            $weekRows[] = ['week' => $wk] + ($weeks[$wk] ?? []);
+        }
+        // Belastung: akut/chronisch über 8 Wochen
+        $s = Aggregator::series(now()->modify('-90 days')->format('Y-m-d'), today(), ['training_load']);
+        $acwr = [];
+        for ($i = 55; $i >= 0; $i--) {
+            $d = now()->modify("-$i days");
+            $a = 0.0;
+            $c = 0.0;
+            for ($j = 1; $j <= 28; $j++) {
+                $v = $s['training_load'][$d->modify("-$j days")->format('Y-m-d')] ?? 0;
+                if ($j <= 7) $a += $v;
+                $c += $v;
+            }
+            $acwr[] = ['day' => $d->format('Y-m-d'), 'acute' => round($a / 7, 1), 'chronic' => round($c / 28, 1), 'ratio' => $c > 0 ? round(($a / 7) / ($c / 28), 2) : null];
+        }
+        $runs = self::recentRuns(40, $to);
+        return [
+            'days' => $days,
+            'list' => array_slice($list, 0, 80),
+            'by_type' => array_values($byType),
+            'weeks' => $weekRows,
+            'acwr' => $acwr,
+            'body_parts' => Lyfta::available() ? Lyfta::volumeByBodyPart($from, $to) : [],
+            'top_exercises' => Lyfta::available() ? array_slice(array_values(array_filter(Lyfta::exerciseStats(40), fn($e) => $e['sessions'] > 0)), 0, 15) : [],
+            'records' => self::recentRecords(30),
+            'runs' => [
+                'count' => count($runs),
+                'km' => round(array_sum(array_column($runs, 'km')), 1),
+                'best_pace' => $runs ? self::paceStr(min(array_filter(array_column($runs, 'pace_s')) ?: [0])) : null,
+                'longest_km' => $runs ? max(array_column($runs, 'km')) : null,
+                'list' => array_slice($runs, 0, 20),
+            ],
+            'yoga' => Yoga::stats(),
+            'max_hr' => self::maxHr(),
+            'lyfta' => ['configured' => Lyfta::configured(), 'last_sync' => Settings::get('lyfta_last_sync')],
+        ];
+    }
+
+    /** Neue Bestwerte (geschätztes Maximum) in den letzten X Tagen */
+    public static function recentRecords(int $days): array
+    {
+        if (!Lyfta::available()) return [];
+        $since = now()->modify("-$days days")->format('Y-m-d H:i:s');
+        $rows = Db::all('SELECT s.exercise_id, s.exercise_name, MAX(s.weight * (1 + LEAST(s.reps, 12) / 30)) AS best, MAX(w.performed_at) AS at
+                         FROM d3_lyfta_sets s JOIN d3_lyfta_workouts w ON w.id = s.workout_id
+                         WHERE w.performed_at >= ? AND s.weight > 0 AND s.reps BETWEEN 1 AND 12 AND s.set_type = 0 GROUP BY s.exercise_id, s.exercise_name', [$since]);
+        $out = [];
+        foreach ($rows as $r) {
+            $before = Db::value('SELECT MAX(s.weight * (1 + LEAST(s.reps, 12) / 30)) FROM d3_lyfta_sets s JOIN d3_lyfta_workouts w ON w.id = s.workout_id
+                                 WHERE s.exercise_id = ? AND w.performed_at < ? AND s.weight > 0 AND s.reps BETWEEN 1 AND 12 AND s.set_type = 0', [$r['exercise_id'], $since]);
+            if ($before !== null && (float)$r['best'] > (float)$before + 0.4) {
+                $out[] = ['exercise_id' => (int)$r['exercise_id'], 'name' => $r['exercise_name'], 'e1rm' => round((float)$r['best'], 1), 'before' => round((float)$before, 1), 'day' => substr($r['at'], 0, 10)];
+            }
+        }
+        usort($out, fn($a, $b) => strcmp($b['day'], $a['day']));
+        return array_slice($out, 0, 10);
+    }
+
+    // ------------------------------------------------------------------ Tagesdetails (Statistik → Tag antippen)
+
+    public static function dayDetail(string $day): array
+    {
+        $next = (new DateTimeImmutable($day))->modify('+1 day')->format('Y-m-d');
+        $hr = self::hrBetween("$day 00:00:00", "$next 00:00:00");
+        $hourly = ['steps_hour' => array_fill(0, 24, null), 'active_kcal_hour' => array_fill(0, 24, null)];
+        foreach (Db::all('SELECT metric, ts, value FROM d3_intraday WHERE ts >= ? AND ts < ?', ["$day 00:00:00", "$next 00:00:00"]) as $r) {
+            $hourly[$r['metric']][(int)substr($r['ts'], 11, 2)] = (float)$r['value'];
+        }
+        return [
+            'day' => $day,
+            'values' => Aggregator::dayValues($day),
+            'hr' => array_map(fn($r) => [substr($r[0], 11, 5), $r[1], $r[2], $r[3]], $hr),
+            'max_hr' => self::maxHr(),
+            'steps_hour' => $hourly['steps_hour'],
+            'kcal_hour' => $hourly['active_kcal_hour'],
+            'sleep' => self::hypnogram($day),
+            'workouts' => self::trainings($day, $next),
+            'decision' => Decision::summary(Decision::get($day)),
+            'readiness' => Readiness::forDay($day),
+        ];
+    }
+
+    /** Schlafphasen der Nacht vor $day */
+    public static function hypnogram(string $day): array
+    {
+        $winFrom = (new DateTimeImmutable($day))->modify('-1 day')->format('Y-m-d') . ' 20:00:00';
+        $rows = Db::all("SELECT start_at, end_at, text_value, source FROM d3_health_samples WHERE metric = 'sleep' AND end_at >= ? AND end_at < ? ORDER BY start_at",
+            [$winFrom, "$day 20:00:00"]);
+        $google = array_values(array_filter($rows, fn($r) => $r['source'] === Aggregator::PRIMARY_SOURCE));
+        if ($google) $rows = $google;
+        else {
+            // nur eine Quelle verwenden (die mit den meisten Einträgen)
+            $by = [];
+            foreach ($rows as $r) $by[$r['source']][] = $r;
+            uasort($by, fn($a, $b) => count($b) <=> count($a));
+            $rows = $by ? reset($by) : [];
+        }
+        return array_values(array_map(fn($r) => ['stage' => $r['text_value'], 'start' => $r['start_at'], 'end' => $r['end_at']],
+            array_filter($rows, fn($r) => $r['text_value'] !== 'inbed')));
+    }
+
+    // ------------------------------------------------------------------ Zusammenhänge, Auffälligkeiten, Bestwerte
+
+    private static function pearson(array $x, array $y): ?array
+    {
+        $n = count($x);
+        if ($n < 8) return null;
+        $mx = array_sum($x) / $n;
+        $my = array_sum($y) / $n;
+        $sxy = $sxx = $syy = 0.0;
+        for ($i = 0; $i < $n; $i++) {
+            $sxy += ($x[$i] - $mx) * ($y[$i] - $my);
+            $sxx += ($x[$i] - $mx) ** 2;
+            $syy += ($y[$i] - $my) ** 2;
+        }
+        if ($sxx <= 0 || $syy <= 0) return null;
+        return ['r' => round($sxy / sqrt($sxx * $syy), 2), 'n' => $n];
+    }
+
+    /** Ausgewählte Zusammenhänge zwischen Schlaf, Erholung und Leistung */
+    public static function correlations(string $from, string $to): array
+    {
+        $metrics = ['sleep_min', 'hrv', 'resting_hr', 'training_load', 'steps', 'sleep_deep_min'];
+        $s = Aggregator::series((new DateTimeImmutable($from))->modify('-1 day')->format('Y-m-d'), $to, $metrics);
+        $readiness = [];
+        foreach (Db::all('SELECT day, readiness FROM d3_decisions WHERE day >= ? AND day <= ? AND readiness IS NOT NULL', [$from, $to]) as $r) {
+            $readiness[$r['day']] = (float)$r['readiness'];
+        }
+        $volume = [];
+        if (Lyfta::available()) {
+            foreach (Db::all('SELECT DATE(performed_at) d, SUM(volume) v FROM d3_lyfta_workouts WHERE performed_at >= ? AND performed_at <= ? GROUP BY DATE(performed_at)', ["$from 00:00:00", "$to 23:59:59"]) as $r) {
+                $volume[$r['d']] = (float)$r['v'];
+            }
+        }
+        $s['readiness'] = $readiness;
+        $s['lyfta_volume'] = $volume;
+        $pairs = [
+            ['sleep_min', 'hrv', 0, 'Schlafdauer', 'HRV am Morgen'],
+            ['sleep_min', 'resting_hr', 0, 'Schlafdauer', 'Ruhepuls'],
+            ['sleep_deep_min', 'hrv', 0, 'Tiefschlaf', 'HRV'],
+            ['training_load', 'hrv', 1, 'Belastung am Vortag', 'HRV am nächsten Morgen'],
+            ['training_load', 'resting_hr', 1, 'Belastung am Vortag', 'Ruhepuls am nächsten Morgen'],
+            ['sleep_min', 'lyfta_volume', 0, 'Schlafdauer', 'Kraft-Volumen am selben Tag'],
+            ['readiness', 'lyfta_volume', 0, 'Bereitschaft', 'Kraft-Volumen'],
+            ['steps', 'sleep_min', -1, 'Schritte am Tag', 'Schlaf in der Nacht danach'],
+        ];
+        $out = [];
+        foreach ($pairs as [$a, $b, $lag, $la, $lb]) {
+            $x = [];
+            $y = [];
+            for ($d = new DateTimeImmutable($from); $d->format('Y-m-d') <= $to; $d = $d->modify('+1 day')) {
+                $dayB = $d->format('Y-m-d');
+                $dayA = $lag === 0 ? $dayB : $d->modify(($lag > 0 ? '-' : '+') . abs($lag) . ' day')->format('Y-m-d');
+                if (isset($s[$a][$dayA], $s[$b][$dayB])) {
+                    $x[] = $s[$a][$dayA];
+                    $y[] = $s[$b][$dayB];
+                }
+            }
+            $res = self::pearson($x, $y);
+            if (!$res) continue;
+            $abs = abs($res['r']);
+            $strength = $abs >= 0.5 ? 'deutlich' : ($abs >= 0.3 ? 'mittel' : ($abs >= 0.15 ? 'schwach' : 'kaum'));
+            $dir = $res['r'] > 0 ? 'mehr → mehr' : 'mehr → weniger';
+            $out[] = ['a' => $la, 'b' => $lb, 'r' => $res['r'], 'n' => $res['n'], 'strength' => $strength,
+                'text' => $strength === 'kaum' ? "Kein erkennbarer Zusammenhang zwischen $la und $lb." : "$la und $lb hängen $strength zusammen ($dir).",
+                'points' => array_map(fn($i) => [round($x[$i], 1), round($y[$i], 1)], array_keys($x))];
+        }
+        usort($out, fn($p, $q) => abs($q['r']) <=> abs($p['r']));
+        return $out;
+    }
+
+    /** Auffällige Werte der letzten 14 Tage (mehr als 2 Standardabweichungen vom 60-Tage-Schnitt) */
+    public static function anomalies(string $to): array
+    {
+        $metrics = ['hrv' => ['HRV', 'ms', true], 'resting_hr' => ['Ruhepuls', 'bpm', false], 'sleep_min' => ['Schlaf', 'min', true],
+            'spo2' => ['Sauerstoffsättigung', '%', true], 'skin_temp' => ['Hauttemperatur (Abw.)', '°C', null], 'resp_rate' => ['Atemfrequenz', '/min', null]];
+        $from = (new DateTimeImmutable($to))->modify('-75 days')->format('Y-m-d');
+        $s = Aggregator::series($from, $to, array_keys($metrics));
+        $recentFrom = (new DateTimeImmutable($to))->modify('-13 days')->format('Y-m-d');
+        $out = [];
+        foreach ($metrics as $m => [$label, $unit, $higherBetter]) {
+            $base = array_values(array_filter($s[$m], fn($d) => $d < $recentFrom, ARRAY_FILTER_USE_KEY));
+            if (count($base) < 14) continue;
+            $mean = array_sum($base) / count($base);
+            $sd = sqrt(array_sum(array_map(fn($v) => ($v - $mean) ** 2, $base)) / count($base));
+            if ($sd <= 0) continue;
+            foreach ($s[$m] as $d => $v) {
+                if ($d < $recentFrom) continue;
+                $z = ($v - $mean) / $sd;
+                if (abs($z) >= 2) {
+                    $out[] = ['day' => $d, 'metric' => $m, 'label' => $label, 'value' => round($v, 1), 'unit' => $unit, 'mean' => round($mean, 1), 'z' => round($z, 1),
+                        'good' => $higherBetter === null ? null : (($z > 0) === $higherBetter)];
+                }
+            }
+        }
+        usort($out, fn($a, $b) => strcmp($b['day'], $a['day']));
+        return $out;
+    }
+
+    public static function bests(string $from, string $to): array
+    {
+        $defs = [
+            ['steps', 'MAX', 'Meiste Schritte', ''], ['sleep_min', 'MAX', 'Längster Schlaf', 'min'], ['hrv', 'MAX', 'Höchste HRV', 'ms'],
+            ['resting_hr', 'MIN', 'Niedrigster Ruhepuls', 'bpm'], ['active_kcal', 'MAX', 'Aktivste Tag', 'kcal'], ['training_load', 'MAX', 'Höchste Belastung', ''],
+            ['run_km', 'MAX', 'Längster Lauf-Tag', 'km'],
+        ];
+        $out = [];
+        foreach ($defs as [$m, $fn, $label, $unit]) {
+            $order = $fn === 'MAX' ? 'DESC' : 'ASC';
+            $r = Db::one("SELECT day, value FROM d3_daily_metrics WHERE metric = ? AND day >= ? AND day <= ? AND value > 0 ORDER BY value $order LIMIT 1", [$m, $from, $to]);
+            if ($r) $out[] = ['metric' => $m, 'label' => $label, 'day' => $r['day'], 'value' => round((float)$r['value'], 1), 'unit' => $unit];
+        }
+        return $out;
+    }
+}
