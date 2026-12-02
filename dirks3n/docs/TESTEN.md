@@ -58,6 +58,15 @@ laufen danach im Hintergrund weiter). Wenn etwas nicht klappt: Punkt notieren un
       Karte „Kilometer-Splits“ mit Pace je km, Kadenz, Höhenmetern. Läuft Strava parallel, steht der Lauf nur einmal da.
 - [ ] Intervall-Tag: bei jedem Intervall auf der Uhr „Runde“ drücken → „Plan vs. gemacht“ zeigt jedes Intervall mit Ziel-Pace.
 
+## 7b. Trainingsbewertung & Laufzonen
+- [ ] Training antippen → Karte **„Bewertung“** mit Note, Teilnoten, „Gut gemacht“ / „Verbessern“ / „Nächstes Mal“.
+- [ ] Anstrengung 1–10 antippen (+ Notiz) → „Bewertung aktualisiert“. Passt sie nicht zum Plan, steht ein Hinweis dabei.
+- [ ] Training-Liste, Heute und Statistik zeigen die Note als farbiges Kästchen.
+- [ ] Profil → Darstellung → „1–10“ → Noten erscheinen als z. B. 7,1.
+- [ ] Training-Tab: Karten **„Trainingsbewertungen“** und **„Deine Laufzonen“** (Pace + Puls je Zone, 80/20-Verteilung, Effizienz).
+- [ ] Nach einem als zu hart empfundenen Training (Anstrengung 9–10 bei „leicht/mittel“): „Neu planen“ → Plan ist vorsichtiger und erwähnt das.
+- [ ] Lauf-Plan: Tempos stimmen mit deinen Zonen überein (locker = Zone „Locker“, Intervalle = Zone „Intervall“).
+
 ## 8. Fußball, Kalender, Coach
 - [ ] Heute → „Spielst du Fußball?“ → Trainingstage + Spieltag eintragen → stehen jede Woche im Kalender (↻).
 - [ ] Kalender: Tag mit Spiel zeigt **MD**, Tag davor **MD-1**, danach **MD+1**.

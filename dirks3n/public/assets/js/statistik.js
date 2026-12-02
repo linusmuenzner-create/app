@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.D3;
-  const { $app, state, esc, fmt, hm, parseDay, isoDay, addDays, today, dayLabel, signed, ico, topbar, C, alpha, TYPE_ICON, srcLabel, sheet, closeSheet } = D;
+  const { $app, state, esc, fmt, hm, parseDay, isoDay, addDays, today, dayLabel, signed, ico, topbar, C, alpha, TYPE_ICON, srcLabel, sheet, closeSheet, scoreBadge } = D;
   const RANGES = [[7, 'Woche'], [30, 'Monat'], [90, '3 Mon.'], [365, 'Jahr'], [0, 'Eigener']];
 
   const shortLabel = (day) => parseDay(day).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
@@ -224,7 +224,7 @@
     if (!s.workouts.length) return `<section class="card"><div class="card-title">${ico('timer', 'sm')}Trainings</div><div class="empty">Keine Trainings in diesem Zeitraum</div></section>`;
     const total = s.workouts.reduce((a, w) => a + w.duration_min, 0);
     return `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('timer', 'sm')}Trainings</div><span class="tag">${s.workouts.length} · ${hm(total)} h</span></div><ul class="list">
-      ${s.workouts.slice(0, 60).map((w) => `<li class="tap" data-w="${w.id}"><span class="badge-ico">${ico(TYPE_ICON[w.type] || 'pulse', 'sm')}</span><span class="grow">${esc(w.activity)}<div class="small muted">${esc(dayLabel(w.day, { weekday: 'short', day: 'numeric', month: 'numeric' }))}${w.avg_hr ? ' · Ø ' + fmt(w.avg_hr) + ' bpm' : ''}</div></span><span class="secondary num">${fmt(w.duration_min)} min</span>${ico('next', 'sm chev')}</li>`).join('')}
+      ${s.workouts.slice(0, 60).map((w) => `<li class="tap" data-w="${w.id}"><span class="badge-ico">${ico(TYPE_ICON[w.type] || 'pulse', 'sm')}</span><span class="grow">${esc(w.activity)}<div class="small muted">${esc(dayLabel(w.day, { weekday: 'short', day: 'numeric', month: 'numeric' }))}${w.avg_hr ? ' · Ø ' + fmt(w.avg_hr) + ' bpm' : ''}</div></span><span class="secondary num">${fmt(w.duration_min)} min</span>${scoreBadge(w.score)}${ico('next', 'sm chev')}</li>`).join('')}
     </ul></section>`;
   }
 

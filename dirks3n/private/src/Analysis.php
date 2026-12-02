@@ -7,6 +7,8 @@ declare(strict_types=1);
  */
 final class Analysis
 {
+    public const TYPE_NAMES = ['strength' => 'Krafttraining', 'run' => 'Laufen', 'yoga' => 'Yoga', 'cardio' => 'Ausdauer', 'hiit' => 'HIIT/Boxen', 'mobility' => 'Mobilität', 'walk' => 'Gehen', 'other' => 'Training'];
+
     public const ZONES = [
         ['Z1', 'Sehr leicht', 0.50], ['Z2', 'Grundlage', 0.60], ['Z3', 'Tempo', 0.70], ['Z4', 'Schwelle', 0.80], ['Z5', 'Maximum', 0.90],
     ];
@@ -61,6 +63,33 @@ final class Analysis
         return (int)max($byAge, min(215, $observed));
     }
 
+    /**
+     * Persönliche Pulszonen: mit Ruhepuls nach Karvonen (Herzfrequenz-Reserve), sonst % vom Maximalpuls.
+     * @return array{bounds:int[], max:int, rest:?int, method:string} bounds = Untergrenzen Z1..Z5
+     */
+    public static function hrZoneBounds(): array
+    {
+        static $cache = null;
+        if ($cache) return $cache;
+        $max = self::maxHr();
+        $rest = Db::value("SELECT AVG(value) FROM d3_daily_metrics WHERE metric = 'resting_hr' AND day >= ?", [now()->modify('-21 days')->format('Y-m-d')]);
+        $rest = $rest !== null ? (int)round((float)$rest) : null;
+        $bounds = [];
+        foreach (self::ZONES as $z) {
+            $bounds[] = $rest ? (int)round($rest + $z[2] * ($max - $rest)) : (int)round($z[2] * $max);
+        }
+        return $cache = ['bounds' => $bounds, 'max' => $max, 'rest' => $rest, 'method' => $rest ? 'Herzfrequenz-Reserve (Ruhepuls ' . $rest . ', max ' . $max . ')' : '% vom Maximalpuls (' . $max . ')'];
+    }
+
+    public static function zoneIdx(float $bpm, array $bounds): int
+    {
+        $z = -1;
+        foreach ($bounds as $i => $b) {
+            if ($bpm >= $b) $z = $i;
+        }
+        return $z;
+    }
+
     public static function zoneOf(float $bpm, int $max): int
     {
         $pct = $bpm / max(1, $max);
@@ -87,6 +116,12 @@ final class Analysis
         foreach (array_reverse(Aggregator::dedupedWorkouts("$from 00:00:00", "$to 00:00:00")) as $w) {
             $out[] = self::presentWorkout($w);
         }
+        $scores = Rating::scores(array_column($out, 'id'));
+        foreach ($out as &$o) {
+            $o['score'] = $scores[$o['id']]['score'] ?? null;
+            $o['rpe'] = $scores[$o['id']]['rpe'] ?? null;
+        }
+        unset($o);
         return $out;
     }
 
@@ -119,7 +154,7 @@ final class Analysis
     }
 
     /** Ein Training im Detail */
-    public static function workoutDetail(int $id): ?array
+    public static function workoutDetail(int $id, bool $withRating = true): ?array
     {
         $w = Db::one('SELECT * FROM d3_workouts WHERE id = ?', [$id]);
         if (!$w) return null;
@@ -131,11 +166,12 @@ final class Analysis
         $from = (new DateTimeImmutable($w['start_at']))->modify('-3 minutes')->format('Y-m-d H:i:s');
         $to = (new DateTimeImmutable($w['end_at']))->modify('+10 minutes')->format('Y-m-d H:i:s');
         $hr = self::hrBetween($from, $to);
-        $max = self::maxHr();
+        $zb = self::hrZoneBounds();
+        $max = $zb['max'];
         $zones = array_fill(0, 5, 0);
         $inside = array_filter($hr, fn($r) => $r[0] >= $w['start_at'] && $r[0] < $w['end_at']);
         foreach ($inside as $r) {
-            $z = self::zoneOf($r[1], $max);
+            $z = self::zoneIdx($r[1], $zb['bounds']);
             if ($z >= 0) $zones[$z]++;
         }
         $avg = $inside ? array_sum(array_column($inside, 1)) / count($inside) : null;
@@ -148,7 +184,8 @@ final class Analysis
             'avg' => $avg !== null ? round($avg) : $out['avg_hr'],
             'max' => $inside ? max(array_column($inside, 3)) : null,
             'max_hr' => $max,
-            'zones' => array_map(fn($zz, $min) => ['zone' => $zz[0], 'label' => $zz[1], 'from_bpm' => (int)round($zz[2] * $max), 'minutes' => $min], self::ZONES, $zones),
+            'zones' => array_map(fn($zz, $min, $b) => ['zone' => $zz[0], 'label' => $zz[1], 'from_bpm' => $b, 'minutes' => $min], self::ZONES, $zones, $zb['bounds']),
+            'zone_method' => $zb['method'],
             'recovery_2min' => $endHr !== null && $after ? (int)round($endHr - $after[0][1]) : null,
         ];
         if ($out['lyfta_id']) $out['lyfta'] = Lyfta::workout($out['lyfta_id']);
@@ -158,7 +195,10 @@ final class Analysis
         if ($dec) {
             $out['plan'] = Decision::summary($dec);
             $out['plan_vs_actual'] = self::planVsActual($dec, $w, $out);
+            $out['plan_intensity'] = $dec['intensity'];
+            $out['readiness'] = $dec['readiness'];
         }
+        if ($withRating) $out['rating'] = Rating::forWorkout((int)$w['id']);
         return $out;
     }
 
@@ -290,6 +330,7 @@ final class Analysis
     {
         $to = now()->modify('+1 day')->format('Y-m-d');
         $from = now()->modify("-$days days")->format('Y-m-d');
+        Rating::rateMissing(array_column(self::trainings($from, $to), 'id'));
         $list = self::trainings($from, $to);
         $byType = [];
         foreach ($list as $t) {
@@ -344,9 +385,106 @@ final class Analysis
                 'list' => array_slice($runs, 0, 20),
             ],
             'yoga' => Yoga::stats(),
+            'zones' => self::runZones(),
+            'ratings' => Rating::trend($days),
             'max_hr' => self::maxHr(),
             'lyfta' => ['configured' => Lyfta::configured(), 'last_sync' => Settings::get('lyfta_last_sync')],
         ];
+    }
+
+    /**
+     * Deine Laufzonen: Pace-Zonen aus deinen besten Abschnitten (km-Splits) bzw. Läufen,
+     * Pulszonen, Verteilung locker/mittel/hart der letzten 4 Wochen und aerobe Effizienz.
+     */
+    public static function runZones(): array
+    {
+        $runs = Db::all("SELECT * FROM d3_workouts WHERE category IN ('cardio','hiit') AND distance_km > 0.3 AND start_at >= ? ORDER BY start_at",
+            [now()->modify('-120 days')->format('Y-m-d')]);
+        $runs = array_values(array_filter($runs, fn($w) => Aggregator::isRun($w)));
+        // 1) Referenz-Pace ≈ 5-km-Wettkampftempo: beste 5 km am Stück aus Splits, sonst Riegel-Hochrechnung
+        $best = null;
+        $basis = '';
+        foreach ($runs as $w) {
+            $det = $w['details_json'] ? (array)json_decode((string)$w['details_json'], true) : [];
+            $p = array_values(array_filter(array_map(fn($sp) => ($sp['km'] ?? 1) >= 0.9 ? ($sp['pace_s'] ?? null) : null, (array)($det['splits'] ?? []))));
+            foreach ([5 => 1.0, 4 => 1.015, 3 => 1.03] as $k => $f) {
+                if (count($p) < $k) continue;
+                for ($i = 0; $i + $k <= count($p); $i++) {
+                    $v = array_sum(array_slice($p, $i, $k)) / $k * $f;
+                    if ($best === null || $v < $best) { $best = $v; $basis = "beste $k km am Stück (" . substr($w['start_at'], 0, 10) . ')'; }
+                }
+                break;
+            }
+            if ((float)$w['distance_km'] >= 3) {
+                $t = (float)$w['duration_min'] * 60;
+                $v = $t * (5 / (float)$w['distance_km']) ** 1.06 / 5;
+                if ($best === null || $v < $best * 0.97) { $best = $v; $basis = 'hochgerechnet aus Lauf am ' . substr($w['start_at'], 0, 10); }
+            }
+        }
+        $zb = self::hrZoneBounds();
+        $hrRange = fn($a, $b) => $zb['bounds'][$a] . '–' . ($b < 5 ? $zb['bounds'][$b] - 1 : $zb['max']);
+        $pace = [];
+        if ($best) {
+            $z = fn($a, $b) => self::paceStr($best * $a) . '–' . self::paceStr($best * $b);
+            $pace = [
+                ['key' => 'recovery', 'name' => 'Regeneration', 'pace' => 'langsamer als ' . self::paceStr($best * 1.40), 'hr' => 'unter ' . $zb['bounds'][1], 'use' => 'nach Spielen, sehr locker'],
+                ['key' => 'easy', 'name' => 'Locker (Grundlage)', 'pace' => $z(1.22, 1.38), 'hr' => $hrRange(1, 2), 'use' => 'der Großteil deiner Läufe'],
+                ['key' => 'steady', 'name' => 'Dauerlauf zügig', 'pace' => $z(1.12, 1.20), 'hr' => $hrRange(2, 3), 'use' => 'längere zügige Läufe'],
+                ['key' => 'threshold', 'name' => 'Schwelle (Tempo)', 'pace' => $z(1.04, 1.09), 'hr' => $hrRange(3, 4), 'use' => 'Tempoläufe 15–30 min, 3–4 × 8 min'],
+                ['key' => 'interval', 'name' => 'Intervall (VO₂max)', 'pace' => $z(0.97, 1.01), 'hr' => $hrRange(4, 5), 'use' => '3–5 min Intervalle'],
+                ['key' => 'speed', 'name' => 'Schnelligkeit', 'pace' => 'schneller als ' . self::paceStr($best * 0.95), 'hr' => '–', 'use' => '200–400 m, Sprints'],
+            ];
+        }
+        // 2) Verteilung der Lauf-/Ausdauer-Minuten (28 Tage) nach Pulszonen
+        $dist = ['easy' => 0, 'moderate' => 0, 'hard' => 0];
+        foreach (Db::all("SELECT start_at, end_at FROM d3_workouts WHERE category IN ('cardio','hiit') AND start_at >= ?", [now()->modify('-28 days')->format('Y-m-d')]) as $w) {
+            foreach (self::hrBetween($w['start_at'], $w['end_at']) as $r) {
+                $zi = self::zoneIdx($r[1], $zb['bounds']);
+                if ($zi < 0) continue;
+                $dist[$zi <= 1 ? 'easy' : ($zi === 2 ? 'moderate' : 'hard')]++;
+            }
+        }
+        $total = array_sum($dist);
+        $pct = $total ? array_map(fn($v) => (int)round($v / $total * 100), $dist) : null;
+        $advice = '';
+        if ($pct) {
+            if ($pct['easy'] < 70) $advice = "Nur {$pct['easy']} % deiner Ausdauer-Minuten waren locker (Ziel ca. 80 %). Mehr Läufe wirklich langsam – das macht dich auf Dauer schneller.";
+            elseif ($pct['hard'] < 5 && $total > 120) $advice = 'Fast alles locker – eine Einheit pro Woche mit Intervallen oder Tempo bringt neue Reize.';
+            else $advice = 'Gute Verteilung – überwiegend locker, gezielt hart.';
+        }
+        // 3) Aerobe Effizienz: Meter pro Herzschlag bei Läufen (steigt = fitter)
+        $eff = [];
+        foreach ($runs as $w) {
+            if (!$w['avg_hr'] || (float)$w['avg_hr'] < 90) continue;
+            $mPerMin = (float)$w['distance_km'] * 1000 / max(1, (float)$w['duration_min']);
+            $eff[] = ['day' => substr($w['start_at'], 0, 10), 'value' => round($mPerMin / (float)$w['avg_hr'], 3)];
+        }
+        $trend = null;
+        if (count($eff) >= 6) {
+            $n = intdiv(count($eff), 3);
+            $a = array_sum(array_column(array_slice($eff, 0, $n), 'value')) / $n;
+            $b = array_sum(array_column(array_slice($eff, -$n), 'value')) / $n;
+            $trend = round(($b - $a) / $a * 100, 1);
+        }
+        return [
+            'reference_pace' => $best ? self::paceStr($best) : null,
+            'basis' => $basis,
+            'pace' => $pace,
+            'hr' => ['bounds' => $zb['bounds'], 'max' => $zb['max'], 'rest' => $zb['rest'], 'method' => $zb['method']],
+            'distribution' => $pct, 'minutes' => $total, 'advice' => $advice,
+            'efficiency' => $eff, 'efficiency_trend_pct' => $trend,
+        ];
+    }
+
+    /** Kompakt für die KI */
+    public static function zonesForPrompt(): array
+    {
+        $z = self::runZones();
+        return array_filter([
+            'pace_zones' => $z['pace'] ? array_column(array_map(fn($p) => [$p['key'], $p['pace'] . ' /km, Puls ' . $p['hr']], $z['pace']), 1, 0) : null,
+            'intensity_mix_28d' => $z['distribution'],
+            'aerobic_efficiency_trend_pct' => $z['efficiency_trend_pct'],
+        ], fn($v) => $v !== null && $v !== []);
     }
 
     /** Neue Bestwerte (geschätztes Maximum) in den letzten X Tagen */

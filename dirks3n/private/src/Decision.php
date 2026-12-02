@@ -152,6 +152,8 @@ final class Decision
             ],
             'recent_workouts' => $workouts,
             'recent_runs' => Analysis::recentRuns(6, $day),
+            'recent_ratings' => Rating::recentForPrompt($day),
+            'run_zones' => Analysis::zonesForPrompt(),
             'recent_plans' => array_map(fn($r) => [
                 'day' => $r['day'], 'train' => (bool)$r['train'], 'kind' => $r['kind'], 'focus' => $r['focus'], 'intensity' => $r['intensity'],
             ], $recent),
@@ -240,6 +242,8 @@ Regeln:
 - reasoning: höchstens 3 kurze Sätze auf Deutsch, du-Form, mit den entscheidenden Zahlen.
 - session: konkrete Blöcke. block "uebung" = Kraft-/Plyo-/Calisthenics-Übung: lyfta_id aus lyfta_exercises (bevorzugt liked), sonst lyfta_id 0 und ein gängiger englischer Übungsname wie in Lyfta (z. B. "Box Jump", "Pull Up"); sets, reps_min, reps_max, rest_s angeben; KEIN Gewicht (rechnet die App). Lauf: Blöcke "aufwaermen", "lauf", "intervall", "cooldown" mit minutes und pace ("m:ss" pro km aus recent_runs abgeleitet – km_paces und laps sind echte Split-/Rundenzeiten der Uhr; Intervalle schneller, locker langsamer; bei Intervallen im detail „auf der Uhr Runde drücken“ erwähnen); bei Intervallen sets = Wiederholungen und rest_s = Trabpause. Boxen: "runde" mit sets = Runden, minutes = Rundenlänge, rest_s. Sonst block "info". Nicht genutzte Felder: 0 bzw. "". detail = kurze Anzeige, z. B. "4 × 6–8" oder "6 × 400 m in 1:40, 90 s Trabpause".
 - yoga: tägliche Yoga-Einheit (Fußballer: Beinbeuger, Hüftbeuger, Waden, Sprunggelenke, unterer Rücken, Hüfte). Normal ca. 30 min; an harten Tagen 10–15 min; Ruhetag/MD+1 bis 40 min "recovery"; MD/vor dem Training "activation" 8–12 min. focus passend zur Vorbelastung (nach Lauf/Fußball: hamstrings oder calves_ankles, nach Kraft Beine: hips). minutes 0 nur wenn yoga.done_today.
+- recent_ratings = Bewertungen der letzten Trainings (score 1–100, rpe = gefühlte Anstrengung 1–10, flag, issues, next): War etwas zu hart empfunden, schlecht bewertet oder sind Intervalle misslungen, passe die nächsten Einheiten an (etwas leichter, langsamer, weniger Wiederholungen); lief es sehr gut und leicht, steigere vorsichtig. Erwähne das kurz im reasoning.
+- run_zones = deine Lauf-Zonen (pace_zones mit Puls) und intensity_mix_28d (easy/moderate/hard in %): Lauftempos IMMER aus pace_zones nehmen (lockere Läufe = easy, Tempo = threshold, Intervalle = interval). Ziel ca. 80 % locker; ist easy deutlich unter 75 %, plane mehr lockere Läufe.
 - Bei Ruhetag: 1–3 Erholungs-Tipps als block "info".
 - warnings: nur echte Warnhinweise (z. B. Krankheitsanzeichen), sonst leere Liste.
 TXT;
@@ -401,6 +405,17 @@ TXT;
                 $reasons[] = 'Wegen des kurzen Schlafs nur mittlere Intensität.';
             }
         }
+        // Letzte Bewertungen: zu hart empfunden oder schwach bewertet → heute eine Stufe vorsichtiger
+        foreach (array_slice($ctx['recent_ratings'] ?? [], 0, 2) as $rt) {
+            if (($rt['flag'] ?? '') === 'zu hart empfunden' || (($rt['score'] ?? 100) < 50)) {
+                $down = ['hart' => 'mittel', 'mittel' => 'leicht', 'leicht' => 'leicht', 'ruhe' => 'ruhe'];
+                if ($level !== $down[$level]) {
+                    $level = $down[$level];
+                    $reasons[] = 'Dein letztes Training (' . $rt['activity'] . ') war ' . (($rt['flag'] ?? '') ? 'gefühlt zu hart' : 'schwach bewertet') . ' – heute etwas vorsichtiger.';
+                }
+                break;
+            }
+        }
         if ($rhrDiff >= 7) {
             $level = 'ruhe';
             $warnings[] = "Ruhepuls {$rhrDiff} Schläge über deinem Schnitt – möglicher Infekt oder Stress. Achte auf dich.";
@@ -545,19 +560,29 @@ TXT;
 
     private static function runSession(string $type, array $runs): array
     {
+        $p = fn(float $s) => intdiv((int)round($s), 60) . ':' . str_pad((string)((int)round($s) % 60), 2, '0', STR_PAD_LEFT);
+        // Tempo aus deinen Laufzonen (Referenz ≈ 5-km-Tempo), sonst aus dem Schnitt der letzten Läufe
+        $ref = null;
+        $z = Analysis::runZones();
+        if (!empty($z['reference_pace'])) {
+            [$m, $sec] = array_map('intval', explode(':', $z['reference_pace']));
+            $ref = $m * 60 + $sec;
+        }
         $paces = array_filter(array_column($runs, 'pace_s'));
-        $base = $paces ? (int)round(array_sum($paces) / count($paces)) : 360; // 6:00 min/km, wenn noch keine Läufe da sind
-        $p = fn(int $s) => intdiv($s, 60) . ':' . str_pad((string)($s % 60), 2, '0', STR_PAD_LEFT);
+        $avg = $paces ? array_sum($paces) / count($paces) : 360;
+        $easy = $ref ? $ref * 1.30 : $avg + 45;
+        $interval = $ref ? $ref * 0.99 : max(180, $avg - 40);
+        $hr = $z['hr']['bounds'] ?? null;
+        $easyHr = $hr ? ', Puls bis ' . ($hr[2] - 1) : '';
         if ($type === 'interval') {
-            $fast = max(180, $base - 40);
             return [
-                ['block' => 'aufwaermen', 'name' => 'Einlaufen', 'detail' => '10 min locker + 3 Steigerungen', 'minutes' => 10, 'pace' => $p($base + 45)],
-                ['block' => 'intervall', 'name' => 'Intervalle', 'detail' => '6 × 2 min schnell, 2 min Trabpause', 'sets' => 6, 'minutes' => 2, 'rest_s' => 120, 'pace' => $p($fast)],
-                ['block' => 'cooldown', 'name' => 'Auslaufen', 'detail' => '8 min ganz locker', 'minutes' => 8, 'pace' => $p($base + 60)],
+                ['block' => 'aufwaermen', 'name' => 'Einlaufen', 'detail' => '10 min locker + 3 Steigerungen', 'minutes' => 10, 'pace' => $p($easy)],
+                ['block' => 'intervall', 'name' => 'Intervalle', 'detail' => '6 × 2 min schnell, 2 min Trabpause – auf der Uhr Runde drücken', 'sets' => 6, 'minutes' => 2, 'rest_s' => 120, 'pace' => $p($interval)],
+                ['block' => 'cooldown', 'name' => 'Auslaufen', 'detail' => '8 min ganz locker', 'minutes' => 8, 'pace' => $p($easy * 1.05)],
             ];
         }
         return [
-            ['block' => 'lauf', 'name' => 'Dauerlauf Zone 2', 'detail' => '35–40 min gleichmäßig, Unterhaltungstempo', 'minutes' => 38, 'pace' => $p($base + 45)],
+            ['block' => 'lauf', 'name' => 'Lockerer Dauerlauf', 'detail' => '35–40 min gleichmäßig, Unterhaltungstempo' . $easyHr, 'minutes' => 38, 'pace' => $p($easy)],
             ['block' => 'info', 'name' => 'Optional', 'detail' => '4 × 20 s Steigerungen am Ende'],
         ];
     }

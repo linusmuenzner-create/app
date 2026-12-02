@@ -65,6 +65,12 @@
     return () => { btn.disabled = false; btn.innerHTML = html; };
   }
 
+  // ------------------------------------------------------------------ Trainingsbewertung (intern 1–100, Anzeige 1–100 oder 1–10)
+  function scale() { try { return localStorage.getItem('d3-scale') === '10' ? 10 : 100; } catch (e) { return 100; } }
+  const scoreTxt = (s) => (s == null ? '–' : (scale() === 10 ? (s / 10).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : String(Math.round(s))));
+  const scoreCls = (s) => (s == null ? 'none' : s >= 85 ? 'good' : s >= 70 ? 'ok' : s >= 55 ? 'warning' : 'critical');
+  const scoreBadge = (s) => (s == null ? '' : `<span class="score-badge ${scoreCls(s)}" title="Bewertung">${scoreTxt(s)}</span>`);
+
   // ------------------------------------------------------------------ Icons (eigene Linien-Icons)
   const P = {
     prev: '<path d="M15 18l-6-6 6-6"/>',
@@ -399,7 +405,7 @@
   window.D3 = {
     $app, $tabbar, state, esc, fmt, hm, isoDay, parseDay, addDays, today, dayLabel, signed, mmss, kg, WD, relTime, toast, api, post, spin,
     P, ico, KIND, TYPE_ICON, TYPE_LABEL, BLOCK_ICON, srcLabel, C, css, alpha, statusOf, destroyCharts, chartDefaults, baseOptions, chart,
-    sparkline, tile, figureSvg, poses, sheet, closeSheet, topbar, keepAwake, applyTheme, setTheme, renderLogin, route, register, onLeave, boot,
+    sparkline, tile, figureSvg, scale, scoreTxt, scoreCls, scoreBadge, poses, sheet, closeSheet, topbar, keepAwake, applyTheme, setTheme, renderLogin, route, register, onLeave, boot,
   };
   document.addEventListener('DOMContentLoaded', () => boot());
 })();

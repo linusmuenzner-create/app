@@ -44,6 +44,18 @@ Tabs unten: **Heute · Training · Yoga · Kalender · Statistik**. Oben rechts:
 - Strava: Die Strava-API wird nicht genutzt (deren Regeln verbieten KI-Auswertung). Läufe kommen über
   Strava-App → Apple Health → Kurzbefehl. Splits/Runden gibt es so nicht, aber Dauer, Distanz, Pace und Puls.
 
+## Trainingsbewertung & Laufzonen
+- **Jedes Training bekommt eine Note** (1–100; im Profil → Darstellung auf 1–10 umstellbar). Berechnet ohne KI aus:
+  Plan umgesetzt (30 %), Intensität passend laut Pulszonen (25 %), Ausführung (25 %: Lauf-Tempo/Splits/Kadenz/Intervalle,
+  Kraft-Fortschritt je Übung, Yoga-Dauer), Bereitschaft beachtet (10 %), Erholungspuls 2 min nach Ende (10 %).
+- Dazu **„Gut gemacht“, „Verbessern“, „Nächstes Mal“** und deine **gefühlte Anstrengung (1–10)** mit Notiz.
+- **Laufzonen** (Training-Tab): Pace-Zonen aus deinen besten 5 km am Stück (bzw. hochgerechnet), Pulszonen über
+  Ruhepuls und Maximalpuls (Herzfrequenz-Reserve), Verteilung locker/mittel/hart der letzten 4 Wochen (Ziel ca. 80 % locker)
+  und aerobe Effizienz (Meter pro Herzschlag – steigt, wenn du fitter wirst).
+- **Anpassung:** Der Tagesplan bekommt die letzten Bewertungen, deine Anstrengung und die Zonen. Lauftempos kommen aus deinen
+  Zonen; war das letzte Training zu hart oder schwach bewertet, plant dirks3n vorsichtiger; lief es leicht, wird gesteigert.
+- Bewertet wird automatisch stündlich (Cronjob) und beim Öffnen eines Trainings. Die Datenbank-Tabelle legt dirks3n selbst an.
+
 ## Yoga & Mobility
 - Täglich ca. 30 Minuten, Fokus für Fußballer (Beinbeuger, Hüftbeuger, Waden, Sprunggelenke,
   unterer Rücken, Hüfte). Der Coach wählt Fokus und Dauer passend zur Belastung

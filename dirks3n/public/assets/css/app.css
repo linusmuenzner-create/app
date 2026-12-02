@@ -507,3 +507,7 @@ table.data th { font-size: 11px; color: var(--text-muted); font-weight: 600; tex
   .mini-grid b { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Trainingsbewertung */
+.score-badge { display: inline-grid; place-items: center; min-width: 34px; height: 24px; padding: 0 6px; border-radius: 8px; font: 700 12.5px var(--font-display); margin-left: 8px; color: #fff; flex: none; }
+.score-badge.good { background: var(--good); } .score-badge.ok { background: var(--ok); } .score-badge.warning { background: var(--warning); } .score-badge.critical { background: var(--critical); }

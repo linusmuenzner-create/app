@@ -89,7 +89,7 @@ try {
             $existing = Decision::get($day);
             $max = (int)cfg('max_regenerations_per_day', 3);
             if ($existing && $existing['revisions'] >= $max) {
-                Http::error("Heute schon $max× neu geplant – Limit erreicht (spart KI-Anfragen).", 429);
+                Http::error("Heute schon {$max}× neu geplant – Limit erreicht (spart KI-Anfragen).", 429);
             }
             Decision::make($day, true, trim((string)($b['note'] ?? '')));
             Http::json(todayPayload($day));
@@ -119,6 +119,14 @@ try {
             $w = Analysis::workoutDetail((int)($_GET['id'] ?? 0));
             if (!$w) Http::error('Training nicht gefunden', 404);
             Http::json($w);
+
+        case 'workout_rpe':
+            $b = $post();
+            $rpe = isset($b['rpe']) && $b['rpe'] !== null && $b['rpe'] !== '' ? (int)$b['rpe'] : null;
+            Http::json(['rating' => Rating::setRpe((int)($b['id'] ?? 0), $rpe, (string)($b['note'] ?? ''))]);
+
+        case 'run_zones':
+            Http::json(Analysis::runZones());
 
         case 'exercise_progress':
             Http::json(Lyfta::exerciseProgress((int)($_GET['id'] ?? 0)));

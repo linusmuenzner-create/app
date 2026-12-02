@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.D3;
-  const { $app, state, esc, fmt, hm, addDays, dayLabel, signed, relTime, toast, api, post, spin, ico, KIND, TYPE_ICON, C, statusOf, tile, topbar, sheet, closeSheet, sessionList, changeCard, bindChanges, goalList, srcLabel } = D;
+  const { $app, state, esc, fmt, hm, addDays, dayLabel, signed, relTime, toast, api, post, spin, ico, KIND, TYPE_ICON, C, statusOf, tile, topbar, sheet, closeSheet, sessionList, changeCard, bindChanges, goalList, srcLabel, scoreBadge } = D;
 
   function greeting() {
     const h = new Date().getHours();
@@ -101,8 +101,8 @@
       </a>` : ''}
 
       ${d.workouts.length ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('timer', 'sm')}Trainings ${isToday ? 'heute' : ''}</div></div><ul class="list">
-        ${d.workouts.map((w) => `<li class="tap" data-href="#/training/w/${w.id}"><span class="badge-ico">${ico(TYPE_ICON[w.type] || 'pulse', 'sm')}</span><span class="grow">${esc(w.activity)}<div class="small muted">${esc(w.start)} Uhr${w.avg_hr ? ' · Ø ' + fmt(w.avg_hr) + ' bpm' : ''}${w.distance_km ? ' · ' + fmt(w.distance_km, 1) + ' km' : ''} · ${esc(w.sources.map(srcLabel).join(' + '))}</div></span><span class="secondary num">${fmt(w.duration_min)} min</span>${ico('next', 'sm chev')}</li>`).join('')}
-      </ul></section>` : ''}
+        ${d.workouts.map((w) => `<li class="tap" data-href="#/training/w/${w.id}"><span class="badge-ico">${ico(TYPE_ICON[w.type] || 'pulse', 'sm')}</span><span class="grow">${esc(w.activity)}<div class="small muted">${esc(w.start)} Uhr${w.avg_hr ? ' · Ø ' + fmt(w.avg_hr) + ' bpm' : ''}${w.distance_km ? ' · ' + fmt(w.distance_km, 1) + ' km' : ''} · ${esc(w.sources.map(srcLabel).join(' + '))}</div></span><span class="secondary num">${fmt(w.duration_min)} min</span>${scoreBadge(w.score)}${ico('next', 'sm chev')}</li>`).join('')}
+      </ul>${isToday && d.workouts.some((w) => w.rpe == null && ['strength', 'run', 'hiit', 'cardio', 'yoga'].includes(w.type)) ? `<p class="small secondary" style="margin:10px 0 0">${ico('trophy', 'sm')} Training antippen → Bewertung ansehen und sagen, wie anstrengend es war.</p>` : ''}</section>` : ''}
 
       <section class="card fade-in">
         <div class="card-head"><div class="card-title">${ico('calendar', 'sm')}Termine</div><a class="linkbtn" href="#/kalender" style="padding:0">Kalender ${ico('next', 'sm')}</a></div>

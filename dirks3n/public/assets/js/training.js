@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.D3;
-  const { $app, state, esc, fmt, kg, toast, api, post, spin, ico, topbar, dayLabel, relTime, C, alpha, TYPE_ICON, TYPE_LABEL, srcLabel, parseDay, sessionList } = D;
+  const { $app, state, esc, fmt, kg, toast, api, post, spin, ico, topbar, dayLabel, relTime, C, alpha, TYPE_ICON, TYPE_LABEL, srcLabel, parseDay, sessionList, scoreTxt, scoreCls, scoreBadge, scale } = D;
   const TYPES = ['strength', 'run', 'yoga', 'cardio', 'hiit', 'walk', 'other'];
   const typeColor = (t) => { const c = C(); return { strength: c.s1, run: c.s4, yoga: c.s3, cardio: c.s2, hiit: '#c99400', walk: c.muted, mobility: c.s3, other: c.muted }[t] || c.muted; };
 
@@ -44,6 +44,8 @@
         <div class="legend"><span><i style="background:${c.s4}"></i>akut (7 Tage)</span><span><i style="background:${c.s1}"></i>chronisch (28 Tage)</span></div>
         <p class="small muted" style="margin:8px 0 0">Ideal ist ein Verhältnis von 0,8–1,3. Darüber steigt das Verletzungsrisiko.</p></section>
 
+      ${ratingsCard(d.ratings)}
+      ${zonesCard(d.zones)}
       ${d.records.length ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('trophy', 'sm')}Neue Bestwerte (30 Tage)</div></div>
         ${d.records.map((r) => `<a class="trophy" href="#/training/uebung/${r.exercise_id}" style="color:inherit;font-weight:inherit">${ico('trophy', 'sm')}<span><b>${esc(r.name)}</b> – geschätztes Maximum ${kg(r.e1rm)} kg (vorher ${kg(r.before)} kg) · ${esc(dayLabel(r.day, { day: 'numeric', month: 'short' }))}</span></a>`).join('')}</section>` : ''}
 
@@ -65,7 +67,7 @@
       <div class="chipsrow">${[['all', 'Alle'], ['strength', 'Kraft'], ['run', 'Lauf'], ['yoga', 'Yoga'], ['other', 'Sonstiges']].map(([k, l]) => `<button data-filter="${k}" aria-pressed="${filter === k}">${l}</button>`).join('')}</div>
       <section class="card fade-in">${list.length ? `<ul class="list">${list.map((t) => `<li class="tap" data-w="${t.id}"><span class="badge-ico" style="color:${typeColor(t.type)}">${ico(TYPE_ICON[t.type] || 'pulse', 'sm')}</span>
         <span class="grow"><b>${esc(t.activity)}</b><div class="small muted">${esc(dayLabel(t.day, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${esc(t.start)}${t.distance_km ? ' · ' + fmt(t.distance_km, 1) + ' km' : ''}${t.pace ? ' · ' + esc(t.pace) + ' /km' : ''}${t.avg_hr ? ' · Ø ' + fmt(t.avg_hr) + ' bpm' : ''}</div>
-        <div class="small muted">${esc(t.sources.map(srcLabel).join(' + '))}</div></span><span class="num secondary">${fmt(t.duration_min)} min</span>${ico('next', 'sm chev')}</li>`).join('')}</ul>` : '<div class="empty">Keine Trainings in diesem Zeitraum</div>'}</section>`;
+        <div class="small muted">${esc(t.sources.map(srcLabel).join(' + '))}</div></span><span class="num secondary">${fmt(t.duration_min)} min</span>${scoreBadge(t.score)}${ico('next', 'sm chev')}</li>`).join('')}</ul>` : '<div class="empty">Keine Trainings in diesem Zeitraum</div>'}</section>`;
 
     $app.querySelectorAll('[data-days]').forEach((b) => b.addEventListener('click', () => { state.trainDays = Number(b.dataset.days); renderTraining([]); }));
     $app.querySelectorAll('[data-filter]').forEach((b) => b.addEventListener('click', () => { state.trainFilter = b.dataset.filter; renderTraining([]); }));
@@ -99,6 +101,8 @@
         ] },
       options: { ...ao, plugins: { ...ao.plugins, tooltip: { ...ao.plugins.tooltip, callbacks: { label: (ctx) => `${ctx.dataset.label}: ${fmt(ctx.parsed.y, 1)} / Tag`, afterBody: (it) => { const r = d.acwr[it[0].dataIndex].ratio; return r != null ? `Verhältnis ${fmt(r, 2)}` : ''; } } } } },
     });
+    drawRatings(d.ratings);
+    drawEfficiency(d.zones);
     if (d.runs.count) {
       const runs = [...d.runs.list].reverse();
       const po = D.baseOptions();
@@ -137,6 +141,7 @@
         ${hr.recovery_2min != null && hr.recovery_2min > 0 ? `<div><b>−${hr.recovery_2min}</b><span>Puls 2 min danach</span></div>` : ''}
       </div>
 
+      ${ratingCard(w)}
       ${runSection(w.run)}
       ${hr.series && hr.series.length ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('pulse', 'sm')}Puls je Minute</div><span class="tag">max ${hr.max_hr} bpm</span></div>
         <div class="chart-box"><canvas id="ch-whr" role="img" aria-label="Pulsverlauf des Trainings"></canvas></div>
@@ -161,6 +166,7 @@
 
       ${w.plan && !w.plan_vs_actual?.rows?.length ? `<section class="card"><div class="card-head"><div class="card-title">${ico('target', 'sm')}Plan an diesem Tag</div></div><b>${esc(w.plan.kind)} · ${esc(w.plan.focus)}</b>${sessionList(w.plan.session)}</section>` : ''}`;
     $app.querySelector('.backlink').addEventListener('click', () => history.back());
+    bindRating(w);
 
     if (hr.series && hr.series.length) {
       const o = D.baseOptions();
@@ -178,6 +184,94 @@
         options: { ...o, plugins: { ...o.plugins, tooltip: { ...o.plugins.tooltip, filter: (it) => it.datasetIndex === 0 } } },
       });
     }
+  }
+
+  // ------------------------------------------------------------------ Bewertung eines Trainings
+  function ratingCard(w) {
+    const r = w.rating;
+    if (!r) return '';
+    const c = C();
+    const col = { good: c.good, ok: c.ok, warning: c.warning, critical: c.critical, none: c.muted }[scoreCls(r.score)];
+    const list = (arr, icon, cls) => (arr || []).map((t) => `<li style="display:flex;gap:8px;padding:5px 0"><span class="${cls}">${ico(icon, 'sm')}</span><span>${esc(t)}</span></li>`).join('');
+    return `<section class="card fade-in" id="ratingCard">
+      <div class="card-head"><div class="card-title">${ico('trophy', 'sm')}Bewertung</div><span class="status ${scoreCls(r.score)}">${esc(r.label || '')}</span></div>
+      <div style="display:flex;gap:16px;align-items:center">
+        <div style="width:92px;height:92px;border-radius:50%;flex:none;display:grid;place-items:center;background:conic-gradient(${col} ${r.score * 3.6}deg, var(--surface-3) 0)">
+          <div style="width:74px;height:74px;border-radius:50%;background:var(--surface-1);display:grid;place-items:center;text-align:center">
+            <div><div class="num" style="font-size:28px;font-weight:700;line-height:1">${scoreTxt(r.score)}</div><div class="small muted">von ${scale()}</div></div></div></div>
+        <div class="zones" style="flex:1">${(r.parts || []).map((p) => `<div class="zone" style="grid-template-columns:1fr 70px 30px"><span class="small">${esc(p.label)}</span><div class="bar"><i style="width:${p.value}%;background:${col}"></i></div><span class="num small" style="text-align:right">${scale() === 10 ? fmt(p.value / 10, 1) : p.value}</span></div>`).join('')}</div>
+      </div>
+      ${(r.good || []).length ? `<div class="card-title" style="margin:14px 0 2px">Gut gemacht</div><ul style="list-style:none;padding:0;margin:0">${list(r.good, 'check', 'ok-ico')}</ul>` : ''}
+      ${(r.improve || []).length ? `<div class="card-title" style="margin:12px 0 2px">Verbessern</div><ul style="list-style:none;padding:0;margin:0">${list(r.improve, 'warn', 'bad-ico')}</ul>` : ''}
+      ${(r.next || []).length ? `<div class="card-title" style="margin:12px 0 2px">Nächstes Mal</div><ul style="list-style:none;padding:0;margin:0">${list(r.next, 'next', 'muted')}</ul>` : ''}
+      <div class="card-title" style="margin:16px 0 8px">Wie anstrengend war's für dich? (1 = sehr leicht, 10 = maximal)</div>
+      <div class="daypick" style="grid-template-columns:repeat(10,1fr)">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<button type="button" data-rpe="${n}" aria-pressed="${r.rpe === n}">${n}</button>`).join('')}</div>
+      <input id="rpeNote" maxlength="300" placeholder="Notiz (optional), z. B. „Beine schwer“" value="${esc(r.note || '')}" style="margin-top:8px">
+      <p class="small muted" style="margin:8px 0 0">Bewertung und Hinweise fließen in deine nächsten Pläne ein. Berechnet ohne KI.</p>
+    </section>`;
+  }
+
+  function bindRating(w) {
+    const card = document.getElementById('ratingCard');
+    if (!card) return;
+    const save = async (rpe) => {
+      try {
+        const r = await post('workout_rpe', { id: w.id, rpe, note: card.querySelector('#rpeNote').value });
+        w.rating = r.rating;
+        card.outerHTML = ratingCard(w);
+        bindRating(w);
+        toast('Gespeichert – Bewertung aktualisiert');
+      } catch (e) { toast(e.message, 5000); }
+    };
+    card.querySelectorAll('[data-rpe]').forEach((b) => b.addEventListener('click', () => save(Number(b.dataset.rpe))));
+    card.querySelector('#rpeNote').addEventListener('change', () => save(w.rating.rpe));
+  }
+
+  function ratingsCard(r) {
+    if (!r || !r.list.length) return '';
+    return `<section class="card fade-in"><div class="chart-head"><div><div class="card-title">${ico('trophy', 'sm')}Trainingsbewertungen</div>
+        <div class="big">${scoreTxt(r.avg)}<small>/${scale()} Ø</small></div></div><div class="trend"><span class="muted">${r.list.length} Trainings</span></div></div>
+      <div class="chart-box short"><canvas id="ch-ratings" role="img" aria-label="Bewertungen der Trainings"></canvas></div></section>`;
+  }
+  function drawRatings(r) {
+    if (!r || !r.list.length) return;
+    const c = C();
+    const o = D.baseOptions();
+    o.scales.y.min = 0; o.scales.y.max = scale();
+    o.plugins.tooltip.displayColors = false;
+    o.plugins.tooltip.callbacks = { title: (it) => r.list[it[0].dataIndex].activity, label: (ctx) => `${scoreTxt(r.list[ctx.dataIndex].score)} / ${scale()}${r.list[ctx.dataIndex].rpe ? ' · gefühlt ' + r.list[ctx.dataIndex].rpe + '/10' : ''}` };
+    const col = { good: c.good, ok: c.ok, warning: c.warning, critical: c.critical };
+    D.chart(document.getElementById('ch-ratings'), { type: 'bar', data: { labels: r.list.map((x) => parseDay(x.day).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })),
+      datasets: [{ data: r.list.map((x) => scale() === 10 ? x.score / 10 : x.score), backgroundColor: r.list.map((x) => col[scoreCls(x.score)]), borderRadius: 4, maxBarThickness: 16 }] }, options: o });
+  }
+
+  function zonesCard(z) {
+    if (!z || (!z.pace.length && !z.distribution)) return '';
+    const c = C();
+    const dist = z.distribution;
+    return `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('run', 'sm')}Deine Laufzonen</div>${z.reference_pace ? `<span class="tag">5 km ≈ ${esc(z.reference_pace)} /km</span>` : ''}</div>
+      ${z.pace.length ? `<table class="data"><thead><tr><th>Zone</th><th>Pace /km</th><th>Puls</th></tr></thead><tbody>
+        ${z.pace.map((p) => `<tr><td><b>${esc(p.name)}</b><div class="small muted">${esc(p.use)}</div></td><td>${esc(p.pace)}</td><td>${esc(p.hr)}</td></tr>`).join('')}</tbody></table>
+        <p class="small muted" style="margin:6px 0 0">Grundlage: ${esc(z.basis)}. Puls nach ${esc(z.hr.method)}. Wird mit jedem Lauf neu berechnet.</p>`
+        : '<p class="small muted" style="margin:0">Für Pace-Zonen braucht dirks3n Läufe ab 3 km (am besten auf der Charge 6 gestartet).</p>'}
+      ${dist ? `<div class="card-title" style="margin:16px 0 8px">Verteilung der letzten 4 Wochen (${fmt(z.minutes)} min Ausdauer)</div>
+        <div style="display:flex;height:14px;border-radius:7px;overflow:hidden;gap:2px">
+          <i style="width:${dist.easy}%;background:${c.s2}"></i><i style="width:${dist.moderate}%;background:#c99400"></i><i style="width:${dist.hard}%;background:${c.s4}"></i></div>
+        <div class="legend"><span><i style="background:${c.s2}"></i>locker ${dist.easy} %</span><span><i style="background:#c99400"></i>mittel ${dist.moderate} %</span><span><i style="background:${c.s4}"></i>hart ${dist.hard} %</span><span class="muted">Ziel ≈ 80 / 5 / 15</span></div>
+        <p class="small secondary" style="margin:8px 0 0">${esc(z.advice)}</p>` : ''}
+      ${z.efficiency.length >= 3 ? `<div class="card-title" style="margin:16px 0 4px">Aerobe Effizienz (Meter pro Herzschlag)${z.efficiency_trend_pct != null ? ` · <span style="color:${z.efficiency_trend_pct >= 0 ? 'var(--good)' : 'var(--warning)'}">${z.efficiency_trend_pct > 0 ? '+' : ''}${fmt(z.efficiency_trend_pct, 1)} %</span>` : ''}</div>
+        <div class="chart-box short"><canvas id="ch-eff" role="img" aria-label="Aerobe Effizienz"></canvas></div>
+        <p class="small muted" style="margin:6px 0 0">Steigt der Wert, läufst du bei gleichem Puls schneller – du wirst fitter.</p>` : ''}
+    </section>`;
+  }
+  function drawEfficiency(z) {
+    if (!z || z.efficiency.length < 3) return;
+    const c = C();
+    const o = D.baseOptions();
+    o.plugins.tooltip.displayColors = false;
+    o.plugins.tooltip.callbacks = { label: (ctx) => `${fmt(ctx.parsed.y, 2)} m/Schlag` };
+    D.chart(document.getElementById('ch-eff'), { type: 'line', data: { labels: z.efficiency.map((x) => parseDay(x.day).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })),
+      datasets: [{ data: z.efficiency.map((x) => x.value), borderColor: c.s2, backgroundColor: c.s2, borderWidth: 2, pointRadius: 2, tension: 0.3 }] }, options: o });
   }
 
   // ------------------------------------------------------------------ Lauf: km-Splits & Runden (von der Uhr)

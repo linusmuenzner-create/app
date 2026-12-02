@@ -77,7 +77,9 @@
     try { t = localStorage.getItem('d3-theme') || 'auto'; } catch (e) { /* privat */ }
     return `<section class="card"><div class="card-head"><div class="card-title">${ico('sun', 'sm')}Darstellung</div></div>
       <div class="segment" style="margin:0">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([k, l]) => `<button data-theme="${k}" aria-pressed="${t === k}">${l}</button>`).join('')}</div>
-      <p class="small muted" style="margin:8px 0 0">„Automatisch“ folgt der iPhone-Einstellung (Hell/Dunkel).</p></section>`;
+      <p class="small muted" style="margin:8px 0 0">„Automatisch“ folgt der iPhone-Einstellung (Hell/Dunkel).</p>
+      <div class="card-title" style="margin:16px 0 8px">Trainingsbewertung anzeigen als</div>
+      <div class="segment" style="margin:0">${[['100', '1–100'], ['10', '1–10']].map(([k, l]) => `<button data-scale="${k}" aria-pressed="${String(D.scale()) === k}">${l}</button>`).join('')}</div></section>`;
   }
 
   async function renderSettings() {
@@ -161,6 +163,7 @@
       try { await post('ai_photo_consent', { purpose: cb.dataset.photo, allowed: cb.checked }); toast(cb.checked ? 'Freigegeben' : 'Nicht mehr freigegeben'); } catch (ex) { cb.checked = !cb.checked; toast(ex.message, 5000); }
     }));
     $app.querySelectorAll('[data-theme]').forEach((b) => b.addEventListener('click', () => { setTheme(b.dataset.theme); renderSettings(); }));
+    $app.querySelectorAll('[data-scale]').forEach((b) => b.addEventListener('click', () => { try { localStorage.setItem('d3-scale', b.dataset.scale); } catch (e) { /* privat */ } renderSettings(); }));
     const lf = document.getElementById('lyftaFull');
     if (lf) lf.onclick = async () => { const done = spin(lf, 'Lade …'); try { const r = await post('lyfta_sync', { full: true }); toast(r.message, 5000); renderSettings(); } catch (e) { toast(e.message, 6000); done(); } };
     const gs = document.getElementById('gSync');

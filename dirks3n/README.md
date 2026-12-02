@@ -29,13 +29,14 @@ dirks3n/
 │       └── fonts/, vendor/  Schriften & Chart.js lokal
 ├── private/                 ← NICHT öffentlich
 │   ├── config.sample.php    Vorlage → als config.php kopieren
-│   ├── sql/schema.sql       Datenbank (30 Tabellen)
+│   ├── sql/schema.sql       Datenbank (31 Tabellen)
 │   ├── cron/run.php         Zeitplan aller Aufgaben
 │   └── src/
 │       ├── Ai.php, Gemini.php, Claude.php   KI-Schicht (Anbieter wählbar, Datensparsamkeit)
 │       ├── Decision.php     Tagesplan (KI + Regeln, Fußball-Logik, Lauf-/Box-/Kraft-Blöcke, Yoga)
 │       ├── Readiness.php    Bereitschafts-Score (ohne KI)
-│       ├── Analysis.php     Trainings, Pulszonen, Tagesdetails, Zusammenhänge, Auffälligkeiten
+│       ├── Analysis.php     Trainings, Puls-/Laufzonen, Tagesdetails, Zusammenhänge, Auffälligkeiten
+│       ├── Rating.php       Trainingsbewertung 1–100 mit Analyse (ohne KI)
 │       ├── Lyfta.php        Lyfta-Abruf, Vorlieben, Gewichtssteigerung, Plan → Vorlage
 │       ├── Calendar.php     Termine, Wiederholungen, Fußball-Rhythmus (MD-Logik)
 │       ├── Coach.php        Coach-Chat, Planänderungen (Vorschlag/direkt)

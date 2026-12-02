@@ -101,6 +101,15 @@ function d3_run_cron(string $job): string
         }
     }
 
+    // 5b) Trainings der letzten Tage bewerten (stündlich, ohne KI)
+    if ($job === 'rating' || ($all && $timeLeft() > 10 && d3_due('rating', 55))) {
+        try {
+            $log[] = 'Bewertungen: ' . Rating::rateRecent(3) . ' Trainings';
+        } catch (Throwable $e) {
+            $log[] = 'Bewertungs-Fehler: ' . $e->getMessage();
+        }
+    }
+
     // 6) Gewohnheiten: automatisch abhaken + Erinnerungen
     if (Habits::available() && ($job === 'habits' || $all)) {
         $n = Habits::autoComplete($day);

@@ -409,3 +409,16 @@ CREATE TABLE IF NOT EXISTS d3_push_sent (
   PRIMARY KEY (sent_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- ===== Trainingsbewertung (1–100) & Analyse =====
+CREATE TABLE IF NOT EXISTS d3_workout_ratings (
+  workout_id    BIGINT UNSIGNED NOT NULL,
+  day           DATE         NOT NULL,
+  score         TINYINT      NULL,                  -- 1–100 (berechnet)
+  rpe           TINYINT      NULL,                  -- gefühlte Anstrengung 1–10 (von dir)
+  note          VARCHAR(300) NOT NULL DEFAULT '',
+  analysis_json MEDIUMTEXT   NULL,
+  data_hash     CHAR(32)     NOT NULL DEFAULT '',
+  computed_at   DATETIME     NULL,
+  PRIMARY KEY (workout_id),
+  KEY idx_day (day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
