@@ -22,7 +22,15 @@
       chat.insertAdjacentHTML('beforeend', `<div class="msg user">${esc(text)}</div><div class="msg assistant typing" id="typing"><span class="spinner" style="width:14px;height:14px;border-width:2px;vertical-align:-2px"></span> Coach schreibt …</div>`);
       window.scrollTo(0, document.body.scrollHeight);
       try { await onSend(text); }
-      catch (ex) { document.getElementById('typing')?.remove(); toast(ex.message, 6000); input.value = text; }
+      catch (ex) {
+        const t = document.getElementById('typing');
+        if (t) {
+          t.removeAttribute('id');
+          t.classList.remove('typing');
+          t.innerHTML = `${esc(ex.message)}<br><button class="btn sm primary" type="button" style="margin-top:8px">${ico('refresh', 'sm')}Nochmal senden</button>`;
+          t.querySelector('button').addEventListener('click', () => { t.previousElementSibling?.remove(); t.remove(); input.value = text; document.getElementById('composer').requestSubmit(); });
+        } else toast(ex.message, 6000);
+      }
     });
     return input;
   }

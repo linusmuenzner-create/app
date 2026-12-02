@@ -97,7 +97,21 @@ final class Gemini
                 'maxOutputTokens' => max(1024, $maxTokens * 2), // Denk-Tokens zählen mit
             ],
         ];
-        $res = self::request('models/' . rawurlencode($model) . ':generateContent', $body);
+        // Überlastung (503) ist im kostenlosen Tarif häufig: kurz wiederholen, dann auf Ersatzmodelle ausweichen
+        $res = ['ok' => false, 'error' => 'Gemini nicht erreichbar'];
+        $started = microtime(true);
+        foreach (self::modelChain($model) as $i => $m) {
+            $left = 48 - (microtime(true) - $started); // PHP-Laufzeit (60 s) nicht überschreiten
+            if ($left < 8) break;
+            $res = self::request('models/' . rawurlencode($m) . ':generateContent', $body, 'POST', $left);
+            if ($res['ok']) {
+                if ($i > 0) Settings::set('gemini_overloaded', ['model' => $model, 'until' => date('Y-m-d H:i:s', time() + 15 * 60)]);
+                $model = $m;
+                break;
+            }
+            if (empty($res['retry'])) break; // nur bei Überlastung/Zeitüberschreitung anderes Modell versuchen
+            app_log("Gemini: $m überlastet ({$res['status']}), versuche Ersatzmodell");
+        }
         if (!$res['ok']) {
             return $res;
         }
@@ -126,6 +140,22 @@ final class Gemini
             return ['ok' => false, 'error' => 'Antwort war kein gültiges JSON'];
         }
         return ['ok' => true, 'data' => $data, 'model' => (string)($json['modelVersion'] ?? $model)];
+    }
+
+    /**
+     * Reihenfolge der Modelle: Hauptmodell, dann Ersatzmodelle.
+     * War das Hauptmodell in den letzten 15 Minuten überlastet, wird gleich mit dem Ersatz begonnen.
+     */
+    public static function modelChain(string $model): array
+    {
+        $m = (array)cfg('gemini_models', []);
+        $fallback = isset($m['fallback']) ? (array)$m['fallback'] : [(string)($m['light'] ?? 'gemini-flash-lite-latest')];
+        $chain = array_values(array_unique(array_filter(array_merge([$model], $fallback), 'is_string')));
+        $o = Settings::get('gemini_overloaded');
+        if (is_array($o) && ($o['model'] ?? '') === $model && strtotime((string)($o['until'] ?? '')) > time() && count($chain) > 1) {
+            $chain[] = array_shift($chain); // Hauptmodell ans Ende
+        }
+        return $chain;
     }
 
     /** Für "Verbindung testen": verfügbare Modelle (zählt nicht als KI-Anfrage) */
@@ -162,27 +192,33 @@ final class Gemini
         return $s;
     }
 
-    /** @return array{ok:bool, json?:array, error?:string} */
-    private static function request(string $path, ?array $body, string $method = 'POST'): array
+    /** @return array{ok:bool, json?:array, error?:string, retry?:bool, status?:int} */
+    private static function request(string $path, ?array $body, string $method = 'POST', float $budget = 50): array
     {
-        $ch = curl_init(self::base() . $path);
         $headers = ['x-goog-api-key: ' . cfg('gemini_api_key')];
-        $opts = [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 55, CURLOPT_CUSTOMREQUEST => $method];
-        if ($body !== null) {
-            $headers[] = 'Content-Type: application/json';
-            $opts[CURLOPT_POSTFIELDS] = json_encode($body, JSON_UNESCAPED_UNICODE);
-        }
-        $opts[CURLOPT_HTTPHEADER] = $headers;
-        curl_setopt_array($ch, $opts);
-        for ($attempt = 1; $attempt <= 2; $attempt++) {
+        if ($body !== null) $headers[] = 'Content-Type: application/json';
+        $started = microtime(true);
+        $raw = false;
+        $status = 0;
+        $err = '';
+        // Bis zu 3 Versuche mit kurzer Pause (1 s, 3 s) – nur bei Überlastung/Serverfehler/Zeitüberschreitung
+        foreach ([0, 1, 3] as $n => $pause) {
+            $left = $budget - (microtime(true) - $started) - $pause;
+            if ($n > 0 && $left < 8) break;
+            if ($pause) sleep($pause);
+            $ch = curl_init(self::base() . $path);
+            $opts = [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_TIMEOUT => (int)max(8, min(45, $left)),
+                CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => $headers];
+            if ($body !== null) $opts[CURLOPT_POSTFIELDS] = json_encode($body, JSON_UNESCAPED_UNICODE);
+            curl_setopt_array($ch, $opts);
             $raw = curl_exec($ch);
             $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            if ($raw !== false && $status !== 500 && $status !== 503) break;
-            if ($attempt === 1) sleep(2);
+            $err = $raw === false ? curl_error($ch) : '';
+            if ($raw !== false && !in_array($status, [500, 502, 503, 504], true)) break;
         }
         if ($raw === false) {
-            app_log('Gemini: Verbindungsfehler: ' . curl_error($ch));
-            return ['ok' => false, 'error' => 'Keine Verbindung zu Gemini'];
+            app_log('Gemini: Verbindungsfehler: ' . $err);
+            return ['ok' => false, 'retry' => true, 'status' => 0, 'error' => 'Gemini hat nicht rechtzeitig geantwortet – bitte gleich nochmal versuchen'];
         }
         $json = json_decode((string)$raw, true);
         if ($status === 200 && is_array($json)) {
@@ -214,6 +250,10 @@ final class Gemini
         }
         if ($status === 400 || $status === 403) {
             return ['ok' => false, 'error' => "Gemini lehnt ab ($status) – API-Schlüssel prüfen"];
+        }
+        if (in_array($status, [500, 502, 503, 504], true)) {
+            return ['ok' => false, 'retry' => true, 'status' => $status,
+                'error' => 'Gemini ist gerade überlastet (Google-Server, Fehler ' . $status . ') – bitte in einer Minute nochmal versuchen'];
         }
         return ['ok' => false, 'error' => "Gemini-Fehler ($status)"];
     }

@@ -46,6 +46,8 @@ return [
     'gemini_models' => [
         'default' => 'gemini-flash-latest',
         'light'   => 'gemini-flash-lite-latest',
+        // Ersatz, wenn das Hauptmodell überlastet ist (Fehler 503). Mehrere möglich.
+        'fallback' => ['gemini-flash-lite-latest'],
     ],
 
     // Eigene Obergrenze pro Tag, damit du sicher im kostenlosen Kontingent bleibst

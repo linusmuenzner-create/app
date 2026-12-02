@@ -60,6 +60,17 @@ Auswertungen rechnet dirks3n ohne KI. Übersicht: docs/MODULE.md.
 
 ---
 
+## Fehler 503 „überlastet“
+
+Das kommt von Google: Im kostenlosen Tarif ist das neueste Modell zu Stoßzeiten oft überlastet.
+dirks3n versucht es dann automatisch noch zweimal und weicht auf das **Ersatzmodell** aus
+(`gemini_models → fallback`, Standard: `gemini-flash-lite-latest`). War das Hauptmodell überlastet,
+nutzt dirks3n die nächsten 15 Minuten gleich das Ersatzmodell. Sind alle überlastet, zeigt der Chat
+„Nochmal senden“; der Tagesplan nutzt solange die Regeln. Weitere Modelle kannst du in die Liste
+eintragen (Namen zeigt „Verbindung testen“).
+
+---
+
 ## Datenschutz – ehrlich erklärt
 
 **Was die Bedingungen sagen** (Gemini API Additional Terms, Stand 2026):
