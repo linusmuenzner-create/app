@@ -35,6 +35,12 @@ Tabs unten: **Heute · Training · Yoga · Kalender · Statistik**. Oben rechts:
   Lauf-Pace-Verlauf, deine Lieblingsübungen (👍/👎).
 - **Training antippen:** Puls je Minute, Pulszonen, Erholungspuls, Sätze mit Gewicht/Wdh./1RM,
   Vergleich zum letzten Mal, **Plan vs. gemacht** (z. B. Lauf-Dauer und Pace).
+- **Läufe auf der Charge 6 starten** (Übung „Laufen“): Dann liefert Fitbit über Google Health kostenlos
+  **Kilometer-Splits** (Zeit, Pace, Puls, Höhenmeter), **Runden** (Taste/Runde auf der Uhr), Kadenz, Schrittlänge,
+  Bodenkontaktzeit, Höhenmeter, Pausen und VO₂max. dirks3n zeigt eine km-Tabelle mit Pace-Balken, schnellsten/langsamsten km,
+  ob die zweite Hälfte schneller war, und bei Intervall-Plänen **jedes Intervall gegen das Ziel-Tempo**
+  (dafür bei jedem Intervall auf der Uhr „Runde“ drücken). Der Coach nutzt deine echten Split-Zeiten für die nächsten Tempovorgaben.
+  Die Strava-App kann parallel laufen – der Lauf wird nur einmal gezählt (Fitbit-Daten haben Vorrang).
 - Strava: Die Strava-API wird nicht genutzt (deren Regeln verbieten KI-Auswertung). Läufe kommen über
   Strava-App → Apple Health → Kurzbefehl. Splits/Runden gibt es so nicht, aber Dauer, Distanz, Pace und Puls.
 

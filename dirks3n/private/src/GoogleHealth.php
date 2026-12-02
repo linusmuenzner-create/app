@@ -515,21 +515,72 @@ final class GoogleHealth
             if ($durMin <= 0) continue;
             $ms = (array)($e['metricsSummary'] ?? []);
             $cat = self::category($type);
+            $details = self::exerciseDetails($e);
             Db::run(
-                'INSERT INTO d3_workouts (source, activity, category, start_at, end_at, duration_min, energy_kcal, distance_km, avg_hr, load_score)
-                 VALUES (?,?,?,?,?,?,?,?,?,?)
+                'INSERT INTO d3_workouts (source, activity, category, start_at, end_at, duration_min, energy_kcal, distance_km, avg_hr, details_json, load_score)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?)
                  ON DUPLICATE KEY UPDATE source = VALUES(source), category = VALUES(category), end_at = VALUES(end_at),
                    duration_min = VALUES(duration_min), energy_kcal = VALUES(energy_kcal), distance_km = VALUES(distance_km),
-                   avg_hr = VALUES(avg_hr), load_score = VALUES(load_score)',
+                   avg_hr = VALUES(avg_hr), details_json = VALUES(details_json), load_score = VALUES(load_score)',
                 [self::SOURCE, mb_substr($name, 0, 80), $cat, $start->format('Y-m-d H:i:s'), $end->format('Y-m-d H:i:s'),
                  round($durMin, 1),
                  isset($ms['caloriesKcal']) ? round((float)$ms['caloriesKcal']) : null,
                  isset($ms['distanceMillimeters']) ? round((float)$ms['distanceMillimeters'] / 1e6, 2) : null,
                  isset($ms['averageHeartRateBeatsPerMinute']) ? (float)$ms['averageHeartRateBeatsPerMinute'] : null,
+                 $details ? json_encode($details, JSON_UNESCAPED_UNICODE) : null,
                  round($durMin * HealthIngest::LOAD_FACTORS[$cat], 1)]
             );
             $this->days[$start->format('Y-m-d')] = true;
         }
+    }
+
+    /**
+     * Laufdetails der Uhr: km-Splits, Runden, Kadenz, Höhenmeter, Pulszonen, Pausen.
+     * (Nur bei Trainings, die auf der Uhr gestartet wurden.)
+     */
+    private static function exerciseDetails(array $e): ?array
+    {
+        $ms = (array)($e['metricsSummary'] ?? []);
+        $split = function (array $sp): ?array {
+            $m = (array)($sp['metricsSummary'] ?? []);
+            $a = self::toLocal($sp['startTime'] ?? null);
+            $b = self::toLocal($sp['endTime'] ?? null);
+            if (!$a || !$b) return null;
+            $dist = isset($m['distanceMillimeters']) ? (float)$m['distanceMillimeters'] / 1e6 : null;
+            $sec = isset($sp['activeDuration']) ? self::seconds((string)$sp['activeDuration']) : ($b->getTimestamp() - $a->getTimestamp());
+            $pace = isset($m['averagePaceSecondsPerMeter']) ? (float)$m['averagePaceSecondsPerMeter'] * 1000
+                : (($dist ?? 0) > 0.02 ? $sec / $dist : null);
+            return array_filter([
+                'start' => $a->format('Y-m-d H:i:s'), 'end' => $b->format('Y-m-d H:i:s'), 'type' => (string)($sp['splitType'] ?? ''),
+                'sec' => round($sec), 'km' => $dist !== null ? round($dist, 3) : null, 'pace_s' => $pace ? round($pace) : null,
+                'hr' => isset($m['averageHeartRateBeatsPerMinute']) ? (int)$m['averageHeartRateBeatsPerMinute'] : null,
+                'elev_m' => isset($m['elevationGainMillimeters']) ? round((float)$m['elevationGainMillimeters'] / 1000, 1) : null,
+                'cadence' => isset($m['mobilityMetrics']['avgCadenceStepsPerMinute']) ? round((float)$m['mobilityMetrics']['avgCadenceStepsPerMinute']) : null,
+            ], fn($v) => $v !== null && $v !== '');
+        };
+        $splits = array_values(array_filter(array_map($split, (array)($e['splits'] ?? []))));
+        $laps = array_values(array_filter(array_map($split, (array)($e['splitSummaries'] ?? []))));
+        $zones = [];
+        foreach ((array)($ms['heartRateZoneDurations'] ?? []) as $k => $v) {
+            $zones[str_replace('Time', '', $k)] = round(self::seconds((string)$v) / 60, 1);
+        }
+        $pauses = count(array_filter((array)($e['exerciseEvents'] ?? []), fn($ev) => in_array($ev['exerciseEventType'] ?? '', ['PAUSE', 'AUTO_PAUSE'], true)));
+        $mob = (array)($ms['mobilityMetrics'] ?? []);
+        $out = array_filter([
+            'splits' => $splits ?: null,
+            'laps' => $laps ?: null,
+            'pace_s' => isset($ms['averagePaceSecondsPerMeter']) ? round((float)$ms['averagePaceSecondsPerMeter'] * 1000) : null,
+            'elev_m' => isset($ms['elevationGainMillimeters']) ? round((float)$ms['elevationGainMillimeters'] / 1000, 1) : null,
+            'cadence' => isset($mob['avgCadenceStepsPerMinute']) ? round((float)$mob['avgCadenceStepsPerMinute']) : null,
+            'stride_cm' => isset($mob['avgStrideLengthMillimeters']) ? round((float)$mob['avgStrideLengthMillimeters'] / 10) : null,
+            'ground_ms' => isset($mob['avgGroundContactTimeDuration']) ? round(self::seconds((string)$mob['avgGroundContactTimeDuration']) * 1000) : null,
+            'vo2max' => isset($ms['runVo2Max']) ? round((float)$ms['runVo2Max'], 1) : null,
+            'steps' => isset($ms['steps']) ? (int)$ms['steps'] : null,
+            'zones_min' => $zones ?: null,
+            'pauses' => $pauses ?: null,
+            'gps' => isset($e['exerciseMetadata']['hasGps']) ? (bool)$e['exerciseMetadata']['hasGps'] : null,
+        ], fn($v) => $v !== null);
+        return $out ?: null;
     }
 
     private function fetchHeartRate(string $from, string $to): void

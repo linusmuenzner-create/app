@@ -134,9 +134,10 @@
         <div><b>${w.energy_kcal ? fmt(w.energy_kcal) : '–'}</b><span>kcal</span></div>
         ${w.lyfta ? `<div><b>${fmt(w.lyfta.volume)}</b><span>kg Volumen</span></div>` : ''}
         <div><b>${fmt(w.load)}</b><span>Belastung</span></div>
-        ${hr.recovery_2min != null ? `<div><b>−${hr.recovery_2min}</b><span>Puls 2 min danach</span></div>` : ''}
+        ${hr.recovery_2min != null && hr.recovery_2min > 0 ? `<div><b>−${hr.recovery_2min}</b><span>Puls 2 min danach</span></div>` : ''}
       </div>
 
+      ${runSection(w.run)}
       ${hr.series && hr.series.length ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('pulse', 'sm')}Puls je Minute</div><span class="tag">max ${hr.max_hr} bpm</span></div>
         <div class="chart-box"><canvas id="ch-whr" role="img" aria-label="Pulsverlauf des Trainings"></canvas></div>
         <div class="card-title" style="margin:16px 0 8px">${ico('target', 'sm')}Zeit in Pulszonen</div>
@@ -177,6 +178,45 @@
         options: { ...o, plugins: { ...o.plugins, tooltip: { ...o.plugins.tooltip, filter: (it) => it.datasetIndex === 0 } } },
       });
     }
+  }
+
+  // ------------------------------------------------------------------ Lauf: km-Splits & Runden (von der Uhr)
+  function runSection(r) {
+    if (!r) return '';
+    if (!r.has_watch_data) {
+      return `<section class="card fade-in"><div class="card-title">${ico('run', 'sm')}Kilometer-Splits</div>
+        <p class="small muted" style="margin:8px 0 0">Für Splits, Runden, Kadenz und Höhenmeter den Lauf <b>auf der Charge 6 starten</b> (Übung „Laufen“). Die Strava-App kann parallel weiterlaufen – dirks3n zählt den Lauf nur einmal.</p></section>`;
+    }
+    const c = C();
+    const chips = [
+      r.cadence ? ['steps', `${r.cadence} Schritte/min`] : null,
+      r.elev_m != null ? ['up', `${fmt(r.elev_m)} Hm`] : null,
+      r.stride_cm ? ['run', `${fmt(r.stride_cm / 100, 2)} m Schrittlänge`] : null,
+      r.ground_ms ? ['timer', `${r.ground_ms} ms Bodenkontakt`] : null,
+      r.vo2max ? ['gauge', `VO₂max ${fmt(r.vo2max, 1)}`] : null,
+      r.pauses ? ['pause', `${r.pauses} Pause${r.pauses > 1 ? 'n' : ''}`] : null,
+    ].filter(Boolean);
+    const sm = r.summary || {};
+    const full = r.splits.filter((x) => x.pace_s);
+    const fastest = full.length ? Math.min(...full.map((x) => x.pace_s)) : 0;
+    const slowest = full.length ? Math.max(...full.map((x) => x.pace_s)) : 0;
+    const barW = (p) => slowest === fastest ? 80 : 35 + ((slowest - p) / (slowest - fastest)) * 65;
+    const lapFast = r.laps.length ? r.laps.filter((l) => l.pace_s).map((l) => l.pace_s).sort((a, b) => a - b) : [];
+    const lapMedian = lapFast.length ? lapFast[Math.floor(lapFast.length / 2)] : 0;
+    return `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('run', 'sm')}Kilometer-Splits</div>${r.gps ? '<span class="tag">GPS</span>' : ''}</div>
+      ${chips.length ? `<div class="chips" style="margin-top:0">${chips.map(([i, t]) => `<span class="chip">${ico(i)}<b>${esc(t)}</b></span>`).join('')}</div>` : ''}
+      ${sm.fastest ? `<div class="stat-line" style="margin:0 0 10px"><span>schnellster km <b>#${sm.fastest.no} · ${esc(sm.fastest.pace)}</b></span><span>langsamster <b>#${sm.slowest.no} · ${esc(sm.slowest.pace)}</b></span>
+        <span>${sm.negative_split ? `<b>2. Hälfte ${Math.abs(sm.half_diff_s)} s/km schneller</b> 👍` : (sm.half_diff_s > 3 ? `2. Hälfte <b>${sm.half_diff_s} s/km langsamer</b>` : '<b>gleichmäßige Hälften</b>')}</span><span>Tempo <b>${esc(sm.evenness)}</b></span></div>` : ''}
+      ${r.splits.length ? `<table class="data"><thead><tr><th>km</th><th style="width:45%">Pace</th><th>Zeit</th><th>Puls</th>${r.splits.some((x) => x.elev_m != null) ? '<th>Hm</th>' : ''}</tr></thead><tbody>
+        ${r.splits.map((x) => `<tr><td>${x.km && x.km < 0.95 ? fmt(x.km, 2) : x.no}</td>
+          <td><div style="display:flex;align-items:center;gap:6px"><div style="flex:1;height:8px;border-radius:4px;background:var(--surface-3);overflow:hidden"><i style="display:block;height:100%;width:${x.pace_s ? barW(x.pace_s) : 0}%;background:${x.pace_s === fastest ? c.s2 : c.s4};border-radius:4px"></i></div><b>${esc(x.pace || '–')}</b></div></td>
+          <td>${esc(x.time)}</td><td>${x.hr ?? '–'}</td>${r.splits.some((y) => y.elev_m != null) ? `<td>${x.elev_m != null ? fmt(x.elev_m) : '–'}</td>` : ''}</tr>`).join('')}</tbody></table>`
+        : '<p class="small muted" style="margin:0">Kürzer als 1 km – keine Splits.</p>'}
+      ${r.laps.length > 1 ? `<div class="card-title" style="margin:16px 0 6px">${ico('flag', 'sm')}Runden (auf der Uhr gedrückt)</div>
+        <table class="data"><thead><tr><th>#</th><th>Dauer</th><th>Strecke</th><th>Pace</th><th>Puls</th></tr></thead><tbody>
+        ${r.laps.map((l) => `<tr${l.pace_s && l.pace_s < lapMedian - 20 ? ' style="font-weight:700"' : ''}><td>${l.no}</td><td>${esc(l.time)}</td><td>${l.km != null ? fmt(l.km * 1000) + ' m' : '–'}</td><td>${esc(l.pace || '–')}</td><td>${l.hr ?? '–'}</td></tr>`).join('')}</tbody></table>
+        <p class="small muted" style="margin:6px 0 0">Fett = schnelle Runden (z. B. Intervalle).</p>` : ''}
+    </section>`;
   }
 
   // ------------------------------------------------------------------ Übung im Verlauf

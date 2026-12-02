@@ -54,6 +54,9 @@ laufen danach im Hintergrund weiter). Wenn etwas nicht klappt: Punkt notieren un
 - [ ] Ein Training antippen → Puls je Minute, Pulszonen, Sätze mit 1RM, „Plan vs. gemacht“.
 - [ ] Eine Übung antippen → Verlauf (1RM, schwerster Satz, Volumen); 👍/👎 setzen.
 - [ ] Ein Lauf (Strava-App → Apple Health → Kurzbefehl) erscheint mit km, Pace und Puls.
+- [ ] Einen Lauf **auf der Charge 6 starten** (Übung „Laufen“) → nach dem Sync: Training → Lauf antippen →
+      Karte „Kilometer-Splits“ mit Pace je km, Kadenz, Höhenmetern. Läuft Strava parallel, steht der Lauf nur einmal da.
+- [ ] Intervall-Tag: bei jedem Intervall auf der Uhr „Runde“ drücken → „Plan vs. gemacht“ zeigt jedes Intervall mit Ziel-Pace.
 
 ## 8. Fußball, Kalender, Coach
 - [ ] Heute → „Spielst du Fußball?“ → Trainingstage + Spieltag eintragen → stehen jede Woche im Kalender (↻).

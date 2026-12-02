@@ -39,8 +39,13 @@ final class Analysis
             if (isset($seen[$key])) continue;
             $seen[$key] = true;
             $pace = (float)$w['duration_min'] * 60 / (float)$w['distance_km'];
-            $out[] = ['date' => substr($w['start_at'], 0, 10), 'km' => round((float)$w['distance_km'], 2), 'min' => round((float)$w['duration_min']),
-                'pace' => self::paceStr($pace), 'pace_s' => (int)round($pace), 'avg_hr' => $w['avg_hr'] !== null ? (int)$w['avg_hr'] : null];
+            $det = $w['details_json'] ? (array)json_decode((string)$w['details_json'], true) : [];
+            $kmPaces = array_values(array_filter(array_map(fn($sp) => isset($sp['pace_s']) && ($sp['km'] ?? 1) >= 0.9 ? self::paceStr((float)$sp['pace_s']) : null, (array)($det['splits'] ?? []))));
+            $out[] = array_filter(['date' => substr($w['start_at'], 0, 10), 'km' => round((float)$w['distance_km'], 2), 'min' => round((float)$w['duration_min']),
+                'pace' => self::paceStr($pace), 'pace_s' => (int)round($pace), 'avg_hr' => $w['avg_hr'] !== null ? (int)$w['avg_hr'] : null,
+                'km_paces' => $kmPaces ? array_slice($kmPaces, 0, 15) : null, 'cadence' => $det['cadence'] ?? null,
+                'laps' => !empty($det['laps']) ? array_map(fn($l) => self::paceStr($l['pace_s'] ?? null) . ' (' . gmdate('i:s', (int)$l['sec']) . ')', array_slice($det['laps'], 0, 12)) : null],
+                fn($v) => $v !== null);
             if (count($out) >= $n) break;
         }
         return $out;
@@ -147,6 +152,7 @@ final class Analysis
             'recovery_2min' => $endHr !== null && $after ? (int)round($endHr - $after[0][1]) : null,
         ];
         if ($out['lyfta_id']) $out['lyfta'] = Lyfta::workout($out['lyfta_id']);
+        $out['run'] = self::runDetails($w, $hr);
         if ($out['yoga_id']) $out['yoga'] = Yoga::session($out['yoga_id']);
         $dec = Decision::get($out['day']);
         if ($dec) {
@@ -154,6 +160,54 @@ final class Analysis
             $out['plan_vs_actual'] = self::planVsActual($dec, $w, $out);
         }
         return $out;
+    }
+
+    /** Lauf-Analyse aus den Uhr-Daten (km-Splits, Runden) – Puls je Abschnitt notfalls aus den Minutenwerten */
+    public static function runDetails(array $w, array $hr): ?array
+    {
+        $det = !empty($w['details_json']) ? (array)json_decode((string)$w['details_json'], true) : [];
+        if (!$det && !Aggregator::isRun($w)) return null;
+        $fill = function (array $list) use ($hr): array {
+            foreach ($list as $i => &$sp) {
+                $sp['no'] = $i + 1;
+                if (!isset($sp['hr']) && isset($sp['start'], $sp['end'])) {
+                    $in = array_filter($hr, fn($r) => $r[0] >= substr($sp['start'], 0, 16) . ':00' && $r[0] < $sp['end']);
+                    if ($in) $sp['hr'] = (int)round(array_sum(array_column($in, 1)) / count($in));
+                }
+                if (isset($sp['pace_s'])) $sp['pace'] = self::paceStr((float)$sp['pace_s']);
+                $sp['time'] = gmdate($sp['sec'] >= 3600 ? 'G:i:s' : 'i:s', (int)$sp['sec']);
+            }
+            unset($sp);
+            return $list;
+        };
+        $splits = $fill((array)($det['splits'] ?? []));
+        $laps = $fill((array)($det['laps'] ?? []));
+        $full = array_values(array_filter($splits, fn($sp) => ($sp['km'] ?? 1) >= 0.9 && isset($sp['pace_s'])));
+        $summary = [];
+        if (count($full) >= 2) {
+            $p = array_column($full, 'pace_s');
+            $fast = $full[array_search(min($p), $p, true)];
+            $slow = $full[array_search(max($p), $p, true)];
+            $half = intdiv(count($p), 2);
+            $first = array_sum(array_slice($p, 0, $half)) / max(1, $half);
+            $second = array_sum(array_slice($p, count($p) - $half)) / max(1, $half);
+            $mean = array_sum($p) / count($p);
+            $sd = sqrt(array_sum(array_map(fn($x) => ($x - $mean) ** 2, $p)) / count($p));
+            $summary = [
+                'fastest' => ['no' => $fast['no'], 'pace' => $fast['pace']],
+                'slowest' => ['no' => $slow['no'], 'pace' => $slow['pace']],
+                'negative_split' => $second < $first - 3,
+                'half_diff_s' => (int)round($second - $first),
+                'evenness' => $sd <= 8 ? 'sehr gleichmäßig' : ($sd <= 18 ? 'gleichmäßig' : 'schwankend'),
+            ];
+        }
+        return [
+            'splits' => $splits, 'laps' => $laps, 'summary' => $summary,
+            'cadence' => $det['cadence'] ?? null, 'elev_m' => $det['elev_m'] ?? null, 'stride_cm' => $det['stride_cm'] ?? null,
+            'ground_ms' => $det['ground_ms'] ?? null, 'vo2max' => $det['vo2max'] ?? null, 'pauses' => $det['pauses'] ?? 0,
+            'zones_min' => $det['zones_min'] ?? null, 'gps' => $det['gps'] ?? null,
+            'has_watch_data' => (bool)$det,
+        ];
     }
 
     /** Plan und tatsächliche Einheit vergleichen */
@@ -179,12 +233,39 @@ final class Analysis
                 $rows[] = ['label' => 'Dauer', 'plan' => round($plannedMin) . ' min', 'actual' => $present['duration_min'] . ' min',
                     'ok' => abs($present['duration_min'] - $plannedMin) <= max(5, $plannedMin * 0.15)];
             }
-            if ($paceMin > 0 && $present['pace']) {
+            $hasIntervals = (bool)array_filter($session, fn($x) => ($x['block'] ?? '') === 'intervall');
+            if ($paceMin > 0 && $present['pace'] && !$hasIntervals) { // bei Intervallen zählt der Vergleich je Intervall (unten)
                 $planned = $paceSum / $paceMin;
                 [$pm, $ps] = array_map('intval', explode(':', $present['pace']));
                 $actual = $pm * 60 + $ps;
                 $rows[] = ['label' => 'Ø Pace', 'plan' => self::paceStr($planned) . ' /km', 'actual' => $present['pace'] . ' /km',
                     'ok' => abs($actual - $planned) <= 20, 'note' => $actual < $planned - 20 ? 'schneller als geplant' : ($actual > $planned + 20 ? 'langsamer als geplant' : '')];
+            }
+            // Intervalle: Runden der Uhr den geplanten Wiederholungen zuordnen
+            $det = !empty($w['details_json']) ? (array)json_decode((string)$w['details_json'], true) : [];
+            $laps = (array)($det['laps'] ?? []);
+            foreach ($session as $s) {
+                if (($s['block'] ?? '') !== 'intervall' || empty($s['sets']) || empty($s['minutes']) || !$laps) continue;
+                $target = (float)$s['minutes'] * 60;
+                $cand = array_values(array_filter($laps, fn($l) => abs($l['sec'] - $target) <= 0.35 * $target && isset($l['pace_s'])));
+                if (count($cand) > (int)$s['sets']) { // die schnellsten = Belastung, Rest = Trabpausen
+                    $sorted = $cand;
+                    usort($sorted, fn($a, $b) => $a['pace_s'] <=> $b['pace_s']);
+                    $keep = array_slice($sorted, 0, (int)$s['sets']);
+                    $cand = array_values(array_filter($cand, fn($l) => in_array($l, $keep, true)));
+                }
+                $planPace = null;
+                if (!empty($s['pace']) && preg_match('/^(\d+):(\d{2})$/', $s['pace'], $mm)) $planPace = $mm[1] * 60 + $mm[2];
+                foreach ($cand as $i => $l) {
+                    $diff = $planPace ? (int)round($l['pace_s'] - $planPace) : null;
+                    $rows[] = ['label' => 'Intervall ' . ($i + 1), 'plan' => ($planPace ? self::paceStr($planPace) . ' /km' : gmdate('i:s', (int)$target)),
+                        'actual' => self::paceStr($l['pace_s']) . ' /km · ' . gmdate('i:s', (int)$l['sec']),
+                        'ok' => $diff === null || $diff <= 8, 'note' => $diff === null ? '' : ($diff > 8 ? "$diff s/km zu langsam" : ($diff < -8 ? abs($diff) . ' s/km schneller' : 'im Ziel'))];
+                }
+                if (count($cand) < (int)$s['sets']) {
+                    $rows[] = ['label' => 'Intervalle', 'plan' => $s['sets'] . '×', 'actual' => count($cand) . '× erkannt', 'ok' => false,
+                        'note' => 'Tipp: auf der Uhr bei jedem Intervall „Runde“ drücken'];
+                }
             }
         } elseif ($present['type'] === 'strength' && !empty($present['lyfta_id'])) {
             $done = [];
