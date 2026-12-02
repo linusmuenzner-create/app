@@ -72,7 +72,7 @@ final class Claude
             'messages'      => [['role' => 'user', 'content' => $userContent]],
             'output_config' => [
                 'effort' => $effort,
-                'format' => ['type' => 'json_schema', 'schema' => $schema],
+                'format' => ['type' => 'json_schema', 'schema' => self::strictSchema($schema)],
             ],
         ];
         $headers = [];
@@ -162,5 +162,16 @@ final class Claude
             'INSERT INTO d3_ai_usage (purpose, model, input_tokens, output_tokens, cache_read, cache_write, cost_usd) VALUES (?,?,?,?,?,?,?)',
             [$purpose, $model, $in, $out, $cr, $cw, round($cost, 6)]
         );
+    }
+
+    /** Claude verlangt bei Objekten additionalProperties = false */
+    private static function strictSchema(array $s): array
+    {
+        if (($s['type'] ?? '') === 'object') $s['additionalProperties'] = false;
+        foreach ($s['properties'] ?? [] as $k => $sub) {
+            if (is_array($sub)) $s['properties'][$k] = self::strictSchema($sub);
+        }
+        if (isset($s['items']) && is_array($s['items'])) $s['items'] = self::strictSchema($s['items']);
+        return $s;
     }
 }

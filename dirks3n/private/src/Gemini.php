@@ -50,11 +50,33 @@ final class Gemini
         return max(1, (int)cfg('gemini_daily_limit', 40));
     }
 
-    /** Pausiert, weil Google "Limit erreicht" gemeldet hat? */
+    /** Gesperrte Modelle (Google hat für dieses Modell "Limit erreicht" gemeldet): Modell → bis wann */
+    private static function blockedModels(): array
+    {
+        $out = [];
+        foreach ((array)Settings::get('gemini_blocked', []) as $m => $until) {
+            if (strtotime((string)$until) > time()) $out[$m] = (string)$until;
+        }
+        return $out;
+    }
+
+    private static function blockModel(string $model, int $seconds): void
+    {
+        $b = self::blockedModels();
+        $b[$model] = date('Y-m-d H:i:s', time() + $seconds);
+        Settings::set('gemini_blocked', $b);
+    }
+
+    /** Pausiert, weil ALLE Modelle (Haupt- und Ersatzmodelle) ihr Limit erreicht haben? */
     public static function blockedUntil(): ?string
     {
-        $until = (string)Settings::get('gemini_blocked_until', '');
-        return ($until !== '' && strtotime($until) > time()) ? $until : null;
+        $blocked = self::blockedModels();
+        $earliest = null;
+        foreach (self::modelChain(self::model('coach')) as $m) {
+            if (!isset($blocked[$m])) return null;
+            $earliest = $earliest === null ? $blocked[$m] : min($earliest, $blocked[$m]);
+        }
+        return $earliest;
     }
 
     public static function available(): bool
@@ -100,17 +122,36 @@ final class Gemini
         // Überlastung (503) ist im kostenlosen Tarif häufig: kurz wiederholen, dann auf Ersatzmodelle ausweichen
         $res = ['ok' => false, 'error' => 'Gemini nicht erreichbar'];
         $started = microtime(true);
+        $limit = (int)ini_get('max_execution_time');
+        $budget = $limit > 0 ? max(20, $limit - 10) : 80; // PHP-Laufzeit nicht überschreiten
+        $main = $model;
+        $relaxed = false;
+        $blocked = self::blockedModels();
         foreach (self::modelChain($model) as $i => $m) {
-            $left = 48 - (microtime(true) - $started); // PHP-Laufzeit (60 s) nicht überschreiten
+            if (isset($blocked[$m])) continue; // Tages-/Minutenlimit dieses Modells erreicht
+            $left = $budget - (microtime(true) - $started);
             if ($left < 8) break;
             $res = self::request('models/' . rawurlencode($m) . ':generateContent', $body, 'POST', $left);
+            // Vorlage zu komplex für Gemini → einmal mit vereinfachter Vorlage (ohne Pflichtfelder/Auswahllisten) wiederholen
+            if (!$res['ok'] && !$relaxed && ($res['status'] ?? 0) === 400 && preg_match('/schema|states|constraint|nesting|too (many|complex)/i', (string)($res['google'] ?? ''))) {
+                $relaxed = true;
+                $body['generationConfig']['responseJsonSchema'] = self::relaxSchema($body['generationConfig']['responseJsonSchema']);
+                app_log("Gemini: Vorlage für $purpose zu komplex – vereinfacht");
+                $left = $budget - (microtime(true) - $started);
+                if ($left >= 8) $res = self::request('models/' . rawurlencode($m) . ':generateContent', $body, 'POST', $left);
+            }
             if ($res['ok']) {
-                if ($i > 0) Settings::set('gemini_overloaded', ['model' => $model, 'until' => date('Y-m-d H:i:s', time() + 15 * 60)]);
+                if ($m !== $main) Settings::set('gemini_overloaded', ['model' => $main, 'until' => date('Y-m-d H:i:s', time() + 15 * 60)]);
                 $model = $m;
                 break;
             }
-            if (empty($res['retry'])) break; // nur bei Überlastung/Zeitüberschreitung anderes Modell versuchen
-            app_log("Gemini: $m überlastet ({$res['status']}), versuche Ersatzmodell");
+            if (($res['status'] ?? 0) === 429) {
+                self::blockModel($m, (int)($res['wait'] ?? 60)); // nur dieses Modell pausieren, Ersatzmodell versuchen
+                app_log("Gemini: Limit für $m erreicht, Pause {$res['wait']}s");
+                continue;
+            }
+            if (!empty($res['fatal'])) break; // falscher Schlüssel / Standort gilt für alle Modelle
+            app_log("Gemini: $m fehlgeschlagen ({$res['status']}), versuche nächstes Modell");
         }
         if (!$res['ok']) {
             return $res;
@@ -158,6 +199,35 @@ final class Gemini
         return $chain;
     }
 
+    /** Echter Kurztest je Modell (für „Verbindung testen“): Antwortzeit oder genaue Fehlermeldung */
+    public static function diagnose(): array
+    {
+        $lines = [];
+        $blocked = self::blockedModels();
+        $body = ['contents' => [['role' => 'user', 'parts' => [['text' => 'Antworte mit {"ok":"ja"}']]]],
+            'generationConfig' => ['responseMimeType' => 'application/json', 'responseJsonSchema' => ['type' => 'object', 'properties' => ['ok' => ['type' => 'string']]], 'maxOutputTokens' => 2048]];
+        $allOk = true;
+        foreach (self::modelChain(self::model('coach')) as $m) {
+            if (isset($blocked[$m])) {
+                $lines[] = "$m: Limit erreicht, wieder ab " . date('H:i', strtotime($blocked[$m])) . ' Uhr';
+                $allOk = false;
+                continue;
+            }
+            $t = microtime(true);
+            $r = self::request('models/' . rawurlencode($m) . ':generateContent', $body, 'POST', 25);
+            $sec = number_format(microtime(true) - $t, 1, ',', '');
+            if ($r['ok']) {
+                self::logUsage('test', $m, (array)($r['json']['usageMetadata'] ?? []));
+                $lines[] = "$m: ✓ antwortet ($sec s)";
+            } else {
+                if (($r['status'] ?? 0) === 429) self::blockModel($m, (int)($r['wait'] ?? 60));
+                $lines[] = "$m: ✗ " . $r['error'];
+                $allOk = false;
+            }
+        }
+        return ['ok' => $allOk, 'lines' => $lines];
+    }
+
     /** Für "Verbindung testen": verfügbare Modelle (zählt nicht als KI-Anfrage) */
     public static function listModels(): array
     {
@@ -173,6 +243,17 @@ final class Gemini
         }
         sort($names);
         return ['ok' => true, 'models' => $names];
+    }
+
+    /** Vereinfachte Vorlage: keine Pflichtfelder und Auswahllisten (dirks3n prüft die Antwort ohnehin selbst) */
+    private static function relaxSchema(array $s): array
+    {
+        unset($s['enum'], $s['required']);
+        foreach ($s['properties'] ?? [] as $k => $sub) {
+            if (is_array($sub)) $s['properties'][$k] = self::relaxSchema($sub);
+        }
+        if (isset($s['items']) && is_array($s['items'])) $s['items'] = self::relaxSchema($s['items']);
+        return $s;
     }
 
     /** JSON-Schema an Gemini anpassen (additionalProperties weglassen – wird nicht überall unterstützt) */
@@ -237,25 +318,28 @@ final class Gemini
                 $pt = new DateTimeZone('America/Los_Angeles');
                 $wait = (new DateTimeImmutable('tomorrow', $pt))->getTimestamp() - time();
             }
-            Settings::set('gemini_blocked_until', date('Y-m-d H:i:s', time() + $wait));
-            app_log("Gemini: Limit erreicht (429), Pause {$wait}s. $msg");
-            return ['ok' => false, 'error' => 'Gemini-Limit erreicht – kurze Pause, dann geht es weiter'];
+            app_log("Gemini: Limit erreicht (429). $msg");
+            return ['ok' => false, 'status' => 429, 'wait' => $wait, 'error' => 'Gemini-Limit erreicht (kostenloser Tarif) – wieder ab ' . date('H:i', time() + $wait) . ' Uhr'];
         }
         app_log("Gemini: HTTP $status: $msg");
+        $short = mb_substr($msg, 0, 160);
         if ($status === 400 && stripos($msg, 'location') !== false) {
-            return ['ok' => false, 'error' => 'Gemini ist für deinen Standort im kostenlosen Tarif nicht freigegeben'];
+            return ['ok' => false, 'fatal' => true, 'status' => $status, 'google' => $msg, 'error' => 'Gemini ist für deinen Standort im kostenlosen Tarif nicht freigegeben'];
         }
         if ($status === 404) {
-            return ['ok' => false, 'error' => 'Gemini-Modell nicht gefunden – Modellname in config.php prüfen'];
+            return ['ok' => false, 'status' => $status, 'google' => $msg, 'error' => 'Gemini-Modell nicht gefunden – Modellname in config.php prüfen'];
+        }
+        if (($status === 400 || $status === 403) && preg_match('/api key|API_KEY|permission|PERMISSION_DENIED/i', $msg)) {
+            return ['ok' => false, 'fatal' => true, 'status' => $status, 'google' => $msg, 'error' => "Gemini lehnt den API-Schlüssel ab ($status) – Schlüssel in config.php prüfen"];
         }
         if ($status === 400 || $status === 403) {
-            return ['ok' => false, 'error' => "Gemini lehnt ab ($status) – API-Schlüssel prüfen"];
+            return ['ok' => false, 'status' => $status, 'google' => $msg, 'error' => "Gemini lehnt die Anfrage ab ($status): $short"];
         }
         if (in_array($status, [500, 502, 503, 504], true)) {
             return ['ok' => false, 'retry' => true, 'status' => $status,
                 'error' => 'Gemini ist gerade überlastet (Google-Server, Fehler ' . $status . ') – bitte in einer Minute nochmal versuchen'];
         }
-        return ['ok' => false, 'error' => "Gemini-Fehler ($status)"];
+        return ['ok' => false, 'status' => $status, 'google' => $msg, 'error' => "Gemini-Fehler ($status)" . ($short !== '' ? ": $short" : '')];
     }
 
     private static function logUsage(string $purpose, string $model, array $u): void

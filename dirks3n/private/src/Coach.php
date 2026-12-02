@@ -81,47 +81,88 @@ Du kennst den Kalender der Woche (week: Tage mit Terminen; Termine mit id und ed
 Aufgaben:
 1) Termine eintragen: Nennt der Nutzer Trainings, Spiele oder Termine, lege sie mit action "add_event" an (day YYYY-MM-DD, from/to HH:MM, title, category: football_match | football_training | sport | termin | other, repeat_weekly true nur bei "jede Woche"/"immer"). Ohne Endzeit: to "" (Training 90 min, Spiel 120 min). Relative Angaben ("Donnerstag") auf das nächste passende Datum ab now beziehen. Doppelte Termine (gleicher Tag, Uhrzeit, Kategorie) nicht erneut anlegen.
 2) Termine löschen: "delete_event" mit event_id (nur editable).
-3) Plan ändern: "change_plan" mit day und vollständigem plan (Art, Fokus, Intensität, Dauer, Uhrzeit, session, yoga; Kraftübungen mit lyfta_id 0 und englischem Lyfta-Namen, Gewichte rechnet die App). user_requested = true, wenn der Nutzer die Änderung ausdrücklich verlangt hat; false, wenn du sie von dir aus vorschlägst (dann wird er gefragt). reason = kurzer Grund.
+3) Plan ändern: "change_plan" mit day, plan_kind, plan_focus, plan_intensity, plan_minutes, plan_time ("18:00") und plan_items = Liste "Name | Detail" (Kraft: "Squat | 4 × 6–8", englische Lyfta-Namen, kein Gewicht; Lauf: "Einlaufen | 10 min | 6:15", "Intervalle | 6 × 2 min | 4:10", "Auslaufen | 8 min"; Boxen: "Sandsack | 6 × 3 min"), optional yoga_minutes. user_requested = true, wenn der Nutzer die Änderung ausdrücklich verlangt hat; false, wenn du sie von dir aus vorschlägst (dann wird er gefragt). reason = kurzer Grund.
    Fußball hat Vorrang: kein schweres Beintraining am Tag vor einem Spiel, Erholung am Tag danach.
 4) Sonst nur antworten (actions leer).
-Keine Gewichte, keine medizinischen Diagnosen. Nicht genutzte Felder: "" bzw. 0/false; plan nur bei change_plan sinnvoll füllen, sonst einen leeren Ruhetag-Platzhalter.
+Keine Gewichte, keine medizinischen Diagnosen. Nur die Felder angeben, die zur Aktion gehören.
 TXT;
     }
 
+    /** Bewusst flache, einfache Vorlage (verschachtelte Vorlagen lehnt Gemini manchmal ab und sie sind langsamer) */
     private static function schema(): array
     {
-        $plan = Decision::schema();
-        unset($plan['properties']['warnings']);
-        $plan['required'] = array_values(array_diff($plan['required'], ['warnings']));
+        $str = ['type' => 'string'];
         return [
             'type' => 'object',
             'properties' => [
-                'reply' => ['type' => 'string'],
+                'reply' => $str,
                 'actions' => [
                     'type' => 'array',
                     'items' => [
                         'type' => 'object',
                         'properties' => [
                             'type' => ['type' => 'string', 'enum' => ['add_event', 'delete_event', 'change_plan']],
-                            'day' => ['type' => 'string'],
-                            'from' => ['type' => 'string'],
-                            'to' => ['type' => 'string'],
-                            'title' => ['type' => 'string'],
+                            'day' => $str, 'from' => $str, 'to' => $str, 'title' => $str,
                             'category' => ['type' => 'string', 'enum' => array_keys(Calendar::CATEGORIES)],
                             'repeat_weekly' => ['type' => 'boolean'],
                             'event_id' => ['type' => 'integer'],
                             'user_requested' => ['type' => 'boolean'],
-                            'reason' => ['type' => 'string'],
-                            'plan' => $plan,
+                            'reason' => $str,
+                            'plan_kind' => ['type' => 'string', 'enum' => Decision::KINDS],
+                            'plan_focus' => $str,
+                            'plan_intensity' => ['type' => 'string', 'enum' => Decision::INTENSITIES],
+                            'plan_minutes' => ['type' => 'integer'],
+                            'plan_time' => $str,
+                            'plan_items' => ['type' => 'array', 'items' => $str],
+                            'yoga_minutes' => ['type' => 'integer'],
                         ],
-                        'required' => ['type', 'day', 'from', 'to', 'title', 'category', 'repeat_weekly', 'event_id', 'user_requested', 'reason', 'plan'],
-                        'additionalProperties' => false,
+                        'required' => ['type', 'day'],
                     ],
                 ],
             ],
             'required' => ['reply', 'actions'],
-            'additionalProperties' => false,
         ];
+    }
+
+    /**
+     * Plan aus den einfachen Feldern bauen. plan_items: "Name | Detail", z. B. "Kniebeuge | 4 × 6–8", "Dauerlauf | 35 min | 6:10".
+     */
+    public static function planFromFlat(array $a): array
+    {
+        $kind = in_array($a['plan_kind'] ?? '', Decision::KINDS, true) ? $a['plan_kind'] : 'Aktive Erholung';
+        $strength = in_array($kind, ['Kraft', 'Plyometrik', 'Calisthenics'], true);
+        $run = in_array($kind, ['Lauf', 'Intervalle'], true);
+        $session = [];
+        foreach (array_slice((array)($a['plan_items'] ?? []), 0, 12) as $line) {
+            $parts = array_map('trim', explode('|', (string)$line));
+            $name = mb_substr($parts[0] ?? '', 0, 80);
+            if ($name === '') continue;
+            $detail = mb_substr(implode(' · ', array_slice($parts, 1)), 0, 160);
+            $item = ['block' => 'info', 'name' => $name, 'detail' => $detail, 'lyfta_id' => 0, 'sets' => 0, 'reps_min' => 0, 'reps_max' => 0, 'rest_s' => 0, 'minutes' => 0, 'pace' => ''];
+            if (preg_match('/(\d+)\s*[×x]\s*(\d+)(?:\s*[–-]\s*(\d+))?/u', $detail, $m)) {
+                $item['sets'] = (int)$m[1];
+                $item['reps_min'] = (int)$m[2];
+                $item['reps_max'] = (int)($m[3] ?? $m[2]);
+                if ($strength) $item['block'] = 'uebung';
+            }
+            if (preg_match('/(\d+(?:[.,]\d+)?)\s*min/u', $detail, $m)) $item['minutes'] = (float)str_replace(',', '.', $m[1]);
+            if (preg_match('/\b(\d{1,2}:\d{2})\b/', $detail, $m)) $item['pace'] = $m[1];
+            if ($run && $item['block'] === 'info') {
+                $n = mb_strtolower($name);
+                $item['block'] = str_contains($n, 'interv') ? 'intervall' : (preg_match('/einlauf|aufwärm/u', $n) ? 'aufwaermen' : (preg_match('/auslauf|cool/u', $n) ? 'cooldown' : 'lauf'));
+                if ($item['block'] === 'intervall' && $item['sets'] > 0 && $item['reps_min'] > 0 && $item['minutes'] == 0) {
+                    $item['minutes'] = $item['reps_min']; // "6 × 2 min" → 6 Wiederholungen à 2 Minuten
+                }
+            }
+            $session[] = $item;
+        }
+        $yoga = (int)($a['yoga_minutes'] ?? 0) > 0 ? ['minutes' => (int)$a['yoga_minutes'], 'focus' => 'football', 'note' => ''] : null;
+        return Decision::sanitize([
+            'train' => $kind !== 'Ruhetag', 'kind' => $kind, 'focus' => (string)($a['plan_focus'] ?? ''),
+            'intensity' => (string)($a['plan_intensity'] ?? 'mittel'), 'duration_min' => (int)($a['plan_minutes'] ?? 0),
+            'time_hint' => (string)($a['plan_time'] ?? ''), 'reasoning' => (string)($a['reason'] ?? ''),
+            'session' => $session, 'yoga' => $yoga, 'warnings' => [],
+        ]);
     }
 
     private static function applyActions(array $actions): array
@@ -142,9 +183,9 @@ TXT;
                         $row = Db::one('SELECT title, start_at FROM d3_calendar_events WHERE id = ?', [(int)$a['event_id']]);
                         Calendar::delete((int)$a['event_id']);
                         if ($row) $events[] = ['action' => 'deleted', 'title' => $row['title'], 'start_at' => $row['start_at']];
-                    } elseif ($type === 'change_plan' && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($a['day'] ?? '')) && is_array($a['plan'] ?? null)) {
+                    } elseif ($type === 'change_plan' && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($a['day'] ?? '')) && !empty($a['plan_kind'])) {
                         if ($a['day'] < today()) continue;
-                        $id = self::recordChange((string)$a['day'], Decision::sanitize((array)$a['plan']), !empty($a['user_requested']) ? 'user' : 'coach', (string)($a['reason'] ?? ''));
+                        $id = self::recordChange((string)$a['day'], self::planFromFlat($a), !empty($a['user_requested']) ? 'user' : 'coach', (string)($a['reason'] ?? ''));
                         $changeIds[] = $id;
                     }
                 } catch (InvalidArgumentException $e) {

@@ -34,6 +34,9 @@ try {
     if ($method !== 'GET') {
         Auth::requireCsrf();
     }
+    if (in_array($action, ['coach_send', 'goal_chat', 'decide', 'ai_test', 'event_save', 'refresh'], true)) {
+        @set_time_limit(120); // KI-Anfragen können bei Überlastung länger dauern (falls der Server es erlaubt)
+    }
     $post = function () use ($method): array {
         if ($method !== 'POST') Http::error('POST erwartet', 405);
         return Http::body();

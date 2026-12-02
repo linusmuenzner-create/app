@@ -60,14 +60,22 @@ Auswertungen rechnet dirks3n ohne KI. Übersicht: docs/MODULE.md.
 
 ---
 
-## Fehler 503 „überlastet“
+## Wenn der Coach nicht antwortet
 
-Das kommt von Google: Im kostenlosen Tarif ist das neueste Modell zu Stoßzeiten oft überlastet.
-dirks3n versucht es dann automatisch noch zweimal und weicht auf das **Ersatzmodell** aus
-(`gemini_models → fallback`, Standard: `gemini-flash-lite-latest`). War das Hauptmodell überlastet,
-nutzt dirks3n die nächsten 15 Minuten gleich das Ersatzmodell. Sind alle überlastet, zeigt der Chat
-„Nochmal senden“; der Tagesplan nutzt solange die Regeln. Weitere Modelle kannst du in die Liste
-eintragen (Namen zeigt „Verbindung testen“).
+**Erst prüfen:** Profil → KI-Coach → **„Verbindung testen“**. dirks3n schickt dann an jedes Modell eine
+kleine Testanfrage und zeigt pro Modell „✓ antwortet (x s)“ oder Googles genaue Fehlermeldung.
+
+| Meldung | Bedeutung | Was tun |
+|---|---|---|
+| Fehler 503 „überlastet“ | Googles Server ist ausgelastet (häufig im kostenlosen Tarif) | dirks3n wiederholt automatisch und nimmt das Ersatzmodell; sonst „Nochmal senden“ |
+| „Limit erreicht, wieder ab 09:00 Uhr“ | Tageslimit **dieses Modells** verbraucht (jedes Modell hat ein eigenes, oft ca. 20/Tag) | dirks3n nutzt automatisch das andere Modell; sind alle voll, geht es nach dem Zurücksetzen (9 Uhr, Sommer 10 Uhr) weiter |
+| „lehnt den API-Schlüssel ab“ | Schlüssel falsch/gelöscht | neuen Schlüssel in AI Studio erzeugen, in config.php eintragen |
+| „lehnt die Anfrage ab (400): …“ | Google mag die Anfrage nicht – der Text dahinter sagt warum | mir die Meldung schicken |
+| „nicht rechtzeitig geantwortet“ | Antwort dauerte zu lange | nochmal senden; ggf. `max_execution_time` 120 im KAS |
+
+Ersatzmodelle stehen in `config.php` unter `gemini_models → fallback` (Standard: `gemini-flash-lite-latest`).
+Du kannst weitere eintragen, z. B. ein festes Modell aus der Liste von „Verbindung testen“.
+Der Tagesplan plant bei KI-Problemen automatisch mit Regeln weiter.
 
 ---
 

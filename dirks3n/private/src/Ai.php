@@ -124,12 +124,11 @@ final class Ai
             $want = [Gemini::model('decision'), Gemini::model('translate')];
             $missing = array_values(array_diff(array_unique($want), $r['models']));
             $flash = array_values(array_filter($r['models'], fn($m) => str_contains($m, 'flash')));
-            return [
-                'ok' => !$missing,
-                'message' => $missing
-                    ? 'Schlüssel funktioniert, aber diese Modelle gibt es nicht: ' . implode(', ', $missing) . '. Verfügbar z. B.: ' . implode(', ', array_slice($flash, 0, 8))
-                    : 'Verbindung zu Gemini funktioniert. Modelle: ' . implode(', ', array_unique($want)),
-            ];
+            if ($missing) {
+                return ['ok' => false, 'message' => 'Schlüssel funktioniert, aber diese Modelle gibt es nicht: ' . implode(', ', $missing) . '. Verfügbar z. B.: ' . implode(', ', array_slice($flash, 0, 8))];
+            }
+            $d = Gemini::diagnose();
+            return ['ok' => $d['ok'], 'message' => ($d['ok'] ? 'Gemini funktioniert. ' : 'Gemini hat Probleme: ') . implode(' · ', $d['lines'])];
         }
         return Claude::configured() ? ['ok' => true, 'message' => 'Claude ist eingerichtet.'] : ['ok' => false, 'message' => 'Kein Claude-API-Schlüssel'];
     }
