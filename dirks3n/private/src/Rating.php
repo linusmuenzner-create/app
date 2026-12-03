@@ -38,27 +38,147 @@ final class Rating
     }
 
     /** Bewertung eines Trainings (berechnet neu, wenn sich Daten geändert haben) */
-    public static function forWorkout(int $id): ?array
+    public static function forWorkout(int $id, string $reason = ''): ?array
     {
         self::ensureTable();
+        Study::ensureTables();
         $w = Analysis::workoutDetail($id, false);
         if (!$w) return null;
         $row = Db::one('SELECT * FROM d3_workout_ratings WHERE workout_id = ?', [$id]);
-        $hash = md5(json_encode([$w['duration_min'], $w['avg_hr'], count($w['hr']['series'] ?? []), $w['plan'] ?? null, $row['rpe'] ?? null, $w['lyfta']['volume'] ?? null, $w['run']['splits'] ?? null, 3]));
-        if ($row && $row['data_hash'] === $hash && $row['analysis_json']) {
+        $ov = Db::one('SELECT * FROM d3_workout_overrides WHERE workout_id = ?', [$id]);
+        $w = self::applyOverrides($w, $ov);
+        $hash = md5(json_encode([$w['duration_min'], $w['avg_hr'], count($w['hr']['series'] ?? []), $w['plan'] ?? null, $row['rpe'] ?? null, $w['lyfta']['volume'] ?? null, $w['run']['splits'] ?? null, $ov, 4]));
+        if ($row && $row['data_hash'] === $hash && $row['analysis_json'] && $reason === '') {
             return self::present($row);
         }
-        $a = self::compute($w, $row['rpe'] ?? null);
+        if (!empty($ov['excluded'])) {
+            $a = ['score' => null, 'label' => 'Nicht bewertet', 'parts' => [], 'good' => [], 'improve' => [], 'next' => [], 'excluded' => true,
+                'note_override' => 'Von dir als „falsche Daten“ markiert – zählt nicht in die Bewertung.'];
+        } else {
+            $a = self::compute($w, $row['rpe'] ?? ($ov['rpe'] ?? null));
+            if (!empty($ov['aborted'])) $a['improve'][] = 'Training abgebrochen' . ($ov['note'] ? ' (' . $ov['note'] . ')' : '') . ' – Plan-Teil entsprechend niedriger.';
+            $a['check'] = self::verify($w, $a, $row['rpe'] ?? null);
+        }
         Db::run('INSERT INTO d3_workout_ratings (workout_id, day, score, rpe, note, analysis_json, data_hash, computed_at) VALUES (?,?,?,?,?,?,?,NOW())
                  ON DUPLICATE KEY UPDATE day = VALUES(day), score = VALUES(score), analysis_json = VALUES(analysis_json), data_hash = VALUES(data_hash), computed_at = NOW()',
             [$id, $w['day'], $a['score'], $row['rpe'] ?? null, $row['note'] ?? '', json_encode($a, JSON_UNESCAPED_UNICODE), $hash]);
+        self::saveVersion($id, $a, $reason);
         return self::present(Db::one('SELECT * FROM d3_workout_ratings WHERE workout_id = ?', [$id]));
     }
 
     private static function present(array $r): array
     {
         $a = $r['analysis_json'] ? (array)json_decode((string)$r['analysis_json'], true) : [];
-        return $a + ['score' => $r['score'] !== null ? (int)$r['score'] : null, 'rpe' => $r['rpe'] !== null ? (int)$r['rpe'] : null, 'note' => $r['note']];
+        $versions = Aggregator::hasTable('d3_rating_versions') ? array_map(fn($v) => ['version' => (int)$v['version'], 'score' => $v['score'] !== null ? (int)$v['score'] : null,
+            'check_score' => $v['check_score'] !== null ? (int)$v['check_score'] : null, 'status' => $v['status'], 'reason' => $v['reason'], 'at' => $v['created_at']],
+            Db::all('SELECT * FROM d3_rating_versions WHERE workout_id = ? ORDER BY version DESC LIMIT 10', [$r['workout_id']])) : [];
+        $ov = Aggregator::hasTable('d3_workout_overrides') ? Db::one('SELECT * FROM d3_workout_overrides WHERE workout_id = ?', [$r['workout_id']]) : null;
+        return $a + ['score' => $r['score'] !== null ? (int)$r['score'] : null, 'rpe' => $r['rpe'] !== null ? (int)$r['rpe'] : null, 'note' => $r['note'],
+            'versions' => $versions, 'overrides' => $ov ? array_filter(['duration_min' => $ov['duration_min'] !== null ? (float)$ov['duration_min'] : null, 'plan_day' => $ov['plan_day'],
+                'aborted' => (bool)$ov['aborted'], 'excluded' => (bool)$ov['excluded'], 'note' => $ov['note']], fn($v) => $v !== null && $v !== '' && $v !== false) : []];
+    }
+
+    /** Deine Korrekturen anwenden: Dauer, falsche Plan-Zuordnung, abgebrochen */
+    private static function applyOverrides(array $w, ?array $ov): array
+    {
+        if (!$ov) return $w;
+        if ($ov['duration_min'] !== null) $w['duration_min'] = (float)$ov['duration_min'];
+        if ($ov['plan_day']) {
+            $dec = Decision::get($ov['plan_day']);
+            $w['plan'] = $dec ? Decision::summary($dec) : null;
+            $w['plan_intensity'] = $dec['intensity'] ?? null;
+            $w['plan_vs_actual'] = $dec ? ['planned_kind' => $dec['kind'], 'rows' => []] : null;
+        }
+        if ($ov['aborted'] && !empty($w['plan_vs_actual']['rows'])) {
+            $w['plan_vs_actual']['rows'][] = ['label' => 'Abgebrochen', 'plan' => 'komplett', 'actual' => 'abgebrochen', 'ok' => false];
+        }
+        return $w;
+    }
+
+    /**
+     * Zweite, unabhängige Prüfung: Plausibilität der Rohdaten + einfache Gegenrechnung (anderer Weg als die Hauptbewertung).
+     * Weichen beide stark ab oder widerspricht sich etwas, wird nachgefragt statt geraten.
+     */
+    public static function verify(array $w, array $a, $rpe): array
+    {
+        $checks = [];
+        $flag = function (bool $ok, string $text) use (&$checks): void { $checks[] = ['ok' => $ok, 'text' => $text]; };
+        $dur = (float)$w['duration_min'];
+        $series = (array)($w['hr']['series'] ?? []);
+        $inside = count(array_filter($series, fn($p) => $p[0] >= $w['hr']['start'] && $p[0] <= $w['hr']['end']));
+        if ($dur < 3 || $dur > 360) $flag(false, 'Dauer ' . round($dur) . ' min ist unplausibel.');
+        if ($series && $dur >= 10 && $inside < $dur * 0.5) $flag(false, 'Pulsdaten decken nur ' . $inside . ' von ' . round($dur) . ' Minuten ab (Uhr nicht getragen oder Lücke).');
+        if (($w['hr']['avg'] ?? null) !== null && ($w['hr']['avg'] < 50 || $w['hr']['avg'] > 205)) $flag(false, 'Ø-Puls ' . $w['hr']['avg'] . ' ist unplausibel.');
+        if ($w['type'] === 'run' && $w['pace']) {
+            [$m, $sec] = array_map('intval', explode(':', $w['pace']));
+            $ps = $m * 60 + $sec;
+            if ($ps < 150 || $ps > 720) $flag(false, 'Pace ' . $w['pace'] . ' /km passt nicht zu einem Lauf (Distanz/Dauer prüfen).');
+        }
+        if ($w['type'] === 'strength' && !empty($w['lyfta']) && (float)$w['lyfta']['volume'] <= 0) $flag(false, 'Krafttraining ohne Volumen in Lyfta.');
+        $mix = $a['intensity_mix'] ?? null;
+        if ($rpe !== null && $mix) {
+            if ($rpe >= 8 && $mix['easy'] >= 80) $flag(false, "Gefühlt $rpe/10, aber {$mix['easy']} % der Zeit in Zone 1–2 – stimmt der Puls (Uhr locker?) oder war es muskulär hart?");
+            if ($rpe <= 3 && $mix['hard'] >= 30) $flag(false, "Gefühlt nur $rpe/10, aber {$mix['hard']} % in Zone 4–5 – Pulsmessung prüfen.");
+        }
+        if (!$checks) $flag(true, 'Rohdaten plausibel.');
+        // Gegenrechnung: Abstand geplante/gefühlte vs. gemessene Intensität + Vollständigkeit
+        $want = ['leicht' => 0, 'mittel' => 1, 'hart' => 2][$w['plan_intensity'] ?? ''] ?? null;
+        $got = $mix ? ($mix['hard'] >= 15 ? 2 : ($mix['easy'] >= 75 ? 0 : 1)) : null;
+        $complete = !empty($w['plan']['duration_min']) ? min(1.0, $dur / max(1, (float)$w['plan']['duration_min'])) : null;
+        $parts = [];
+        if ($want !== null && $got !== null) $parts[] = 100 - abs($want - $got) * 35;
+        if ($complete !== null) $parts[] = 40 + 60 * $complete;
+        if ($rpe !== null && $want !== null) $parts[] = 100 - max(0, abs($rpe - [3, 5, 8][$want]) - 1) * 12;
+        $failed = count(array_filter($checks, fn($c) => !$c['ok']));
+        $check = $parts ? (int)max(1, min(100, round(array_sum($parts) / count($parts) - $failed * 10))) : null;
+        $diff = $check !== null && $a['score'] !== null ? abs($check - $a['score']) : 0;
+        $status = ($failed > 0 || $diff > 20) ? 'abweichung' : 'ok';
+        $out = ['score' => $check, 'diff' => $diff, 'status' => $status, 'checks' => $checks,
+            'question' => $status === 'abweichung' ? ($failed ? $checks[array_key_first(array_filter($checks, fn($c) => !$c['ok']))]['text'] . ' Bitte prüfen oder korrigieren.'
+                : "Die beiden Prüfungen weichen ab (Regelwert {$a['score']}, Gegenrechnung $check). Stimmen Dauer, Zuordnung zum Plan und deine Anstrengung?") : ''];
+        // Nur bei Widerspruch: zweite Meinung der KI (nur Zahlen, 1 Aufruf)
+        if ($status === 'abweichung' && Ai::available()) {
+            $payload = ['art' => $w['type'], 'dauer_min' => round($dur), 'geplant' => $w['plan']['kind'] ?? null, 'intensitaet_geplant' => $w['plan_intensity'] ?? null,
+                'puls_avg' => $w['hr']['avg'] ?? null, 'zonen_min' => array_column((array)($w['hr']['zones'] ?? []), 'minutes'), 'rpe' => $rpe, 'pace' => $w['pace'] ?? null,
+                'regelwert' => $a['score'], 'gegenrechnung' => $check, 'auffaellig' => array_column(array_filter($checks, fn($c) => !$c['ok']), 'text')];
+            $res = Ai::structured('rating_check', 'Du prüfst die Bewertung (1–100) eines Trainings. Gib eine eigene Einschätzung (score) und in einem Satz auf Deutsch, welcher Wert plausibler ist und was der Nutzer klären sollte.',
+                [['type' => 'text', 'text' => json_encode($payload, JSON_UNESCAPED_UNICODE)]],
+                ['type' => 'object', 'properties' => ['score' => ['type' => 'integer'], 'comment' => ['type' => 'string']], 'required' => ['score', 'comment']], 800);
+            if ($res['ok'] && trim((string)($res['data']['comment'] ?? '')) !== '') $out['ai'] = ['score' => max(1, min(100, (int)$res['data']['score'])), 'comment' => mb_substr((string)$res['data']['comment'], 0, 300)];
+        }
+        return $out;
+    }
+
+    private static function saveVersion(int $id, array $a, string $reason): void
+    {
+        $last = Db::one('SELECT * FROM d3_rating_versions WHERE workout_id = ? ORDER BY version DESC LIMIT 1', [$id]);
+        $check = $a['check']['score'] ?? null;
+        if ($last && $reason === '' && (int)$last['score'] === (int)$a['score'] && (int)$last['check_score'] === (int)$check) return;
+        Db::run('INSERT INTO d3_rating_versions (workout_id, version, score, check_score, status, reason, analysis_json) VALUES (?,?,?,?,?,?,?)',
+            [$id, $last ? (int)$last['version'] + 1 : 1, $a['score'], $check, $a['check']['status'] ?? 'ok', mb_substr($reason ?: ($last ? 'Neue Daten' : 'Erste Bewertung'), 0, 300),
+             json_encode(['good' => $a['good'] ?? [], 'improve' => $a['improve'] ?? []], JSON_UNESCAPED_UNICODE)]);
+    }
+
+    /** Bewertung neu starten (Chat oder Knopf), optional mit Korrekturen */
+    public static function rerate(int $id, array $corr = [], string $reason = 'Neu bewertet'): array
+    {
+        Study::ensureTables();
+        if (!Db::value('SELECT id FROM d3_workouts WHERE id = ?', [$id])) throw new InvalidArgumentException('Training nicht gefunden');
+        if ($corr) {
+            $cur = Db::one('SELECT * FROM d3_workout_overrides WHERE workout_id = ?', [$id]) ?? [];
+            $dur = array_key_exists('duration_min', $corr) ? ($corr['duration_min'] === null || $corr['duration_min'] === '' ? null : max(1, min(360, (float)$corr['duration_min']))) : ($cur['duration_min'] ?? null);
+            $planDay = array_key_exists('plan_day', $corr) ? (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$corr['plan_day']) ? $corr['plan_day'] : null) : ($cur['plan_day'] ?? null);
+            Db::run('INSERT INTO d3_workout_overrides (workout_id, duration_min, plan_day, aborted, excluded, note) VALUES (?,?,?,?,?,?)
+                     ON DUPLICATE KEY UPDATE duration_min = VALUES(duration_min), plan_day = VALUES(plan_day), aborted = VALUES(aborted), excluded = VALUES(excluded), note = VALUES(note)',
+                [$id, $dur, $planDay, (int)(array_key_exists('aborted', $corr) ? !empty($corr['aborted']) : !empty($cur['aborted'])),
+                 (int)(array_key_exists('excluded', $corr) ? !empty($corr['excluded']) : !empty($cur['excluded'])), mb_substr((string)($corr['note'] ?? ($cur['note'] ?? '')), 0, 300)]);
+            if (array_key_exists('rpe', $corr)) {
+                Db::run('INSERT INTO d3_workout_ratings (workout_id, day, rpe, data_hash) VALUES (?, ?, ?, \'\') ON DUPLICATE KEY UPDATE rpe = VALUES(rpe)',
+                    [$id, substr((string)Db::value('SELECT start_at FROM d3_workouts WHERE id = ?', [$id]), 0, 10), $corr['rpe'] === null ? null : max(1, min(10, (int)$corr['rpe']))]);
+            }
+        }
+        Db::run("UPDATE d3_workout_ratings SET data_hash = '' WHERE workout_id = ?", [$id]);
+        return self::forWorkout($id, $reason);
     }
 
     /** Gefühlte Anstrengung (1–10) und Notiz speichern → Bewertung neu */
@@ -71,7 +191,7 @@ final class Rating
         Db::run('INSERT INTO d3_workout_ratings (workout_id, day, rpe, note, data_hash) VALUES (?,?,?,?,\'\')
                  ON DUPLICATE KEY UPDATE rpe = VALUES(rpe), note = VALUES(note), data_hash = \'\'',
             [$id, substr($w['start_at'], 0, 10), $rpe, mb_substr(trim($note), 0, 300)]);
-        return self::forWorkout($id);
+        return self::forWorkout($id, 'Anstrengung/Notiz geändert');
     }
 
     /** Für Listen: Noten mehrerer Trainings auf einmal (ohne Neuberechnung) */
@@ -285,7 +405,19 @@ final class Rating
             'next' => array_slice(array_values(array_unique($next)), 0, 3),
             'rpe_flag' => $rpeFlag,
             'intensity_mix' => $zTotal ? ['easy' => (int)round($easyPct * 100), 'hard' => (int)round($hardPct * 100)] : null,
+            'load' => (int)round((float)$w['load']),
+            'recovery' => self::recoveryTip($w, $hardPct),
         ];
+    }
+
+    /** Erholungsempfehlung nach dem Training */
+    private static function recoveryTip(array $w, ?float $hardPct): string
+    {
+        $load = (float)$w['load'];
+        $hard = ($hardPct ?? 0) >= 0.2 || $load >= 70 || ($w['type'] === 'strength' && $w['duration_min'] >= 50);
+        if ($w['type'] === 'yoga' || $load < 25) return 'Leichte Belastung – heute nichts Besonderes nötig. Genug trinken.';
+        if ($hard) return 'Harte Einheit: in den nächsten 2 h Eiweiß + Kohlenhydrate, viel trinken, 10–15 min Mobility am Abend, früh schlafen. Nächste harte Einheit frühestens in 48 h für dieselben Muskeln.';
+        return 'Moderate Einheit: etwas essen und trinken, kurz dehnen. Morgen ist wieder normales Training möglich (je nach Schlaf).';
     }
 
     private static function matches(string $kind, string $type, string $category): bool

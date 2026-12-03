@@ -110,3 +110,14 @@ Abrechnungskonto zuordnen (Billing → Projekt verknüpfen) und ein **Budget mit
 In dirks3n ändert sich nichts – du kannst dann `gemini_daily_limit` hochsetzen.
 
 **Zurück zu Claude:** `'ai_provider' => 'claude'` und `anthropic_api_key` eintragen.
+
+## Neu mit Update 4 (Lernen, Wochenplanung, Bewertung)
+| Wofür | Wie oft | Was geht raus |
+|---|---|---|
+| Lernplan der Woche (`study_plan`) | 1× pro Woche (Montag automatisch oder beim Neu-Planen) | Phase, Stunden, freie Zeitfenster, % je Untertest, Fehlerursachen, Kapitel-/Set-Namen |
+| Sonntags-Planung (`week_plan`) | 1 pro „Termine erkennen“ | dein freier Termintext für die Woche |
+| Zweitmeinung Bewertung (`rating_check`) | nur wenn sich Regeln und Gegenrechnung widersprechen | Zahlen: Dauer, Puls, Zonen, RPE, beide Werte |
+| Inhaltsverzeichnis-Foto (`toc_photo`) | nur nach Freigabe im Profil, 1 pro Foto | das Foto (nur Kapitelnamen werden gelesen) |
+
+Niemals an die KI: Aufgabentexte, Lösungen, Inhalte aus MedGurus- oder TMS-Material, Namen, Zugangsdaten.
+

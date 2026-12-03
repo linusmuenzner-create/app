@@ -351,7 +351,7 @@
   }
 
   // ------------------------------------------------------------------ Router
-  const TAB_OF = { heute: 'heute', training: 'training', yoga: 'yoga', kalender: 'kalender', statistik: 'statistik', tag: 'statistik', gewohnheiten: 'heute' };
+  const TAB_OF = { heute: 'heute', training: 'training', yoga: 'yoga', kalender: 'kalender', statistik: 'statistik', tag: 'statistik', gewohnheiten: 'heute', lernen: 'lernen', wochenplanung: 'heute' };
 
   async function route() {
     const parts = (location.hash.replace('#/', '') || 'heute').split('?')[0].split('/').map(decodeURIComponent);

@@ -58,7 +58,8 @@
     if (!chat) return;
     chat.innerHTML = messages.map((m) => {
       let html = `<div class="msg ${m.role === 'user' ? 'user' : 'assistant'}">${esc(m.content)}</div>`;
-      const extra = (m.events || []).map((e) => `<div class="evnote">${ico(e.action === 'deleted' ? 'trash' : 'calendar', 'sm')}<span>${e.action === 'deleted' ? 'Gelöscht' : 'Eingetragen'}: <b>${esc(e.title)}</b> · ${esc(dayLabel(e.start_at.slice(0, 10), { weekday: 'short', day: 'numeric', month: 'numeric' }))} ${esc(e.start_at.slice(11, 16))}${e.repeat ? ' · jede Woche' : ''}</span></div>`).join('')
+      const extra = (m.events || []).map((e) => e.action === 'rerated' ? `<a class="evnote" href="#/training/w/${e.workout_id}">${ico('trophy', 'sm')}<span>Neu bewertet: <b>${esc(e.title)}</b></span></a>`
+        : e.action === 'moved' ? `<div class="evnote">${ico('calendar', 'sm')}<span>Lernblock verschoben: <b>${esc(e.title)}</b> · ${esc(e.start_at)}</span></div>` : `<div class="evnote">${ico(e.action === 'deleted' ? 'trash' : 'calendar', 'sm')}<span>${e.action === 'deleted' ? 'Gelöscht' : 'Eingetragen'}: <b>${esc(e.title)}</b> · ${esc(dayLabel(e.start_at.slice(0, 10), { weekday: 'short', day: 'numeric', month: 'numeric' }))} ${esc(e.start_at.slice(11, 16))}${e.repeat ? ' · jede Woche' : ''}</span></div>`).join('')
         + (m.changes || []).map((c) => changeCard(c)).join('');
       if (extra) html += `<div class="msg-extra">${extra}</div>`;
       return html;

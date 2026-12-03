@@ -34,8 +34,10 @@ Notiere sie kurz (z. B. in deinem Passwort-Manager). Sie kommen gleich in die Ko
 4. In der Liste bei der neuen Datenbank auf **phpMyAdmin** klicken und mit Datenbankname + Passwort anmelden.
 5. Links die Datenbank anklicken → oben Reiter **SQL**.
 6. Die Datei `private/sql/schema.sql` in deinem Editor öffnen, **alles** kopieren, in das SQL-Feld einfügen → **OK**.
-7. Links sollten jetzt **31 Tabellen** erscheinen, die mit `d3_` beginnen. ✅
+7. Links sollten jetzt **44 Tabellen** erscheinen, die mit `d3_` beginnen. ✅
    (Neuinstallation: Es gibt keine einzelnen Update-Dateien mehr – `schema.sql` enthält alles.)
+   **Update von einer älteren Version:** Die 13 neuen Tabellen fürs Lernen, die Wochenplanung und die
+   Bewertungs-Versionen legt die App beim ersten Aufruf **selbst an** – du musst nichts in phpMyAdmin tun.
 
 > **Du hattest schon eine ältere Version installiert?** Dann vorher in phpMyAdmin alle Tabellen mit
 > `d3_` markieren → „Löschen“ (Drop). Danach `schema.sql` ausführen. Deine `config.php` bleibt gültig.

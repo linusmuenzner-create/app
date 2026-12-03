@@ -13,6 +13,7 @@ final class Calendar
         'sport' => 'Sport / Training',
         'termin' => 'Termin',
         'other' => 'Sonstiges',
+        'lernen' => 'Lernen',
     ];
 
     public const SEASONS = ['saison' => 'Saison läuft', 'winterpause' => 'Winterpause', 'sommerpause' => 'Sommerpause', 'keine' => 'Spiele gerade nicht'];
@@ -86,7 +87,7 @@ final class Calendar
             'start_at' => $e['start_at'], 'end_at' => $e['end_at'], 'all_day' => (int)$e['all_day'],
             'category' => isset(self::CATEGORIES[$cat]) ? $cat : 'termin', 'notes' => (string)($e['notes'] ?? ''),
             'repeat_weekly' => (int)($e['repeat_weekly'] ?? 0), 'repeat_until' => $e['repeat_until'] ?? null,
-            'editable' => $e['origin'] !== 'ics',
+            'editable' => !in_array($e['origin'], ['ics', 'study'], true),
         ];
     }
 

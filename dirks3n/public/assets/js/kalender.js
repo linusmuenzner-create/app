@@ -3,7 +3,7 @@
   'use strict';
   const D = window.D3;
   const { $app, state, esc, fmt, toast, api, post, ico, topbar, sheet, closeSheet, dayLabel, addDays, today, KIND, changeCard, bindChanges, spin, parseDay } = D;
-  const CAT_ICON = { football_match: 'ball', football_training: 'ball', sport: 'dumbbell', termin: 'calendar', other: 'spark' };
+  const CAT_ICON = { football_match: 'ball', football_training: 'ball', sport: 'dumbbell', termin: 'calendar', other: 'spark', lernen: 'flag' };
 
   async function renderCalendar() {
     const ref = state.calDay || today();
@@ -32,7 +32,8 @@
     $app.querySelectorAll('[data-ev]').forEach((el) => el.addEventListener('click', () => {
       const d = w.days.find((x) => x.day === el.dataset.day);
       const ev = d.events.find((e) => String(e.id) === el.dataset.ev);
-      if (ev.editable) eventSheet(ev, w.categories, el.dataset.day);
+      if (ev.origin === 'study' || ev.category === 'lernen') location.hash = '#/lernen/plan';
+      else if (ev.editable) eventSheet(ev, w.categories, el.dataset.day);
       else toast('Importierter Termin – bitte im Ursprungskalender ändern');
     }));
     $app.querySelectorAll('[data-addday]').forEach((b) => b.addEventListener('click', () => eventSheet({ day: b.dataset.addday }, w.categories)));
@@ -49,7 +50,7 @@
       <div class="dh"><b>${esc(dayLabel(d.day, { weekday: 'long', day: 'numeric', month: 'numeric' }))}${isToday ? ' · heute' : ''}</b>
         <span style="display:flex;gap:6px;align-items:center">${d.football ? `<span class="md ${d.football === 'MD' ? 'MD' : ''}">${esc(d.football)}</span>` : ''}<button class="iconbtn" data-addday="${d.day}" aria-label="Termin am ${esc(d.day)} hinzufügen" style="width:30px;height:30px">${ico('plus', 'sm')}</button></span></div>
       ${d.events.map((e) => `<div class="ev cat-${esc(e.category)}" data-ev="${e.id}" data-day="${d.day}"><span class="catbar"></span><span class="t">${e.all_day ? 'ganzt.' : esc(e.start_at.slice(11, 16))}</span>
-        <span class="grow">${esc(e.title)}${e.repeat_weekly ? ' <span class="muted small">↻</span>' : ''}${e.origin === 'coach' ? ' <span class="muted small">· Coach</span>' : ''}${e.origin === 'ics' ? ' <span class="muted small">· extern</span>' : ''}</span>${ico(CAT_ICON[e.category] || 'calendar', 'sm')}</div>`).join('')}
+        <span class="grow">${esc(e.title)}${e.repeat_weekly ? ' <span class="muted small">↻</span>' : ''}${e.origin === 'coach' ? ' <span class="muted small">· Coach</span>' : ''}${e.origin === 'ics' ? ' <span class="muted small">· extern</span>' : ''}${e.origin === 'study' ? ' <span class="muted small">· Lernplan</span>' : ''}</span>${ico(CAT_ICON[e.category] || 'calendar', 'sm')}</div>`).join('')}
       ${dec ? `<div class="plan-pill ${dec.train ? '' : 'rest'}">${ico(k.icon, 'sm')}<span><b>${esc(dec.kind)}</b>${dec.focus && dec.focus !== dec.kind ? ' · ' + esc(dec.focus) : ''}${dec.train && dec.intensity ? ' · ' + esc(dec.intensity) : ''}${dec.duration_min ? ' · ' + dec.duration_min + ' min' : ''}${dec.engine === 'coach' ? ' · geändert' : ''}</span></div>` : ''}
       ${applied.map((c) => `<div class="small muted" style="margin-top:4px">${ico('refresh', 'sm')} ${c.initiator === 'user' ? 'Deine Änderung' : 'Coach-Vorschlag übernommen'}: ${esc(D.planLine(c.old))} → <b>${esc(D.planLine(c.new))}</b></div>`).join('')}
       ${(d.workouts || []).map((wo) => `<div class="small secondary" style="margin-top:4px">${ico('check', 'sm')} ${esc(wo.activity)} · ${esc(wo.start)} · ${fmt(wo.duration_min)} min</div>`).join('')}

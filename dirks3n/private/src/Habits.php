@@ -15,6 +15,7 @@ final class Habits
         'training' => ['Training gemacht', 20, 'min'],
         'steps' => ['Schritte erreicht', 10000, 'Schritte'],
         'sleep' => ['Genug geschlafen', 7.5, 'h'],
+        'study' => ['Gelernt (TMSnat)', 20, 'min'],
     ];
     public const COLORS = ['#7cc000', '#1f7fd1', '#7b61e8', '#d9621f', '#d22d6b', '#0e9f8f', '#c99400', '#5b6472'];
 
@@ -190,6 +191,7 @@ final class Habits
             'training' => (float)($vals['training_min'] ?? 0) - (float)($vals['yoga_min'] ?? 0),
             'steps' => (float)($vals['steps'] ?? 0),
             'sleep' => (float)($vals['sleep_min'] ?? 0) / 60,
+            'study' => StudyTrack::minutesOn($day),
         ];
         $n = 0;
         foreach ($habits as $h) {

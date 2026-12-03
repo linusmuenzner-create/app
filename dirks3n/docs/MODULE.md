@@ -92,6 +92,23 @@ Tabs unten: **Heute · Training · Yoga · Kalender · Statistik**. Oben rechts:
 - **Antippen** eines Balkens/Punkts → Tagesdetails: Schlafphasen, Puls je Minute, Schritte je Stunde →
   Stunde antippen → Puls dieser Stunde Minute für Minute.
 
+## Lernen (TMSnat) – 6. Tab
+- Einrichtung im Chat-Stil, Quellen-Liste mit Labels **Original (offiziell)** / **Nachbau (testnah)** (DB-Tabelle, pflegbar).
+- Material nur als Struktur (Kapitel, Aufgabensets mit Anzahl) – Text-Liste oder Inhaltsverzeichnis-Foto (Freigabe nötig).
+- Einstufungstest, Kurztest alle 2 Wochen, 3 Probedurchläufe: App nennt echte Aufgaben + Nummern, Timer pro Untertest, Antwortbogen.
+- Lernplan Woche für Woche (Phasen, Wiederholung, Mischen, Zeitdruck), Blöcke mit genauer Anweisung, Ergebnis nach jedem Block.
+- Fehler-Log, Wiederholungs-Warteschlange, Themen-Landkarte, Lerntimer, Lernkraft, ehrliche Prognose mit Ampel und Plan B.
+- Details: [LERNEN.md](LERNEN.md).
+
+## Sonntags-Planung
+- Termine frei eintippen → KI erkennt sie → Lernstunden → Vorschau (Termine, Lernen, Training, Yoga, Gewohnheiten) → Bestätigen → Kalender.
+- Änderungen danach über den Coach (zeigt Alt/Neu).
+
+## Trainingsbewertung – doppelt geprüft
+- Regeln + unabhängige Gegenrechnung/Plausibilität; KI-Zweitmeinung nur bei Widerspruch. Bei Abweichung fragt die App nach.
+- „Bewertung neu starten“ mit Korrekturen (Dauer, Anstrengung, abgebrochen, falsche Daten, Plan-Zuordnung), Versionen alt/neu.
+- Startseite zeigt nach dem Training die Bewertung statt des Plans.
+
 ## Darstellung
 - Hell & dunkel folgen automatisch der iPhone-Einstellung; Profil → Darstellung zum festen Umschalten.
 - Logo: Variante A (Limette) ist installiert. Varianten B und C liegen in `docs/logo/`.
@@ -107,3 +124,6 @@ Tabs unten: **Heute · Training · Yoga · Kalender · Statistik**. Oben rechts:
 | Ziel-Chat | 1 pro Nachricht |
 | Monatsbericht Gewohnheiten | 1 pro Monat |
 | Yoga-Einheit, Gewichte, Auswertungen, Zusammenhänge | 0 (rechnet dirks3n selbst) |
+| Lernplan der Woche | 1× pro Woche |
+| Sonntags-Planung (Termine erkennen) | 1 pro Eingabe |
+| Bewertung: Zweitmeinung | nur bei Widerspruch |

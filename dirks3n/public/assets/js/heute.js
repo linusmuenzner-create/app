@@ -53,7 +53,7 @@
 
       ${g.reauth ? `<div class="banner">${ico('warn')}<div class="grow">Die Fitbit-Verbindung ist abgelaufen. Bis dahin nutzt dirks3n Apple Health.</div><a class="btn primary" href="google-connect.php">Neu verbinden</a></div>` : ''}
       ${d.football_setup ? `<div class="banner info">${ico('ball')}<div class="grow"><b>Spielst du Fußball?</b><br><span class="small secondary">Trainingstage und Spieltag eintragen – dann plant dirks3n drumherum.</span></div><button class="btn sm primary" id="fbSetup">Eintragen</button></div>` : ''}
-      ${d.week_planning ? `<a class="banner lime" href="#/coach?woche">${ico('calendar')}<div class="grow"><b>Sonntag: Woche planen</b><br><span class="small">Sag dem Coach, welche Trainings, Spiele und Termine anstehen.</span></div>${ico('next', 'sm')}</a>` : ''}
+      ${d.week_planning ? `<a class="banner lime" href="#/wochenplanung">${ico('calendar')}<div class="grow"><b>Sonntag: Woche planen</b><br><span class="small">Termine eingeben, Lernstunden festlegen – dirks3n plant Lernen, Training & Yoga drumherum.</span></div>${ico('next', 'sm')}</a>` : ''}
       ${(d.pending_changes || []).map((ch) => changeCard(ch, { compact: true })).join('')}
 
       <section class="card hero fade-in" style="--glow:${st.glow}">
@@ -75,7 +75,8 @@
         </div>
       </section>
 
-      ${decisionCard(d)}
+      ${d.done_today && d.done_today.rating ? doneCard(d) : decisionCard(d)}
+      ${studyCard(d)}
       <div id="habitsBox"></div>
       ${yogaCard(d)}
 
@@ -121,6 +122,13 @@
     $app.querySelectorAll('[data-href]').forEach((el) => el.addEventListener('click', () => { location.hash = el.dataset.href; }));
     const btn = document.getElementById('decideBtn');
     if (btn) btn.onclick = () => decide(d, btn);
+    const md = document.getElementById('manualDone');
+    if (md) md.onclick = () => D.sheet(`<h2>Training erledigt</h2><p class="small secondary">Für Trainings ohne Uhr oder Lyfta. Die Bewertung ist dann gröber.</p><form id="mdf">
+      <label class="field"><span>Was?</span><input name="activity" value="${esc((d.decision && (d.decision.focus || d.decision.kind)) || 'Training')}" maxlength="60"></label>
+      <label class="field"><span>Minuten</span><input name="minutes" type="number" min="5" max="300" value="${d.decision && d.decision.duration_min ? d.decision.duration_min : 45}"></label>
+      <button class="btn primary block">Speichern</button></form>`, (el) => {
+      el.querySelector('#mdf').addEventListener('submit', async (e) => { e.preventDefault(); const f = e.target; try { await post('workout_manual', { activity: f.activity.value, minutes: Number(f.minutes.value) }); D.closeSheet(); toast('Eingetragen – Anstrengung kannst du in der Bewertung angeben'); renderToday(); } catch (ex) { toast(ex.message, 5000); } });
+    });
     const lb = document.getElementById('lyftaPush');
     if (lb) lb.onclick = async () => { const done = spin(lb, 'Übertrage …'); try { const r = await post('lyfta_push', { day: d.day }); toast(r.message, 5000); renderToday(); } catch (e) { toast(e.message, 6000); done(); } };
     const fb = document.getElementById('fbSetup');
@@ -180,7 +188,45 @@
         : `<button class="btn dark block" id="lyftaPush" style="margin-top:12px">${ico('upload', 'sm')}In Lyfta übernehmen</button>`) : ''}
       ${d.is_today && d.regenerations_left > 0 ? `<button class="btn ghost block" id="decideBtn" style="margin-top:8px">${ico('refresh', 'sm')}Neu planen</button>` : ''}
       ${d.is_today ? `<a class="btn ghost block" href="#/coach" style="margin-top:8px">${ico('chat', 'sm')}Mit dem Coach ändern</a>` : ''}
+      ${d.is_today && dec.train && !d.workouts.some((w) => w.type !== 'yoga' && w.duration_min >= 15) ? `<button class="btn ghost block" id="manualDone" style="margin-top:8px">${ico('check', 'sm')}Training erledigt (ohne Uhr)</button>` : ''}
     </section>`;
+  }
+
+  /** Nach dem Training: Bewertung statt Plan */
+  function doneCard(d) {
+    const w = d.done_today.workout;
+    const r = d.done_today.rating;
+    const dec = d.decision;
+    const c = C();
+    const col = { good: c.good, ok: c.ok, warning: c.warning, critical: c.critical, none: c.muted }[D.scoreCls(r.score)];
+    return `<section class="card fade-in">
+      <div class="card-head"><div class="card-title">${ico('trophy', 'sm')}Training erledigt</div><span class="status ${D.scoreCls(r.score)}">${esc(r.label || '')}</span></div>
+      <a href="#/training/w/${w.id}" style="display:flex;gap:16px;align-items:center;color:inherit;font-weight:inherit">
+        <div style="width:84px;height:84px;border-radius:50%;flex:none;display:grid;place-items:center;background:conic-gradient(${col} ${(r.score || 0) * 3.6}deg, var(--surface-3) 0)">
+          <div style="width:68px;height:68px;border-radius:50%;background:var(--surface-1);display:grid;place-items:center;text-align:center"><div><div class="num" style="font-size:26px;font-weight:700;line-height:1">${D.scoreTxt(r.score)}</div><div class="small muted">von ${D.scale()}</div></div></div></div>
+        <div class="grow"><div style="font-weight:700;font-size:17px">${esc(w.activity)}</div><div class="small secondary">${fmt(w.duration_min)} min${w.avg_hr ? ' · Ø ' + fmt(w.avg_hr) + ' bpm' : ''}${r.load ? ' · Belastung ' + fmt(r.load) : ''}</div></div>${ico('next', 'sm')}</a>
+      ${r.check && r.check.status === 'abweichung' ? `<div class="warn">${ico('warn', 'sm')}<span>${esc(r.check.question)} <a href="#/training/w/${w.id}">Prüfen</a></span></div>` : ''}
+      ${(r.good || []).slice(0, 2).map((t) => `<div class="small" style="display:flex;gap:8px;padding:6px 0 0"><span class="ok-ico">${ico('check', 'sm')}</span><span>${esc(t)}</span></div>`).join('')}
+      ${(r.improve || []).slice(0, 2).map((t) => `<div class="small" style="display:flex;gap:8px;padding:6px 0 0"><span class="bad-ico">${ico('warn', 'sm')}</span><span>${esc(t)}</span></div>`).join('')}
+      ${r.recovery ? `<div class="trophy" style="margin-top:12px">${ico('heart', 'sm')}<span>${esc(r.recovery)}</span></div>` : ''}
+      ${dec ? `<details style="margin-top:12px"><summary class="small secondary">Heutiger Plan: ${esc(dec.focus || dec.kind)}</summary>${D.sessionList((dec.details || {}).session || [])}</details>` : ''}
+    </section>`;
+  }
+
+  /** Lernen heute (kompakt) */
+  function studyCard(d) {
+    const s = d.study;
+    if (!s || !d.is_today) return '';
+    if (s.onboarding) return `<a class="banner" href="#/lernen">${ico('target')}<div class="grow"><b>TMSnat-Lernplan einrichten</b><br><span class="small secondary">2 Minuten – dann plant dirks3n deine Lernblöcke.</span></div>${ico('next', 'sm')}</a>`;
+    const A = { auf_kurs: ['Auf Kurs', 'good'], gefaehrdet: ['Gefährdet', 'warning'], ausser_kurs: ['Außer Kurs', 'critical'], kein_ziel: ['ohne Ziel', 'none'] }[s.status] || ['', 'none'];
+    const open = s.blocks.filter((b) => b.status === 'geplant');
+    const planned = s.blocks.reduce((x, b) => x + b.minutes, 0);
+    return `<a class="card fade-in" href="#/lernen" style="display:block;color:inherit;font-weight:inherit">
+      <div class="card-head"><div class="card-title">${ico('flag', 'sm')}Lernen heute</div><span class="status ${A[1]}" style="font-size:13px">${A[0]} · ${s.low}–${s.high}</span></div>
+      ${s.blocks.length ? `<div class="small secondary">${fmt(s.minutes)} / ${fmt(planned)} min · ${open.length ? `nächster Block: <b>${esc(open[0].time || '')} ${esc(open[0].kind_name)} · ${esc(open[0].short || '')}</b>` : 'alle Blöcke erledigt ✓'}</div>` : '<div class="small secondary">Heute keine Lernblöcke geplant.</div>'}
+      ${s.due ? `<div class="small" style="margin-top:4px">${s.due} Wiederholung${s.due === 1 ? '' : 'en'} fällig</div>` : ''}
+      ${s.next_test ? `<div class="small muted" style="margin-top:4px">Nächster Test: ${esc(s.next_test.title)} am ${esc(dayLabel(s.next_test.day, { weekday: 'short', day: 'numeric', month: 'numeric' }))}</div>` : ''}
+    </a>`;
   }
 
   function yogaCard(d) {

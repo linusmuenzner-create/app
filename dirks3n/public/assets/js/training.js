@@ -196,7 +196,7 @@
     return `<section class="card fade-in" id="ratingCard">
       <div class="card-head"><div class="card-title">${ico('trophy', 'sm')}Bewertung</div><span class="status ${scoreCls(r.score)}">${esc(r.label || '')}</span></div>
       <div style="display:flex;gap:16px;align-items:center">
-        <div style="width:92px;height:92px;border-radius:50%;flex:none;display:grid;place-items:center;background:conic-gradient(${col} ${r.score * 3.6}deg, var(--surface-3) 0)">
+        <div style="width:92px;height:92px;border-radius:50%;flex:none;display:grid;place-items:center;background:conic-gradient(${col} ${(r.score || 0) * 3.6}deg, var(--surface-3) 0)">
           <div style="width:74px;height:74px;border-radius:50%;background:var(--surface-1);display:grid;place-items:center;text-align:center">
             <div><div class="num" style="font-size:28px;font-weight:700;line-height:1">${scoreTxt(r.score)}</div><div class="small muted">von ${scale()}</div></div></div></div>
         <div class="zones" style="flex:1">${(r.parts || []).map((p) => `<div class="zone" style="grid-template-columns:1fr 70px 30px"><span class="small">${esc(p.label)}</span><div class="bar"><i style="width:${p.value}%;background:${col}"></i></div><span class="num small" style="text-align:right">${scale() === 10 ? fmt(p.value / 10, 1) : p.value}</span></div>`).join('')}</div>
@@ -204,11 +204,67 @@
       ${(r.good || []).length ? `<div class="card-title" style="margin:14px 0 2px">Gut gemacht</div><ul style="list-style:none;padding:0;margin:0">${list(r.good, 'check', 'ok-ico')}</ul>` : ''}
       ${(r.improve || []).length ? `<div class="card-title" style="margin:12px 0 2px">Verbessern</div><ul style="list-style:none;padding:0;margin:0">${list(r.improve, 'warn', 'bad-ico')}</ul>` : ''}
       ${(r.next || []).length ? `<div class="card-title" style="margin:12px 0 2px">Nächstes Mal</div><ul style="list-style:none;padding:0;margin:0">${list(r.next, 'next', 'muted')}</ul>` : ''}
+      ${r.excluded ? `<p class="small secondary">${esc(r.note_override || '')}</p>` : ''}
+      ${r.recovery ? `<div class="card-title" style="margin:12px 0 2px">Erholung${r.load ? ` · Belastung ${fmt(r.load)}` : ''}</div><p class="small secondary" style="margin:2px 0 0">${esc(r.recovery)}</p>` : ''}
       <div class="card-title" style="margin:16px 0 8px">Wie anstrengend war's für dich? (1 = sehr leicht, 10 = maximal)</div>
       <div class="daypick" style="grid-template-columns:repeat(10,1fr)">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<button type="button" data-rpe="${n}" aria-pressed="${r.rpe === n}">${n}</button>`).join('')}</div>
       <input id="rpeNote" maxlength="300" placeholder="Notiz (optional), z. B. „Beine schwer“" value="${esc(r.note || '')}" style="margin-top:8px">
-      <p class="small muted" style="margin:8px 0 0">Bewertung und Hinweise fließen in deine nächsten Pläne ein. Berechnet ohne KI.</p>
+      ${checkBlock(r)}
+      ${r.overrides && Object.keys(r.overrides).length ? `<p class="small secondary" style="margin:10px 0 0">${ico('edit', 'sm')} Deine Korrekturen: ${esc(overrideText(r.overrides))}</p>` : ''}
+      ${(r.versions || []).length > 1 ? `<details class="table" style="margin-top:10px"><summary class="small">Versionen (${r.versions.length})</summary><table class="data"><thead><tr><th>Version</th><th>Regeln</th><th>Gegenprüf.</th><th>Grund</th></tr></thead><tbody>
+        ${r.versions.map((v) => `<tr><td>v${v.version} · ${esc(relTime(v.at))}</td><td><b>${v.score != null ? scoreTxt(v.score) : '–'}</b></td><td>${v.check_score != null ? scoreTxt(v.check_score) : '–'}${v.status === 'abweichung' ? ' ⚠' : ''}</td><td style="text-align:left;padding-left:8px">${esc(v.reason || '')}</td></tr>`).join('')}</tbody></table></details>` : ''}
+      <button class="btn ghost block" id="rerateBtn" style="margin-top:12px">${ico('refresh', 'sm')}Bewertung neu starten / korrigieren</button>
+      <p class="small muted" style="margin:8px 0 0">Doppelt geprüft: Regeln + unabhängige Gegenrechnung. Die KI wird nur gefragt, wenn sich beide widersprechen.</p>
     </section>`;
+  }
+
+  function overrideText(o) {
+    return [o.duration_min ? `Dauer ${fmt(o.duration_min)} min` : '', o.plan_day ? `gehört zum Plan vom ${dayLabel(o.plan_day, { day: 'numeric', month: 'numeric' })}` : '',
+      o.aborted ? 'abgebrochen' : '', o.excluded ? 'falsche Daten – nicht gewertet' : '', o.note || ''].filter(Boolean).join(' · ');
+  }
+
+  /** Ergebnis der Doppelprüfung anzeigen */
+  function checkBlock(r) {
+    const ch = r.check;
+    if (!ch) return '';
+    const fails = (ch.checks || []).filter((x) => !x.ok);
+    if (ch.status === 'ok') {
+      return `<div class="trophy" style="margin-top:12px">${ico('check', 'sm')}<span>Doppelt geprüft: Gegenrechnung ${ch.score != null ? scoreTxt(ch.score) : '–'} passt zur Bewertung.</span></div>`;
+    }
+    return `<div class="warn">${ico('warn', 'sm')}<div><b>Die Prüfungen sind sich nicht einig</b> (Regeln ${scoreTxt(r.score)}, Gegenrechnung ${ch.score != null ? scoreTxt(ch.score) : '–'}${ch.ai ? `, KI ${scoreTxt(ch.ai.score)}` : ''}).
+      <div style="margin-top:4px">${esc(ch.question)}</div>
+      ${fails.length > 1 ? `<ul style="margin:6px 0 0;padding-left:18px">${fails.slice(1).map((x) => `<li>${esc(x.text)}</li>`).join('')}</ul>` : ''}
+      ${ch.ai ? `<div style="margin-top:6px"><b>Zweite Meinung (KI):</b> ${esc(ch.ai.comment)}</div>` : ''}
+      <div class="small" style="margin-top:6px">Stimmt alles? Dann bleibt die Bewertung. Sonst unten korrigieren.</div></div></div>`;
+  }
+
+  /** Bewertung neu starten – mit Korrekturen (Dauer, Anstrengung, abgebrochen, falsche Daten/Zuordnung) */
+  function rerateSheet(w, after) {
+    const o = (w.rating && w.rating.overrides) || {};
+    D.sheet(`<h2>Bewertung neu starten</h2>
+      <div class="chat" style="padding:0 0 8px"><div class="msg assistant">Was stimmt nicht? Ändere nur, was falsch ist – alles andere bleibt. Danach rechne ich neu und prüfe doppelt.</div></div>
+      <form id="rrf">
+        <div class="row"><label class="field"><span>Echte Dauer (min)</span><input name="duration_min" type="number" min="1" max="360" value="${o.duration_min || ''}" placeholder="${fmt(w.duration_min)}"></label>
+          <label class="field"><span>Anstrengung 1–10</span><input name="rpe" type="number" min="1" max="10" value="${w.rating && w.rating.rpe ? w.rating.rpe : ''}"></label></div>
+        <label class="field"><span>Gehört zum Plan von (falls falsch zugeordnet)</span><input name="plan_day" type="date" value="${o.plan_day || ''}"></label>
+        <label class="toggle-row"><span>Training abgebrochen</span><input type="checkbox" name="aborted" ${o.aborted ? 'checked' : ''}></label>
+        <label class="toggle-row"><span>Falsche Daten – nicht bewerten</span><input type="checkbox" name="excluded" ${o.excluded ? 'checked' : ''}></label>
+        <label class="field"><span>Was war los? (kurz)</span><input name="note" maxlength="300" value="${esc(o.note || '')}" placeholder="z. B. Uhr zu spät gestartet, Gewichte waren 20 kg statt 30"></label>
+        <button class="btn primary block">Neu bewerten</button></form>`, (el) => {
+      el.querySelector('#rrf').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const f = e.target;
+        const corr = { duration_min: f.duration_min.value || null, plan_day: f.plan_day.value || null, aborted: f.aborted.checked, excluded: f.excluded.checked, note: f.note.value };
+        if (f.rpe.value) corr.rpe = Number(f.rpe.value);
+        const old = w.rating ? w.rating.score : null;
+        try {
+          const r = await post('workout_rerate', { id: w.id, corrections: corr, reason: 'Korrigiert: ' + (f.note.value || 'Angaben geändert') });
+          D.closeSheet();
+          toast(`Neu bewertet: ${old != null ? scoreTxt(old) : '–'} → ${r.rating.score != null ? scoreTxt(r.rating.score) : 'nicht gewertet'}`, 5000);
+          w.rating = r.rating; after();
+        } catch (ex) { toast(ex.message, 5000); }
+      });
+    });
   }
 
   function bindRating(w) {
@@ -225,6 +281,7 @@
     };
     card.querySelectorAll('[data-rpe]').forEach((b) => b.addEventListener('click', () => save(Number(b.dataset.rpe))));
     card.querySelector('#rpeNote').addEventListener('change', () => save(w.rating.rpe));
+    card.querySelector('#rerateBtn').addEventListener('click', () => rerateSheet(w, () => { card.outerHTML = ratingCard(w); bindRating(w); }));
   }
 
   function ratingsCard(r) {

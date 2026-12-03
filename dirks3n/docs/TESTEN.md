@@ -112,6 +112,36 @@ laufen danach im Hintergrund weiter). Wenn etwas nicht klappt: Punkt notieren un
 - [ ] Ziel-Chat (Profil → Ziele → „Im Chat ändern“) funktioniert wie bisher.
 - [ ] Kurzbefehl „dirks3n Sync“ → „… Werte gespeichert“; zweimal ausführen → keine doppelten Werte.
 
+## 14. Lernen (TMSnat) – Update 4
+- [ ] Unten gibt es 6 Tabs; „Lernen“ öffnet beim ersten Mal die Einrichtung (6 Fragen im Chat-Stil).
+- [ ] Nach der Einrichtung: Tabelle „Passung deiner Materialien“ (✓ / nur Nachbau / Lücke, „entfällt“-Untertests genannt).
+- [ ] Quellen & Material: Bei „Offizielle Lernplattform 2“ → „Liste einfügen“ → z. B. `Beispiele TV | TV | 18` → erscheint mit „18 Aufg.“.
+- [ ] Überall stehen die Labels **Original** (grün) bzw. **Nachbau** (orange).
+- [ ] Tests → Einstufung → Vorschau nennt pro Untertest Quelle + Aufgabennummern → „Test anlegen“.
+- [ ] Im Test: Start → Timer läuft rückwärts; A–E antippen; Lösungsschlüssel (genau so viele Buchstaben wie Aufgaben) → „Abgleichen“ → grün/rot; bei Rot Ursache wählen.
+- [ ] „Test auswerten“ → Prozent je Untertest, Zeit pro Aufgabe, Stärken/Schwächen; Fehler stehen im Fehler-Log.
+- [ ] Startseite Lernen: Prognose mit Spanne + Ampel; bei „gefährdet“ ein Plan B.
+- [ ] „Lernwoche planen“ → Blöcke mit genauer Anweisung (Quelle, Aufgaben x–y, Zielzeit) erscheinen, auch im Kalender (lila).
+- [ ] Block: „Starten“ → Lerntimer (Pause zählt nicht) → „Beenden“ → Ergebnis eintragen → Toast; nach demselben Fehlergrund 2× kommt ein Extra-Block.
+- [ ] „Verschieben“ → Block wandert auf den gewählten Tag (auch im Kalender).
+- [ ] Heute fällig: Fehler „Gekonnt/Nochmal“, Kapitel mit Sicherheit 1–5.
+- [ ] Auswertung Woche/Monat: Lernzeit vs. Plan, je Untertest, Schlaf ↔ Trefferquote.
+- [ ] Coach: „Verschieb den Lernblock von Freitag auf Samstag“ → Vorschlag mit Alt/Neu → bestätigen.
+
+## 15. Sonntags-Planung
+- [ ] Sonntag: Banner „Woche planen“ auf der Startseite (und Push ab 17 Uhr).
+- [ ] Termine frei eintippen → „Termine erkennen“ → Liste; Unklares wird nachgefragt; ✕ entfernt, „Termin ergänzen“ fügt hinzu.
+- [ ] Stunden eingeben → „Wochenplan erstellen“ → Vorschau pro Tag (📅 Termine, 📚 Lernen, 🏃 Trainingsrichtung, 🧘 Yoga).
+- [ ] Vor „Bestätigen“ steht noch nichts Neues im Kalender; danach schon.
+
+## 16. Bewertung neu & Startseite nach dem Training
+- [ ] Training öffnen → Bewertung zeigt „Doppelt geprüft …“ oder bei Widerspruch einen gelben Kasten mit Frage (+ ggf. Zweitmeinung der KI).
+- [ ] „Bewertung neu starten / korrigieren“ → Dauer, Anstrengung, Plan-Tag, abgebrochen, falsche Daten → „Neu bewerten“ → Toast alt → neu; „Versionen“ zeigt die Historie.
+- [ ] „Falsche Daten“ → Bewertung „Nicht bewertet“.
+- [ ] Coach: „Mein Lauf gestern war nur 30 Minuten, bitte neu bewerten“ → Vorschlag → bestätigen.
+- [ ] Nach dem Haupttraining (≥ 15 min, kein Yoga) zeigt die Startseite statt des Plans die **Bewertung** (Score, gut/besser, Belastung, Erholungstipp); der Plan ist aufklappbar.
+- [ ] Ohne Uhr: „Training erledigt (ohne Uhr)“ → Minuten → Startseite zeigt die Bewertung.
+
 ## Wenn etwas nicht klappt
 - Fehlertexte stehen in `private/logs/app.log` und `private/logs/php-error.log` (per FTP herunterladen).
 - Schick mir die letzten Zeilen (ohne Passwörter/Tokens/Schlüssel).

@@ -58,6 +58,8 @@ final class Coach
             'readiness' => array_intersect_key(Readiness::forDay(today()), ['score' => 1, 'label' => 1]),
             'goals' => Goals::forPrompt(),
             'football' => Calendar::football(),
+            'recent_workouts' => array_map(fn($t) => ['id' => $t['id'], 'day' => $t['day'], 'start' => $t['start'], 'activity' => $t['activity'], 'min' => $t['duration_min'], 'score' => $t['score'], 'rpe' => $t['rpe']],
+                array_slice(Analysis::trainings(now()->modify('-7 days')->format('Y-m-d'), now()->modify('+1 day')->format('Y-m-d')), 0, 10)),
             'chat' => self::transcript(),
         ];
         $res = Ai::structured('coach', self::systemPrompt(), [['type' => 'text', 'text' => json_encode($payload, JSON_UNESCAPED_UNICODE)]], self::schema(), 6000);
@@ -83,7 +85,9 @@ Aufgaben:
 2) Termine löschen: "delete_event" mit event_id (nur editable).
 3) Plan ändern: "change_plan" mit day, plan_kind, plan_focus, plan_intensity, plan_minutes, plan_time ("18:00") und plan_items = Liste "Name | Detail" (Kraft: "Squat | 4 × 6–8", englische Lyfta-Namen, kein Gewicht; Lauf: "Einlaufen | 10 min | 6:15", "Intervalle | 6 × 2 min | 4:10", "Auslaufen | 8 min"; Boxen: "Sandsack | 6 × 3 min"), optional yoga_minutes. user_requested = true, wenn der Nutzer die Änderung ausdrücklich verlangt hat; false, wenn du sie von dir aus vorschlägst (dann wird er gefragt). reason = kurzer Grund.
    Fußball hat Vorrang: kein schweres Beintraining am Tag vor einem Spiel, Erholung am Tag danach.
-4) Sonst nur antworten (actions leer).
+4) Lernblock verschieben (TMSnat-Lernplan, week[].study mit id): "move_study" mit block_id, day, from (HH:MM, leer = nächste freie Zeit), reason. Lernzeit nicht einfach streichen – verschieben.
+5) Trainingsbewertung neu starten / korrigieren (recent_workouts mit id): "rerate" mit workout_id, optional duration_min (korrigierte Dauer), rpe (1–10), aborted (abgebrochen), excluded (falsche Daten, nicht bewerten), reason.
+6) Sonst nur antworten (actions leer).
 Keine Gewichte, keine medizinischen Diagnosen. Nur die Felder angeben, die zur Aktion gehören.
 TXT;
     }
@@ -101,7 +105,7 @@ TXT;
                     'items' => [
                         'type' => 'object',
                         'properties' => [
-                            'type' => ['type' => 'string', 'enum' => ['add_event', 'delete_event', 'change_plan']],
+                            'type' => ['type' => 'string', 'enum' => ['add_event', 'delete_event', 'change_plan', 'move_study', 'rerate']],
                             'day' => $str, 'from' => $str, 'to' => $str, 'title' => $str,
                             'category' => ['type' => 'string', 'enum' => array_keys(Calendar::CATEGORIES)],
                             'repeat_weekly' => ['type' => 'boolean'],
@@ -115,6 +119,12 @@ TXT;
                             'plan_time' => $str,
                             'plan_items' => ['type' => 'array', 'items' => $str],
                             'yoga_minutes' => ['type' => 'integer'],
+                            'block_id' => ['type' => 'integer'],
+                            'workout_id' => ['type' => 'integer'],
+                            'duration_min' => ['type' => 'integer'],
+                            'rpe' => ['type' => 'integer'],
+                            'aborted' => ['type' => 'boolean'],
+                            'excluded' => ['type' => 'boolean'],
                         ],
                         'required' => ['type', 'day'],
                     ],
@@ -183,6 +193,19 @@ TXT;
                         $row = Db::one('SELECT title, start_at FROM d3_calendar_events WHERE id = ?', [(int)$a['event_id']]);
                         Calendar::delete((int)$a['event_id']);
                         if ($row) $events[] = ['action' => 'deleted', 'title' => $row['title'], 'start_at' => $row['start_at']];
+                    } elseif ($type === 'move_study' && (int)($a['block_id'] ?? 0) > 0) {
+                        $old = Db::one('SELECT day, start_time, title FROM d3_study_blocks WHERE id = ?', [(int)$a['block_id']]);
+                        $nb = StudyPlan::moveBlock((int)$a['block_id'], (string)($a['day'] ?? ''), ($a['from'] ?? '') !== '' ? (string)$a['from'] : null, 'Im Chat: ' . (string)($a['reason'] ?? 'verschoben'));
+                        if ($old) $events[] = ['action' => 'moved', 'title' => $old['title'], 'start_at' => $old['day'] . ' ' . substr((string)$old['start_time'], 0, 5) . ' → ' . $nb['day'] . ' ' . ($nb['time'] ?? ''), 'category' => 'lernen'];
+                    } elseif ($type === 'rerate' && (int)($a['workout_id'] ?? 0) > 0) {
+                        $corr = [];
+                        if ((int)($a['duration_min'] ?? 0) > 0) $corr['duration_min'] = (int)$a['duration_min'];
+                        if ((int)($a['rpe'] ?? 0) > 0) $corr['rpe'] = (int)$a['rpe'];
+                        if (array_key_exists('aborted', $a)) $corr['aborted'] = !empty($a['aborted']);
+                        if (array_key_exists('excluded', $a)) $corr['excluded'] = !empty($a['excluded']);
+                        $before = Db::value('SELECT score FROM d3_workout_ratings WHERE workout_id = ?', [(int)$a['workout_id']]);
+                        $r = Rating::rerate((int)$a['workout_id'], $corr, 'Im Chat: ' . (string)($a['reason'] ?? 'neu bewertet'));
+                        $events[] = ['action' => 'rerated', 'title' => 'Bewertung ' . ($before !== null ? $before . ' → ' : '') . ($r['score'] ?? '–'), 'start_at' => '', 'category' => 'rating', 'workout_id' => (int)$a['workout_id']];
                     } elseif ($type === 'change_plan' && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($a['day'] ?? '')) && !empty($a['plan_kind'])) {
                         if ($a['day'] < today()) continue;
                         $id = self::recordChange((string)$a['day'], self::planFromFlat($a), !empty($a['user_requested']) ? 'user' : 'coach', (string)($a['reason'] ?? ''));
@@ -314,7 +337,8 @@ TXT;
                     'editable' => $e['editable'],
                 ], fn($v) => $v !== null && $v !== '');
             }
-            $out[] = ['day' => $d, 'weekday' => Calendar::WEEKDAYS[(int)(new DateTimeImmutable($d))->format('N')], 'events' => $list,
+            $study = Aggregator::hasTable('d3_study_blocks') ? array_map(fn($b) => ['id' => $b['id'], 'time' => $b['time'], 'min' => $b['minutes'], 'title' => $b['title'], 'status' => $b['status']], StudyPlan::day($d)) : [];
+            $out[] = ['day' => $d, 'weekday' => Calendar::WEEKDAYS[(int)(new DateTimeImmutable($d))->format('N')], 'events' => array_values(array_filter($list, fn($e) => ($e['category'] ?? '') !== 'lernen')), 'study' => $study,
                 'football' => Calendar::footballContext($d)['phase'] ?? ''];
         }
         return $out;

@@ -290,7 +290,7 @@ a { color: var(--accent-text); text-decoration: none; font-weight: 600; }
 .list .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .list .badge-ico { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: var(--surface-2); color: var(--text-secondary); flex: none; }
 .list .chev { color: var(--text-muted); }
-.cat-football_match { --cc: var(--series-4); } .cat-football_training { --cc: var(--series-2); } .cat-sport { --cc: var(--series-1); } .cat-termin { --cc: var(--text-muted); } .cat-other { --cc: var(--series-3); }
+.cat-football_match { --cc: var(--series-4); } .cat-football_training { --cc: var(--series-2); } .cat-sport { --cc: var(--series-1); } .cat-termin { --cc: var(--text-muted); } .cat-other { --cc: var(--series-3); } .cat-lernen { --cc: #8b5cf6; }
 .catbar { width: 4px; align-self: stretch; border-radius: 4px; background: var(--cc, var(--text-muted)); flex: none; }
 
 /* ---------------------------------------------------------------- Knöpfe & Formulare */
@@ -440,12 +440,12 @@ table.data th { font-size: 11px; color: var(--text-muted); font-weight: 600; tex
   position: fixed; left: 50%; transform: translateX(-50%); z-index: 10;
   bottom: calc(env(safe-area-inset-bottom) + 10px);
   width: min(460px, calc(100% - 20px)); height: var(--tabbar-h);
-  display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px; gap: 2px;
+  display: grid; grid-template-columns: repeat(6, 1fr); padding: 5px; gap: 1px;
   background: var(--glass);
   -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%);
   border: 1px solid var(--border-strong); border-radius: 26px; box-shadow: var(--shadow-lg);
 }
-.tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--text-muted); font-size: 10.5px; font-weight: 600; border-radius: 20px; }
+.tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--text-muted); font-size: 10px; min-width: 0; font-weight: 600; border-radius: 20px; }
 .tabbar .ico { width: 22px; height: 22px; }
 .tabbar a.active { color: var(--lime-ink); background: var(--lime); }
 
@@ -511,3 +511,39 @@ table.data th { font-size: 11px; color: var(--text-muted); font-weight: 600; tex
 /* Trainingsbewertung */
 .score-badge { display: inline-grid; place-items: center; min-width: 34px; height: 24px; padding: 0 6px; border-radius: 8px; font: 700 12.5px var(--font-display); margin-left: 8px; color: #fff; flex: none; }
 .score-badge.good { background: var(--good); } .score-badge.ok { background: var(--ok); } .score-badge.warning { background: var(--warning); } .score-badge.critical { background: var(--critical); }
+
+/* ------------------------------------------------------------------ Lernen (TMSnat) */
+.lbl-chip { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; vertical-align: 1px; border: 1px solid currentColor; white-space: nowrap; }
+.lbl-chip.good { color: var(--good); } .lbl-chip.warning { color: var(--warning); } .lbl-chip.ok { color: var(--ok); } .lbl-chip.critical { color: var(--critical); }
+.mini-grid > a { background: var(--surface-2); border-radius: 14px; padding: 10px 12px; min-width: 0; }
+.mini-grid span { display: block; font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+.nav-grid .card { margin: 0; display: flex; align-items: center; gap: 10px; color: var(--text-primary); font-weight: 600; font-size: 14px; padding: 14px; min-width: 0; }
+.nav-grid .card span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.blocks { display: flex; flex-direction: column; gap: 8px; }
+.sblock { padding: 11px 12px; border-radius: 14px; background: var(--surface-2); border-left: 4px solid var(--series-3); min-width: 0; }
+.sblock.erledigt { border-left-color: var(--good); opacity: .8; }
+.sblock.ausgelassen, .sblock.verschoben { border-left-color: var(--text-muted); opacity: .6; }
+.sb-top { display: flex; gap: 10px; align-items: flex-start; }
+.sb-time { font-weight: 700; min-width: 44px; }
+.sblock .row { flex-wrap: wrap; }
+.muted-card { opacity: .6; }
+.conf-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: 14px; }
+.conf-row select { width: 70px; flex: none; }
+.topic-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px; }
+.topic { text-align: left; display: flex; flex-direction: column; gap: 3px; padding: 10px 11px; border-radius: 14px; background: var(--surface-1); border: 1px solid var(--border); border-left: 5px solid var(--tc); color: var(--text-primary); font: inherit; min-width: 0; cursor: pointer; }
+.topic b { font-size: 14px; overflow-wrap: anywhere; }
+.timer-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0; padding: 8px 12px; border-radius: 14px; background: var(--surface-2); }
+.ptimer { font-size: 28px; font-weight: 700; }
+.ptimer.late, .late { color: var(--critical); }
+.sheet-grid { display: flex; flex-direction: column; gap: 4px; }
+.ans-row { display: grid; grid-template-columns: 46px repeat(5, 1fr) 34px 34px; gap: 4px; align-items: center; padding: 3px; border-radius: 10px; }
+.ans-row.right { background: color-mix(in srgb, var(--good) 14%, transparent); }
+.ans-row.wrong { background: color-mix(in srgb, var(--critical) 12%, transparent); }
+.ans-no { font-weight: 700; font-size: 14px; line-height: 1.1; }
+.ans-no small { display: block; font-weight: 500; font-size: 10px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ans-row button { height: 34px; min-width: 0; padding: 0; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); font: 600 14px/1 var(--font); cursor: pointer; }
+.ans-row button[aria-pressed="true"] { background: var(--series-1); color: #fff; border-color: transparent; }
+.ans-row .mark[data-ok="1"][aria-pressed="true"] { background: var(--good); }
+.ans-row .mark[data-ok="0"][aria-pressed="true"] { background: var(--critical); }
+.ans-row select { height: 34px; font-size: 13px; }

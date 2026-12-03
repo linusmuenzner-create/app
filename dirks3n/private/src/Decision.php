@@ -153,6 +153,7 @@ final class Decision
             'recent_workouts' => $workouts,
             'recent_runs' => Analysis::recentRuns(6, $day),
             'recent_ratings' => Rating::recentForPrompt($day),
+            'study' => self::studyLoad($day),
             'run_zones' => Analysis::zonesForPrompt(),
             'recent_plans' => array_map(fn($r) => [
                 'day' => $r['day'], 'train' => (bool)$r['train'], 'kind' => $r['kind'], 'focus' => $r['focus'], 'intensity' => $r['intensity'],
@@ -167,10 +168,20 @@ final class Decision
         ];
     }
 
+    /** Lernlast für die Trainingsplanung (nur Minuten, keine Inhalte) */
+    public static function studyLoad(string $day): array
+    {
+        if (!Aggregator::hasTable('d3_study_blocks')) return [];
+        $q = fn($d) => (int)Db::value("SELECT COALESCE(SUM(minutes),0) FROM d3_study_blocks WHERE day = ? AND status IN ('geplant','erledigt')", [$d]);
+        $tomorrow = (new DateTimeImmutable($day))->modify('+1 day')->format('Y-m-d');
+        return array_filter(['minutes_today' => $q($day), 'minutes_tomorrow' => $q($tomorrow),
+            'test_today' => (bool)Db::value("SELECT id FROM d3_study_blocks WHERE day = ? AND kind = 'test' AND status = 'geplant'", [$day])], fn($v) => $v !== 0 && $v !== false);
+    }
+
     private static function eventForPrompt(array $e): array
     {
         return [
-            'title' => in_array($e['category'] ?? '', ['football_match', 'football_training'], true)
+            'title' => in_array($e['category'] ?? '', ['football_match', 'football_training', 'lernen'], true)
                 ? Calendar::CATEGORIES[$e['category']] : self::eventLabel((string)$e['title']),
             'from' => (int)$e['all_day'] ? 'ganztägig' : substr($e['start_at'], 11, 5),
             'to' => (int)$e['all_day'] ? '' : substr($e['end_at'], 11, 5),
@@ -244,6 +255,7 @@ Regeln:
 - yoga: tägliche Yoga-Einheit (Fußballer: Beinbeuger, Hüftbeuger, Waden, Sprunggelenke, unterer Rücken, Hüfte). Normal ca. 30 min; an harten Tagen 10–15 min; Ruhetag/MD+1 bis 40 min "recovery"; MD/vor dem Training "activation" 8–12 min. focus passend zur Vorbelastung (nach Lauf/Fußball: hamstrings oder calves_ankles, nach Kraft Beine: hips). minutes 0 nur wenn yoga.done_today.
 - recent_ratings = Bewertungen der letzten Trainings (score 1–100, rpe = gefühlte Anstrengung 1–10, flag, issues, next): War etwas zu hart empfunden, schlecht bewertet oder sind Intervalle misslungen, passe die nächsten Einheiten an (etwas leichter, langsamer, weniger Wiederholungen); lief es sehr gut und leicht, steigere vorsichtig. Erwähne das kurz im reasoning.
 - run_zones = deine Lauf-Zonen (pace_zones mit Puls) und intensity_mix_28d (easy/moderate/hard in %): Lauftempos IMMER aus pace_zones nehmen (lockere Läufe = easy, Tempo = threshold, Intervalle = interval). Ziel ca. 80 % locker; ist easy deutlich unter 75 %, plane mehr lockere Läufe.
+- study = Lernlast (TMSnat-Vorbereitung hat Priorität): minutes_today/minutes_tomorrow, test_today. Viel Lernen (≥ 150 min) oder Lerntest heute → Training kürzer/leichter und nicht direkt davor, Zeitfenster neben den Lernblöcken wählen; Bewegung zwischen Lernblöcken (Yoga, lockeres Laufen) ist erwünscht.
 - Bei Ruhetag: 1–3 Erholungs-Tipps als block "info".
 - warnings: nur echte Warnhinweise (z. B. Krankheitsanzeichen), sonst leere Liste.
 TXT;
@@ -404,6 +416,12 @@ TXT;
                 $level = 'mittel';
                 $reasons[] = 'Wegen des kurzen Schlafs nur mittlere Intensität.';
             }
+        }
+        // Lernlast: viel Lernen oder Lerntest heute → höchstens mittel und kürzer
+        $study = $ctx['study'] ?? [];
+        if ((($study['minutes_today'] ?? 0) >= 150 || !empty($study['test_today'])) && $level === 'hart') {
+            $level = 'mittel';
+            $reasons[] = !empty($study['test_today']) ? 'Heute ist ein Lerntest – Training nur moderat.' : 'Heute stehen ' . $study['minutes_today'] . ' min Lernen an – Training moderat.';
         }
         // Letzte Bewertungen: zu hart empfunden oder schwach bewertet → heute eine Stufe vorsichtiger
         foreach (array_slice($ctx['recent_ratings'] ?? [], 0, 2) as $rt) {
