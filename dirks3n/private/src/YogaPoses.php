@@ -169,6 +169,33 @@ final class YogaPoses
             ['h' => [14, 86], 'n' => [22, 87], 'p' => [48, 87], 'a1' => [[34, 89], [46, 89]], 'a2' => [[33, 88], [45, 88]], 'l1' => [[68, 88], [88, 88]], 'l2' => [[68, 87], [88, 87]]]],
     ];
 
+    /**
+     * Zweite Stellung für Posen in Bewegung – die App wechselt fließend zwischen beiden Figuren (eigene Animation).
+     * Statische Posen „atmen“ in der App sanft (Brustkorb hebt und senkt sich).
+     */
+    public const ALT = [
+        'cat_cow' => ['h' => [70, 70], 'n' => [62, 60], 'p' => [38, 68], 'a1' => [[64, 76], [64, 90]], 'a2' => [[62, 76], [62, 90]], 'l1' => [[38, 90], [17, 90]], 'l2' => [[36, 90], [15, 90]]],
+        'ankle_rock' => ['h' => [58, 36], 'n' => [57, 44], 'p' => [55, 70], 'a1' => [[67, 56], [77, 70]], 'a2' => [[65, 57], [75, 71]], 'l1' => [[81, 72], [64, 90]], 'l2' => [[42, 90], [22, 89]], 'wall' => 86],
+        'leg_swings' => ['h' => [49, 13], 'n' => [49, 21], 'p' => [48, 48], 'a1' => [[40, 33], [31, 37]], 'a2' => [[56, 33], [62, 42]], 'l1' => [[40, 67], [30, 84]], 'l2' => [[48, 69], [48, 90]], 'wall' => 29],
+        'world_greatest' => ['h' => [76, 55], 'n' => [68, 58], 'p' => [48, 72], 'a1' => [[64, 74], [62, 90]], 'a2' => [[65, 74], [60, 89]], 'l1' => [[70, 70], [70, 90]], 'l2' => [[32, 80], [14, 90]]],
+    ];
+
+    /**
+     * Progressionen: je Familie von leicht nach schwer. Die nächste Stufe gilt als „frei“,
+     * wenn du die vorige mindestens 3-mal gehalten hast (sichtbar in der Bibliothek).
+     */
+    public const PROGRESSIONS = [
+        'Beinrückseite' => ['supine_hamstring', 'forward_fold', 'seated_fold', 'half_split'],
+        'Hüftbeuger' => ['low_lunge', 'world_greatest', 'lizard'],
+        'Hüfte' => ['figure4', 'pigeon', 'happy_baby'],
+        'Leiste' => ['butterfly', 'wide_fold', 'frog'],
+        'Rücken' => ['childs', 'sphinx', 'cobra', 'bridge'],
+        'Wirbelsäule' => ['cat_cow', 'supine_twist', 'thread_needle', 'triangle'],
+        'Sprunggelenk' => ['calf_wall', 'ankle_rock', 'heel_sit', 'malasana'],
+        'Gleichgewicht' => ['mountain', 'tree', 'quad_stand', 'warrior2'],
+        'Rumpf' => ['plank', 'side_plank'],
+    ];
+
     /** Für die App (ohne Figur-Duplikate) */
     public static function all(): array
     {
@@ -176,7 +203,17 @@ final class YogaPoses
         foreach (self::POSES as $k => $p) {
             $out[$k] = ['key' => $k, 'name' => $p[0], 'position' => $p[1], 'sided' => $p[2], 'hold' => $p[3],
                 'targets' => array_map(fn($t) => self::TARGETS[$t] ?? $t, $p[4]), 'target_keys' => $p[4], 'dynamic' => $p[5],
-                'instruction' => $p[6], 'modification' => $p[7], 'figure' => $p[8]];
+                'instruction' => $p[6], 'modification' => $p[7], 'figure' => $p[8], 'figure2' => self::ALT[$k] ?? null];
+        }
+        foreach (self::PROGRESSIONS as $fam => $chain) {
+            foreach ($chain as $i => $k) {
+                if (!isset($out[$k])) continue;
+                $out[$k]['family'] = $fam;
+                $out[$k]['step'] = $i + 1;
+                $out[$k]['steps'] = count($chain);
+                $out[$k]['easier'] = $chain[$i - 1] ?? null;
+                $out[$k]['harder'] = $chain[$i + 1] ?? null;
+            }
         }
         return $out;
     }

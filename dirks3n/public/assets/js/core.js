@@ -259,6 +259,37 @@
     s += `<circle class="head" cx="${X(f.h[0]).toFixed(1)}" cy="${f.h[1]}" r="5.2"/></svg>`;
     return s;
   }
+  /**
+   * Animierte Strichfigur (eigene SVG-Animation, kein Video):
+   * Posen in Bewegung wechseln fließend zwischen zwei Stellungen, gehaltene Posen „atmen“ sanft.
+   * Bei „Bewegung reduzieren“ (iPhone-Einstellung) bleibt die Figur still.
+   */
+  function figureAnim(f, f2, mirror = false, cls = '') {
+    if (!f) return '';
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return figureSvg(f, mirror, cls);
+    const breathe = !f2;
+    if (breathe) {
+      // Einatmen: Kopf und Brust heben sich leicht, Arme in der Luft gehen mit
+      const up = (q, d) => [q[0], q[1] - d];
+      const arm = (a) => (a[1][1] >= 88 ? a : [up(a[0], 0.9), up(a[1], 0.9)]);
+      f2 = { ...f, h: up(f.h, 1.3), n: up(f.n, 1.3), a1: arm(f.a1), a2: arm(f.a2) };
+    }
+    const X = (x) => (mirror ? 100 - x : x);
+    const pt = (q) => `${X(q[0]).toFixed(1)},${q[1].toFixed(1)}`;
+    const dur = breathe ? '5s' : '3.6s';
+    const spl = 'keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"';
+    const anim = (attr, a, b) => `<animate attributeName="${attr}" values="${a};${b};${a}" dur="${dur}" repeatCount="indefinite" ${spl}/>`;
+    const limb = (from, j, from2, j2, c) => { const a = `${pt(from)} ${pt(j[0])} ${pt(j[1])}`; const b = `${pt(from2)} ${pt(j2[0])} ${pt(j2[1])}`;
+      return `<polyline class="${c}" points="${a}">${anim('points', a, b)}</polyline>`; };
+    let s = `<svg viewBox="0 0 100 100" class="pose-fig ${cls}" aria-hidden="true"><line class="ground" x1="4" y1="91.5" x2="96" y2="91.5"/>`;
+    if (f.wall) s += `<line class="ground" x1="${X(f.wall)}" y1="10" x2="${X(f.wall)}" y2="91.5"/>`;
+    s += limb(f.n, f.a2, f2.n, f2.a2, 'far') + limb(f.p, f.l2, f2.p, f2.l2, 'far');
+    const b1 = `${pt(f.h)} ${pt(f.n)} ${pt(f.p)}`; const b2 = `${pt(f2.h)} ${pt(f2.n)} ${pt(f2.p)}`;
+    s += `<polyline class="body" points="${b1}">${anim('points', b1, b2)}</polyline>`;
+    s += limb(f.p, f.l1, f2.p, f2.l1, 'body') + limb(f.n, f.a1, f2.n, f2.a1, 'body');
+    s += `<circle class="head" cx="${X(f.h[0]).toFixed(1)}" cy="${f.h[1]}" r="5.2">${anim('cx', X(f.h[0]).toFixed(1), X(f2.h[0]).toFixed(1))}${anim('cy', f.h[1], f2.h[1])}</circle></svg>`;
+    return s;
+  }
   async function poses() {
     if (!state.poses) state.poses = (await api('yoga_poses')).poses;
     return state.poses;
@@ -440,7 +471,7 @@
     subnav, TRAINING_NAV,
     $app, $tabbar, state, esc, fmt, hm, isoDay, parseDay, addDays, today, dayLabel, signed, mmss, kg, WD, relTime, toast, api, post, spin,
     P, ico, KIND, TYPE_ICON, TYPE_LABEL, BLOCK_ICON, srcLabel, C, css, alpha, statusOf, destroyCharts, chartDefaults, baseOptions, chart,
-    sparkline, tile, figureSvg, scale, scoreTxt, scoreCls, scoreBadge, poses, sheet, closeSheet, topbar, keepAwake, applyTheme, setTheme, renderLogin, route, register, onLeave, boot,
+    sparkline, tile, figureSvg, figureAnim, scale, scoreTxt, scoreCls, scoreBadge, poses, sheet, closeSheet, topbar, keepAwake, applyTheme, setTheme, renderLogin, route, register, onLeave, boot,
   };
   document.addEventListener('DOMContentLoaded', () => boot());
 })();

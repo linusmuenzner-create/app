@@ -111,17 +111,16 @@ final class Aggregator
 
         $vals = array_merge($vals, self::sleepFor($day), self::trainingFor($day, $from, $to));
 
-        $pdo = Db::pdo();
-        $pdo->beginTransaction();
+        Db::begin();
         try {
             $place = implode(',', array_fill(0, count(self::COMPUTED), '?'));
             Db::run("DELETE FROM d3_daily_metrics WHERE day = ? AND metric IN ($place)", array_merge([$day], self::COMPUTED));
             foreach ($vals as $metric => $value) {
                 Db::run('INSERT INTO d3_daily_metrics (day, metric, value) VALUES (?, ?, ?)', [$day, $metric, $value]);
             }
-            $pdo->commit();
+            Db::commit();
         } catch (Throwable $e) {
-            $pdo->rollBack();
+            Db::rollBack();
             throw $e;
         }
     }

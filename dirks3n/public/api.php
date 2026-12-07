@@ -339,7 +339,14 @@ try {
             $focus = isset($_GET['focus']) && isset(Yoga::FOCUS[$_GET['focus']]) ? (string)$_GET['focus'] : null;
             $min = isset($_GET['minutes']) ? max(5, min(60, (int)$_GET['minutes'])) : null;
             Http::json(['plan' => Yoga::today($focus, $min), 'stats' => Yoga::stats(), 'tests' => Yoga::tests(),
-                'focus_options' => array_map(fn($f) => $f[0], Yoga::FOCUS)]);
+                'focus_options' => array_map(fn($f) => $f[0], Yoga::FOCUS), 'program' => Yoga::program(), 'programs' => Yoga::programs()]);
+
+        case 'yoga_library':
+            Http::json(Yoga::library());
+
+        case 'yoga_program':
+            $b = $post();
+            Http::json(['program' => Yoga::setProgram(isset($b['key']) ? (string)$b['key'] : null), 'programs' => Yoga::programs()]);
 
         case 'yoga_poses':
             header('Cache-Control: private, max-age=86400');

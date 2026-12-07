@@ -245,6 +245,19 @@ final class SelfTest
             self::check('Lernen: Lernplan erst nach der Einstufung, Einstufung ca. 1 h (7 Untertests)', (StudyTest::placementDone() || $blocked) && count($plan) === 7 && $min >= 50 && $min <= 70, round($min) . ' min');
         }
 
+        // 17) Mobility: Programm zählt höchstens 1 Einheit pro Tag, Progressionen sind vollständig
+        if (Yoga::available()) {
+            Yoga::setProgram('morning7');
+            $plan = Yoga::build('activation', 10, today());
+            Yoga::finish($plan, [], now()->modify('-10 minutes')->format('Y-m-d H:i:s'), 600);
+            Yoga::finish($plan, [], now()->modify('-5 minutes')->format('Y-m-d H:i:s'), 400);
+            $pr = Yoga::program();
+            $lib = Yoga::library()['poses'];
+            $chainOk = true;
+            foreach (YogaPoses::PROGRESSIONS as $chain) foreach ($chain as $k) if (!isset($lib[$k])) $chainOk = false;
+            self::check('Mobility: Programm zählt 1 Einheit pro Tag, alle Stufen-Posen vorhanden', $pr && $pr['done_sessions'] === 1 && $chainOk, ($pr['done_sessions'] ?? '–') . '/7');
+        }
+
         // 15) Training-Tab: Ringe, Level, Challenge
         $wk = TrainingHub::week((new DateTimeImmutable('monday this week'))->format('Y-m-d'));
         $lv = TrainingHub::level(['minutes' => 600, 'mobility' => 0, 'prs' => 0]);

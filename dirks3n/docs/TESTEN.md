@@ -228,6 +228,20 @@ inklusive Wegzeit, „nur diesen Termin“ einer Serie verschieben.
    Level (1 Punkt je Lernminute, 2 je richtige Testaufgabe), nächste Meilensteine.
 5. Unter **Tests** gibt es jetzt „Einstufung (~1 h)“ und weiterhin die lange Version.
 
+## 21. Mobility & Yoga – Update 5, Schritt 7
+
+**Automatisch:** Selbsttest → **42/42** (neu: Programm zählt höchstens eine Einheit pro Tag, alle Stufen vollständig).
+
+Training → **Mobility**, oben „Heute · Programme · Bibliothek · Tests“:
+1. **Heute:** Einheit des Tages. Hat der Coach etwas vorgesehen, steht „Tipp vom Coach“; läuft ein Programm, „aus Programm“.
+   Die Figur oben bewegt sich: Posen in Bewegung (z. B. Katze-Kuh) wechseln fließend, gehaltene Posen „atmen“ sanft.
+   Mit „Bewegung reduzieren“ am iPhone bleiben die Figuren still.
+2. **Programme:** z. B. „Hüfte frei in 2 Wochen“ → Starten. Jede Einheit ab 5 min zählt (max. eine pro Tag).
+   Am Ende kommt eine Mitteilung mit dem Hinweis, neu zu messen.
+3. **Bibliothek:** filtern nach Stufen, Position oder Ziel. Pose antippen → große, bewegte Figur, Anleitung,
+   „Leichter“ / „Nächste Stufe“. Die nächste Stufe ist frei, wenn du die vorige 3-mal gehalten hast.
+4. **Tests:** Beweglichkeit messen (monatlich), Diagramm „Fortschritt seit der ersten Messung“ und letzte Einheiten.
+
 ## Wenn etwas nicht klappt
 - Fehlertexte stehen in `private/logs/app.log` und `private/logs/php-error.log` (per FTP herunterladen).
 - Schick mir die letzten Zeilen (ohne Passwörter/Tokens/Schlüssel).

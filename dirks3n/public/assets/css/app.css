@@ -823,3 +823,16 @@ input.switch:checked::after { transform: translateX(20px); }
 .learn-game .pbar.ok i { background: var(--good); }
 .card.locked { opacity: .75; }
 .card.locked .chip .ico { color: var(--text-muted); }
+
+/* ===== Mobility: Bibliothek, Programme, Animation ===== */
+.yoga-hero { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
+.yoga-hero .fig { width: 96px; height: 96px; flex: none; background: var(--surface-2); border-radius: 18px; padding: 6px; }
+.yoga-hero .chips { margin-top: 6px; }
+.pose-big { max-width: 240px; margin: 0 auto 4px; background: var(--surface-2); border-radius: 22px; padding: 10px; }
+.pose-grid .p { display: grid; gap: 2px; justify-items: center; }
+.pose-grid .p .pn { line-height: 1.25; }
+.pose-grid .p .pstep { font-size: 10.5px; color: var(--text-muted); display: inline-flex; align-items: center; gap: 3px; }
+.pose-grid .p .pstep .ico { width: 11px; height: 11px; }
+.pose-grid .p.locked .fig { opacity: .4; }
+.prog-mini { display: block; color: inherit; font-weight: inherit; padding: 12px 14px; }
+.prog-mini .ms-top .ico { color: var(--accent); vertical-align: -3px; }

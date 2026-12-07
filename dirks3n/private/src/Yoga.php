@@ -27,6 +27,15 @@ final class Yoga
         'deep_squat' => ['Tiefe Hocke', 's', true, 'Wie lange hältst du die tiefe Hocke mit Fersen am Boden (max. 120 s)?'],
     ];
 
+    /** Programme über mehrere Wochen: jede abgeschlossene Einheit (ab 5 min, max. 1 pro Tag) zählt als Schritt */
+    public const PROGRAMS = [
+        'morning7' => ['7 Tage Morgen-Mobility', 'Kurz und wach: jeden Morgen 10 Minuten Aktivierung.', 7, [['activation', 10]]],
+        'hips14' => ['Hüfte frei in 2 Wochen', 'Hüftbeuger, Gesäß und Leiste – wird von 12 auf 20 Minuten länger.', 10, [['hips', 12], ['hips', 15], ['football', 15], ['hips', 20]]],
+        'hamstrings21' => ['Beinrückseite in 3 Wochen', 'Für die Sitz-Reichweite: Beinbeuger und Waden, am Ende misst du nach.', 12, [['hamstrings', 12], ['calves_ankles', 12], ['hamstrings', 15], ['hamstrings', 20]]],
+        'back10' => ['Rücken entlasten', 'Ruhige Einheiten für unteren Rücken und Wirbelsäule – gut nach langen Sitztagen.', 8, [['back', 12], ['recovery', 15], ['back', 15]]],
+        'football28' => ['Fußballer: 4 Wochen', 'Drei Einheiten pro Woche rund um Training und Spiel – Verletzungsvorbeugung.', 12, [['football', 15], ['activation', 10], ['recovery', 20], ['football', 20]]],
+    ];
+
     private const TRANSITION_S = 8;  // Zeit zum Wechseln in die nächste Pose
     private const SIDE_SWITCH_S = 5; // Seitenwechsel
 
@@ -131,12 +140,89 @@ final class Yoga
     {
         $dec = Decision::get(today());
         $y = $dec['details']['yoga'] ?? null;
-        $f = $focus ?: ($y['focus'] ?? 'football');
-        $m = $minutes ?: (int)($y['minutes'] ?? 30);
+        $prog = self::program();
+        $pStep = $prog && !$prog['done'] ? $prog['next'] : null;
+        $f = $focus ?: ($y['focus'] ?? ($pStep['focus'] ?? 'football'));
+        $m = $minutes ?: (int)($y['minutes'] ?? ($pStep['minutes'] ?? 30));
         $plan = self::build($f, $m, today(), $dec['intensity'] ?? 'mittel');
         $plan['coach_note'] = $y['note'] ?? '';
         $plan['from_coach'] = $y !== null && !$focus && !$minutes;
+        $plan['from_program'] = !$plan['from_coach'] && $pStep && !$focus && !$minutes ? $prog['name'] : null;
         return $plan;
+    }
+
+    // ------------------------------------------------------------------ Programme
+
+    public static function program(): ?array
+    {
+        $s = (array)Settings::get('yoga_program', []);
+        if (empty($s['key']) || !isset(self::PROGRAMS[$s['key']])) return null;
+        [$name, $desc, $n, $cycle] = self::PROGRAMS[$s['key']];
+        $done = count((array)($s['days'] ?? []));
+        $step = $cycle[$done % count($cycle)];
+        return ['key' => $s['key'], 'name' => $name, 'description' => $desc, 'sessions' => $n, 'done_sessions' => min($n, $done), 'started' => $s['started'] ?? null,
+            'pct' => (int)round(min($n, $done) / $n * 100), 'done' => $done >= $n, 'done_today' => in_array(today(), (array)($s['days'] ?? []), true),
+            'next' => ['focus' => $step[0], 'focus_name' => self::FOCUS[$step[0]][0], 'minutes' => $step[1]]];
+    }
+
+    public static function programs(): array
+    {
+        $cur = self::program();
+        $hist = (array)Settings::get('yoga_programs_done', []);
+        return array_map(fn($k, $p) => ['key' => $k, 'name' => $p[0], 'description' => $p[1], 'sessions' => $p[2],
+            'minutes' => array_values(array_unique(array_map(fn($c) => $c[1], $p[3]))), 'active' => $cur && $cur['key'] === $k, 'finished' => (int)($hist[$k] ?? 0)],
+            array_keys(self::PROGRAMS), self::PROGRAMS);
+    }
+
+    public static function setProgram(?string $key): ?array
+    {
+        if ($key === null || $key === '') { Settings::set('yoga_program', []); return null; }
+        if (!isset(self::PROGRAMS[$key])) throw new InvalidArgumentException('Unbekanntes Programm');
+        Settings::set('yoga_program', ['key' => $key, 'started' => today(), 'days' => []]);
+        return self::program();
+    }
+
+    /** Nach einer Einheit: Programmschritt zählen (einmal pro Tag) */
+    private static function countProgram(string $day, int $sec): ?array
+    {
+        $s = (array)Settings::get('yoga_program', []);
+        if (empty($s['key']) || !isset(self::PROGRAMS[$s['key']]) || $sec < 300) return null;
+        $days = (array)($s['days'] ?? []);
+        if (in_array($day, $days, true)) return self::program();
+        $days[] = $day;
+        $s['days'] = $days;
+        Settings::set('yoga_program', $s);
+        $p = self::program();
+        if ($p && $p['done'] && count($days) === $p['sessions']) {
+            $h = (array)Settings::get('yoga_programs_done', []);
+            $h[$s['key']] = (int)($h[$s['key']] ?? 0) + 1;
+            Settings::set('yoga_programs_done', $h);
+            Notify::add('yoga', 'Programm geschafft', $p['name'] . ': alle ' . $p['sessions'] . ' Einheiten erledigt. Zeit, die Beweglichkeit neu zu messen.', '#/yoga', true);
+        }
+        return $p;
+    }
+
+    // ------------------------------------------------------------------ Bibliothek mit Progressionen
+
+    public static function library(): array
+    {
+        $count = [];
+        if (self::available()) {
+            foreach (Db::all('SELECT done_json FROM d3_yoga_sessions') as $r) {
+                $seen = [];
+                foreach ((array)json_decode((string)$r['done_json'], true) as $d) {
+                    if (($d['held'] ?? 0) >= 10 && !isset($seen[$d['key']])) { $count[$d['key']] = ($count[$d['key']] ?? 0) + 1; $seen[$d['key']] = 1; }
+                }
+            }
+        }
+        $poses = YogaPoses::all();
+        foreach ($poses as $k => &$p) {
+            $p['times'] = $count[$k] ?? 0;
+            $p['unlocked'] = empty($p['easier']) || ($count[$p['easier']] ?? 0) >= 3 || $p['times'] > 0;
+        }
+        unset($p);
+        return ['poses' => $poses, 'families' => array_keys(YogaPoses::PROGRESSIONS), 'targets' => YogaPoses::TARGETS,
+            'positions' => ['stand' => 'Stehen', 'kneel' => 'Knien', 'seated' => 'Sitzen', 'supine' => 'Rückenlage', 'prone' => 'Bauchlage']];
     }
 
     // ------------------------------------------------------------------ Speichern
@@ -173,7 +259,8 @@ final class Yoga
             Aggregator::recomputeDay($start->format('Y-m-d'));
         }
         Habits::autoComplete($start->format('Y-m-d'));
-        return ['id' => $id, 'status' => $status, 'streak' => self::streak()];
+        $prog = self::countProgram($start->format('Y-m-d'), $actualSec);
+        return ['id' => $id, 'status' => $status, 'streak' => self::streak(), 'program' => $prog];
     }
 
     public static function session(int $id): ?array

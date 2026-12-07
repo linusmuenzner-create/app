@@ -182,3 +182,10 @@ Empfehlung: beide Einweg-Wege kombinieren. Importierte Termine werden nicht zur�
 - **StudyTrack::game()** – Lerntage in Folge, Wochenminuten gegen Plan, Level, Meilensteine.
 - API `study_gate` – kleine Abfrage, ob Onboarding und Einstufung erledigt sind (sperrt die übrigen Seiten).
 
+## Mobility & Yoga (Update 5)
+- **YogaPoses.php** – `ALT` (zweite Stellung für Posen in Bewegung) und `PROGRESSIONS` (9 Familien, leicht → schwer).
+- **Yoga.php** – `PROGRAMS` (5 Programme), `program()/setProgram()`, Zählung nach jeder Einheit, `library()` mit freigeschalteten Stufen.
+  Reihenfolge für die Tages-Einheit: deine Auswahl → Coach → Programm → Standard.
+- **core.js `figureAnim`** – eigene SVG-Animation der Strichfiguren (SMIL), still bei „Bewegung reduzieren“.
+- Fix: `Aggregator::recomputeDay` nutzt verschachtelbare Transaktionen (`Db::begin`).
+
