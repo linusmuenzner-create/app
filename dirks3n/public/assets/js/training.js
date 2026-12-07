@@ -19,8 +19,10 @@
     const acwrStatus = !lastAcwr ? null : (lastAcwr.ratio > 1.5 ? ['critical', 'hoch – Verletzungsrisiko'] : lastAcwr.ratio > 1.3 ? ['warning', 'erhöht'] : lastAcwr.ratio < 0.8 ? ['ok', 'niedrig – Luft nach oben'] : ['good', 'im grünen Bereich']);
 
     $app.innerHTML = `${topbar()}
-      <header class="header fade-in"><div><div class="eyebrow">Alle Quellen · ohne Doppelte</div><h1>Verlauf</h1></div></header>
+      <header class="header fade-in"><div><div class="eyebrow">Alle Quellen · ohne Doppelte</div><h1>Verlauf</h1></div>
+        <button class="btn sm primary" id="woAdd" type="button">${ico('plus', 'sm')}Eintragen</button></header>
       ${D.subnav(D.TRAINING_NAV, '#/training/verlauf')}
+      <div id="woDupes"></div>
       <div class="segment" role="group" aria-label="Zeitraum">${[[28, '4 Wochen'], [90, '3 Monate'], [365, 'Jahr']].map(([n, l]) => `<button data-days="${n}" aria-pressed="${days === n}">${l}</button>`).join('')}</div>
 
       ${!d.lyfta.configured ? `<div class="banner">${ico('dumbbell')}<div class="grow">Lyfta noch nicht verbunden: API-Schlüssel in <b>config.php</b> eintragen (docs/LYFTA.md).</div></div>`
@@ -63,11 +65,11 @@
         <ul class="list">${d.top_exercises.map((e) => `<li><span class="grow tap" data-ex="${e.id}" style="cursor:pointer"><b>${esc(e.name)}</b><div class="small muted">${esc(e.body_parts || '')} · ${e.sessions}× · ${esc(e.usage)}</div></span>
           <span class="pref" style="flex:none"><button class="btn sm" data-pref="${e.id}" data-v="1" aria-pressed="${e.preference > 0}" aria-label="mag ich">${ico('thumbup', 'sm')}</button><button class="btn sm" data-pref="${e.id}" data-v="-1" aria-pressed="${e.preference < 0}" aria-label="mag ich nicht">${ico('thumbdown', 'sm')}</button></span></li>`).join('')}</ul></section>` : ''}
 
-      <div class="section-title">Alle Trainings</div>
+      <div class="section-title" style="display:flex;justify-content:space-between;align-items:baseline">Alle Trainings<button class="linkbtn small" id="woHidden" type="button">Ausgeblendete</button></div>
       <div class="chipsrow">${[['all', 'Alle'], ['strength', 'Kraft'], ['run', 'Lauf'], ['yoga', 'Yoga'], ['other', 'Sonstiges']].map(([k, l]) => `<button data-filter="${k}" aria-pressed="${filter === k}">${l}</button>`).join('')}</div>
       <section class="card fade-in">${list.length ? `<ul class="list">${list.map((t) => `<li class="tap" data-w="${t.id}"><span class="badge-ico" style="color:${typeColor(t.type)}">${ico(TYPE_ICON[t.type] || 'pulse', 'sm')}</span>
         <span class="grow"><b>${esc(t.activity)}</b><div class="small muted">${esc(dayLabel(t.day, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${esc(t.start)}${t.distance_km ? ' · ' + fmt(t.distance_km, 1) + ' km' : ''}${t.pace ? ' · ' + esc(t.pace) + ' /km' : ''}${t.avg_hr ? ' · Ø ' + fmt(t.avg_hr) + ' bpm' : ''}</div>
-        <div class="small muted">${esc(t.sources.map(srcLabel).join(' + '))}</div></span><span class="num secondary">${fmt(t.duration_min)} min</span>${scoreBadge(t.score)}${ico('next', 'sm chev')}</li>`).join('')}</ul>` : '<div class="empty">Keine Trainings in diesem Zeitraum</div>'}</section>`;
+        <div class="small muted">${esc(t.sources.map(srcLabel).join(' + '))} ${D.woTags(t)}</div></span><span class="num secondary">${fmt(t.duration_min)} min</span>${scoreBadge(t.score)}${ico('next', 'sm chev')}</li>`).join('')}</ul>` : '<div class="empty">Keine Trainings in diesem Zeitraum</div>'}</section>`;
 
     $app.querySelectorAll('[data-days]').forEach((b) => b.addEventListener('click', () => { state.trainDays = Number(b.dataset.days); renderTraining([]); }));
     $app.querySelectorAll('[data-filter]').forEach((b) => b.addEventListener('click', () => { state.trainFilter = b.dataset.filter; renderTraining([]); }));
@@ -80,6 +82,9 @@
     const ls = document.getElementById('lyftaSync');
     if (ls) ls.onclick = async () => { const done = spin(ls, 'Lade …'); try { const r = await post('lyfta_sync'); toast(r.message); renderTraining([]); } catch (e) { toast(e.message, 6000); done(); } };
     state.onRefresh = () => renderTraining([]);
+    document.getElementById('woAdd').onclick = () => D.workoutForm(null);
+    document.getElementById('woHidden').onclick = () => D.hiddenSheet(() => renderTraining([]));
+    D.dupesCard(document.getElementById('woDupes'), () => renderTraining([]));
 
     // Diagramme
     const wk = d.weeks;
@@ -128,7 +133,7 @@
     $app.innerHTML = `${topbar()}
       <button class="backlink" type="button">${ico('prev', 'sm')}Zurück</button>
       <header class="header" style="margin-top:4px"><div><div class="eyebrow">${esc(dayLabel(w.day))} · ${esc(w.start)}</div><h1 style="font-size:28px">${esc(w.activity)}</h1>
-        <div class="small muted" style="margin-top:4px">${esc(w.sources.map(srcLabel).join(' + '))}</div></div>
+        <div class="small muted" style="margin-top:4px">${esc(w.sources.map(srcLabel).join(' + '))} ${D.woTags(w)}</div></div>
         <span class="badge-ico" style="width:48px;height:48px;border-radius:15px;display:grid;place-items:center;background:var(--surface-1);border:1px solid var(--border);color:${typeColor(w.type)}">${ico(TYPE_ICON[w.type] || 'pulse')}</span></header>
       <div class="mini-grid fade-in" style="margin-bottom:14px">
         <div><b>${fmt(w.duration_min)} min</b><span>Dauer</span></div>
@@ -141,6 +146,7 @@
         ${hr.recovery_2min != null && hr.recovery_2min > 0 ? `<div><b>−${hr.recovery_2min}</b><span>Puls 2 min danach</span></div>` : ''}
       </div>
 
+      <div id="woManage"></div>
       ${ratingCard(w)}
       ${runSection(w.run)}
       ${hr.series && hr.series.length ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('pulse', 'sm')}Puls je Minute</div><span class="tag">max ${hr.max_hr} bpm</span></div>
@@ -167,6 +173,7 @@
       ${w.plan && !w.plan_vs_actual?.rows?.length ? `<section class="card"><div class="card-head"><div class="card-title">${ico('target', 'sm')}Plan an diesem Tag</div></div><b>${esc(w.plan.kind)} · ${esc(w.plan.focus)}</b>${sessionList(w.plan.session)}</section>` : ''}`;
     $app.querySelector('.backlink').addEventListener('click', () => history.back());
     bindRating(w);
+    D.workoutManage(w.id, document.getElementById('woManage'), () => renderWorkout(id));
 
     if (hr.series && hr.series.length) {
       const o = D.baseOptions();

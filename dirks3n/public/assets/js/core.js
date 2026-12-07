@@ -164,7 +164,7 @@
   const TYPE_ICON = { strength: 'dumbbell', run: 'run', yoga: 'lotus', cardio: 'run', hiit: 'bolt', mobility: 'lotus', walk: 'walk', other: 'pulse' };
   const TYPE_LABEL = { strength: 'Kraft', run: 'Lauf', yoga: 'Yoga', cardio: 'Ausdauer', hiit: 'HIIT/Boxen', mobility: 'Mobilität', walk: 'Gehen', other: 'Sonstiges' };
   const BLOCK_ICON = { uebung: 'dumbbell', aufwaermen: 'flame', lauf: 'run', intervall: 'bolt', runde: 'glove', cooldown: 'wave', info: 'spark' };
-  const SRC_LABEL = { lyfta: 'Lyfta', google: 'Fitbit', dirks3n: 'dirks3n', apple: 'Apple Health', '': 'Apple Health' };
+  const SRC_LABEL = { lyfta: 'Lyfta', google: 'Fitbit', dirks3n: 'dirks3n', apple: 'Apple Health', manual: 'von Hand', manuell: 'von Hand', '': 'Apple Health' };
   const srcLabel = (s) => SRC_LABEL[s] ?? (s ? s : 'Apple Health');
 
   // ------------------------------------------------------------------ Farben aus dem Design (hell/dunkel)

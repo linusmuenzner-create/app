@@ -43,7 +43,7 @@ final class Aggregator
      * Lyfta (Sätze) und dirks3n-Yoga (Posen) haben die meisten Details, dann Fitbit, dann Apple Health.
      * Puls kommt ohnehin aus den Minutenwerten der Uhr – egal welche Quelle gewinnt.
      */
-    public const SOURCE_RANK = ['lyfta' => 0, 'dirks3n' => 1, 'google' => 2];
+    public const SOURCE_RANK = ['lyfta' => 0, 'dirks3n' => 1, 'google' => 2, 'manual' => 3, 'manuell' => 3];
 
     /** Zu welchem Tag gehört ein Messwert? Schlaf zählt zum Aufwach-Tag. */
     public static function daysForSample(string $metric, DateTimeImmutable $start, DateTimeImmutable $end): array
@@ -216,7 +216,15 @@ final class Aggregator
 
     public static function dedupedWorkouts(string $from, string $to): array
     {
-        $rows = Db::all('SELECT * FROM d3_workouts WHERE start_at >= ? AND start_at < ?', [$from, $to]);
+        // Update 8: deine Version (bearbeitet) gilt, ausgeblendete und zusammengeführte zählen nicht.
+        // Etwas weiter gefasst laden, weil eine geänderte Startzeit das Training in den Zeitraum schieben kann.
+        $rows = Db::all('SELECT * FROM d3_workouts WHERE start_at >= ? AND start_at < ?', [date('Y-m-d H:i:s', strtotime($from) - 2 * 86400), date('Y-m-d H:i:s', strtotime($to) + 2 * 86400)]);
+        $pairs = [];
+        if (class_exists('Workouts') && Workouts::available()) {
+            $rows = array_values(array_filter(Workouts::apply($rows), fn($w) => !$w['hidden'] && $w['merged_into'] === null));
+            $pairs = Workouts::pairDecisions();
+        }
+        $rows = array_values(array_filter($rows, fn($w) => $w['start_at'] >= $from && $w['start_at'] < $to));
         usort($rows, function ($a, $b) {
             $ra = self::SOURCE_RANK[$a['source']] ?? 9;
             $rb = self::SOURCE_RANK[$b['source']] ?? 9;
@@ -230,6 +238,8 @@ final class Aggregator
             foreach ($kept as &$k) {
                 $overlap = min($e, strtotime($k['end_at'])) - max($s, strtotime($k['start_at']));
                 $shorter = max(1, min($e - $s, strtotime($k['end_at']) - strtotime($k['start_at'])));
+                $pk = min((int)$w['id'], (int)$k['id']) . '-' . max((int)$w['id'], (int)$k['id']);
+                if (($pairs[$pk] ?? null) === false) continue; // von dir als verschiedene Trainings bestätigt
                 if ($overlap > 0 && $overlap >= 0.5 * $shorter) {
                     // Fehlende Werte (Kalorien, Distanz, Ø-Puls) aus der doppelten Quelle übernehmen
                     foreach (['energy_kcal', 'distance_km', 'avg_hr'] as $f) {

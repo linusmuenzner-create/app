@@ -250,7 +250,8 @@ final class TrainingHub
             }
             usort($muscles, fn($a, $b) => $a['pct'] <=> $b['pct']);
         }
-        $last = Db::one("SELECT start_at, load_score FROM d3_workouts WHERE load_score >= 60 AND start_at <= ? ORDER BY start_at DESC LIMIT 1", [now()->format('Y-m-d H:i:s')]);
+        $hard = array_values(array_filter(Aggregator::dedupedWorkouts(now()->modify('-30 days')->format('Y-m-d 00:00:00'), now()->format('Y-m-d H:i:s')), fn($w) => (float)$w['load_score'] >= 60));
+        $last = $hard ? end($hard) : null;
         return ['readiness' => ['score' => $r['score'], 'label' => $r['label']], 'acwr' => $ratio, 'acute' => round($a / 7), 'chronic' => round($c / 28),
             'status' => $cls, 'text' => $text, 'muscles' => array_slice($muscles, 0, 8),
             'last_hard_h' => $last ? (int)round((time() - strtotime($last['start_at'])) / 3600) : null];

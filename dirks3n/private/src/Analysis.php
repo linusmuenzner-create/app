@@ -31,8 +31,9 @@ final class Analysis
     /** Letzte Läufe (für Tempo-Vorgaben) */
     public static function recentRuns(int $n, string $beforeDay): array
     {
-        $rows = Db::all("SELECT * FROM d3_workouts WHERE category = 'cardio' AND distance_km > 0.3 AND start_at < ? AND start_at >= ? ORDER BY start_at DESC LIMIT 40",
-            ["$beforeDay 00:00:00", (new DateTimeImmutable($beforeDay))->modify('-90 days')->format('Y-m-d')]);
+        // Update 8: über die zusammengeführte Liste (deine Änderungen gelten, ausgeblendete zählen nicht)
+        $rows = array_reverse(array_values(array_filter(Aggregator::dedupedWorkouts((new DateTimeImmutable($beforeDay))->modify('-90 days')->format('Y-m-d 00:00:00'), "$beforeDay 00:00:00"),
+            fn($w) => $w['category'] === 'cardio' && (float)$w['distance_km'] > 0.3)));
         $out = [];
         $seen = [];
         foreach ($rows as $w) {
@@ -150,6 +151,8 @@ final class Analysis
             'load' => round((float)$w['load_score']),
             'lyfta_id' => $lyftaId ? (int)$lyftaId : null,
             'yoga_id' => $yogaId ? (int)$yogaId : null,
+            'manual' => Workouts::isManual((string)$w['source']),
+            'edited' => (bool)($w['edited'] ?? false),
         ];
     }
 
@@ -158,6 +161,7 @@ final class Analysis
     {
         $w = Db::one('SELECT * FROM d3_workouts WHERE id = ?', [$id]);
         if (!$w) return null;
+        if (class_exists('Workouts') && Workouts::available()) $w = Workouts::apply([$w])[0];
         // Falls dieses Training in der Liste mit einem anderen zusammengeführt wurde: zusammengeführte Fassung nehmen
         foreach (Aggregator::dedupedWorkouts(substr($w['start_at'], 0, 10) . ' 00:00:00', (new DateTimeImmutable(substr($w['start_at'], 0, 10)))->modify('+1 day')->format('Y-m-d 00:00:00')) as $x) {
             if ((int)$x['id'] === $id) { $w = $x; break; }
@@ -398,8 +402,8 @@ final class Analysis
      */
     public static function runZones(): array
     {
-        $runs = Db::all("SELECT * FROM d3_workouts WHERE category IN ('cardio','hiit') AND distance_km > 0.3 AND start_at >= ? ORDER BY start_at",
-            [now()->modify('-120 days')->format('Y-m-d')]);
+        $runs = array_values(array_filter(Aggregator::dedupedWorkouts(now()->modify('-120 days')->format('Y-m-d 00:00:00'), now()->modify('+1 day')->format('Y-m-d 00:00:00')),
+            fn($w) => in_array($w['category'], ['cardio', 'hiit'], true) && (float)$w['distance_km'] > 0.3));
         $runs = array_values(array_filter($runs, fn($w) => Aggregator::isRun($w)));
         // 1) Referenz-Pace ≈ 5-km-Wettkampftempo: beste 5 km am Stück aus Splits, sonst Riegel-Hochrechnung
         $best = null;
@@ -437,7 +441,7 @@ final class Analysis
         }
         // 2) Verteilung der Lauf-/Ausdauer-Minuten (28 Tage) nach Pulszonen
         $dist = ['easy' => 0, 'moderate' => 0, 'hard' => 0];
-        foreach (Db::all("SELECT start_at, end_at FROM d3_workouts WHERE category IN ('cardio','hiit') AND start_at >= ?", [now()->modify('-28 days')->format('Y-m-d')]) as $w) {
+        foreach (array_filter(Aggregator::dedupedWorkouts(now()->modify('-28 days')->format('Y-m-d 00:00:00'), now()->modify('+1 day')->format('Y-m-d 00:00:00')), fn($w) => in_array($w['category'], ['cardio', 'hiit'], true)) as $w) {
             foreach (self::hrBetween($w['start_at'], $w['end_at']) as $r) {
                 $zi = self::zoneIdx($r[1], $zb['bounds']);
                 if ($zi < 0) continue;

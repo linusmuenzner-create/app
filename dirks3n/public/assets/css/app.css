@@ -1040,3 +1040,15 @@ button.chip { font: inherit; cursor: pointer; }
 .vp-match { display: flex; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--area-soft); }
 .vp-match > .ico { color: var(--area); flex: none; margin-top: 2px; }
 .duty-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: var(--c-train); }
+
+/* ===== Update 8: Trainings von Hand / bearbeitet / Doppelte ===== */
+.wo-tag { font-size: 11px; padding: 1px 7px; margin-left: 4px; vertical-align: 1px; }
+.wo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+.wo-iv { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.wo-iv input.r, .wo-iv input.m { width: 56px; flex: none; padding: 10px 8px; text-align: center; }
+.wo-iv input.t { flex: 1; min-width: 0; }
+.wo-iv span { color: var(--text-secondary); font-size: 14px; }
+.wo-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.wo-pair { border-top: 1px solid var(--border); padding: 10px 0 4px; display: grid; gap: 6px; }
+.wo-pair:first-of-type { border-top: 0; }
+.wo-prop table.data td { padding: 4px 6px; }

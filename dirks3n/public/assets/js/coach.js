@@ -64,11 +64,13 @@
         : e.action === 'moved' ? `<div class="evnote">${ico('calendar', 'sm')}<span>Lernblock verschoben: <b>${esc(e.title)}</b> · ${esc(e.start_at)}</span></div>` : `<div class="evnote">${ico(e.action === 'deleted' ? 'trash' : 'calendar', 'sm')}<span>${e.action === 'deleted' ? 'Gelöscht' : 'Eingetragen'}: <b>${esc(e.title)}</b> · ${esc(dayLabel(e.start_at.slice(0, 10), { weekday: 'short', day: 'numeric', month: 'numeric' }))} ${esc(e.start_at.slice(11, 16))}${e.repeat ? ' · jede Woche' : ''}</span></div>`).join('')
         + (m.changes || []).map((c) => changeCard(c)).join('')
         + (m.swap && m.swap.options ? `<div class="swapbox"><div class="small secondary">Statt <b>${esc(m.swap.exercise)}</b>:</div><div class="opt-list">${m.swap.options.map((o) =>
-          `<button class="opt" data-swap='${esc(JSON.stringify({ day: m.swap.day, session: m.swap.session, exercise: m.swap.exercise, new: o.name }))}'><b>${esc(o.name)}</b><span class="small muted">${esc(o.equipment || '')}${o.known ? ' · schon gemacht' : ''}${o.disliked ? ' · früher abgelehnt' : ''}</span></button>`).join('')}</div></div>` : '');
+          `<button class="opt" data-swap='${esc(JSON.stringify({ day: m.swap.day, session: m.swap.session, exercise: m.swap.exercise, new: o.name }))}'><b>${esc(o.name)}</b><span class="small muted">${esc(o.equipment || '')}${o.known ? ' · schon gemacht' : ''}${o.disliked ? ' · früher abgelehnt' : ''}</span></button>`).join('')}</div></div>` : '')
+        + (m.workouts || []).map((p) => D.workoutProposal(p)).join('');
       if (extra) html += `<div class="msg-extra">${extra}</div>`;
       return html;
     }).join('');
     bindChanges(chat, renderCoach);
+    D.bindWorkoutProposals(chat, renderCoach);
     chat.querySelectorAll('[data-swap]').forEach((b) => b.addEventListener('click', async () => {
       const o = JSON.parse(b.dataset.swap);
       b.disabled = true;

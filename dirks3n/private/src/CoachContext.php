@@ -102,7 +102,8 @@ final class CoachContext
         $list = Analysis::trainings(now()->modify('-14 days')->format('Y-m-d'), now()->modify('+1 day')->format('Y-m-d'));
         return array_filter([
             'last_14d' => array_map(fn($t) => array_filter(['id' => $t['id'], 'day' => $t['day'], 'activity' => $t['activity'], 'min' => (int)round((float)$t['duration_min']),
-                'km' => $t['distance_km'] ?? null, 'score' => $t['score'] ?? null, 'rpe' => $t['rpe'] ?? null], fn($v) => $v !== null), array_slice($list, 0, 14)),
+                'km' => $t['distance_km'] ?? null, 'score' => $t['score'] ?? null, 'rpe' => $t['rpe'] ?? null,
+                'von_hand' => !empty($t['manual']) ?: null, 'bearbeitet' => !empty($t['edited']) ?: null], fn($v) => $v !== null), array_slice($list, 0, 14)),
             'records_30d' => array_map(fn($r) => $r['name'] . ' e1RM ' . $r['e1rm'] . ' kg (vorher ' . $r['before'] . ')', Analysis::recentRecords(30)) ?: null,
             'run_zones' => Analysis::zonesForPrompt() ?: null,
         ]);

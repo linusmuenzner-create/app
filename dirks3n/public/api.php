@@ -594,6 +594,7 @@ try {
         // ---------------- Vereinsplan (Update 8)
         case 'club':
             ClubPlan::rebalance();
+            try { ClubPlan::matchRecent(); } catch (Throwable $e) { app_log('Pflicht-Abgleich: ' . $e->getMessage()); }
             Http::json(ClubPlan::overview(isset($_GET['monday']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['monday']) ? ClubPlan::monday((string)$_GET['monday']) : null));
         case 'club_preview':
             $b = $post();
@@ -614,6 +615,47 @@ try {
         case 'club_variant':
             $b = $post();
             Http::json(ClubPlan::setVariant((int)($b['id'] ?? 0), (string)($b['variant'] ?? '')));
+
+        case 'club_assign':
+            $b = $post();
+            Http::json(ClubPlan::assign((int)($b['id'] ?? 0), (int)($b['workout_id'] ?? 0), !empty($b['confirm'])));
+        case 'club_choices':
+            Http::json(['list' => ClubPlan::workoutChoices((int)($_GET['id'] ?? 0))]);
+        case 'club_match':
+            $post();
+            Http::json(['found' => ClubPlan::matchRecent()]);
+
+        // ---------------- Trainings von Hand eintragen / bearbeiten (Update 8)
+        case 'wo_get':
+            Http::json(Workouts::get((int)($_GET['id'] ?? 0)) + ['types' => Workouts::TYPES]);
+        case 'wo_units':
+            Http::json(['units' => ClubPlan::unitsAround(validDay($_GET['day'] ?? today()))]);
+        case 'wo_add':
+            Http::json(Workouts::add($post()));
+        case 'wo_update':
+            $b = $post();
+            Http::json(Workouts::update((int)($b['id'] ?? 0), $b));
+        case 'wo_reset':
+            Http::json(Workouts::reset((int)($post()['id'] ?? 0)));
+        case 'wo_hide':
+            $b = $post();
+            Http::json(Workouts::hide((int)($b['id'] ?? 0), !isset($b['hide']) || !empty($b['hide'])));
+        case 'wo_delete':
+            Http::json(Workouts::delete((int)($post()['id'] ?? 0)));
+        case 'wo_dupes':
+            Http::json(['pairs' => Workouts::duplicates(max(7, min(90, (int)($_GET['days'] ?? 21))))]);
+        case 'wo_pair':
+            $b = $post();
+            Http::json(Workouts::decidePair((int)($b['a'] ?? 0), (int)($b['b'] ?? 0), !empty($b['same']), isset($b['keep']) ? (int)$b['keep'] : null));
+        case 'wo_split':
+            Http::json(Workouts::split((int)($post()['id'] ?? 0)));
+        case 'wo_hidden':
+            Http::json(['list' => Workouts::hiddenList()]);
+        case 'wo_proposal':
+            $b = $post();
+            Http::json(Workouts::decideProposal((string)($b['token'] ?? ''), !empty($b['accept'])));
+        case 'wo_proposal_undo':
+            Http::json(Workouts::undoProposal((string)($post()['token'] ?? '')));
 
         case 'study_gate':
             Study::ensureTables();
@@ -768,7 +810,7 @@ try {
             $cat = HealthIngest::workoutCategory($kind);
             $end = now();
             $start = $end->modify("-$min minutes");
-            Db::run("INSERT INTO d3_workouts (source, activity, category, start_at, end_at, duration_min, load_score) VALUES ('manuell', ?, ?, ?, ?, ?, ?)",
+            Db::run("INSERT INTO d3_workouts (source, activity, category, start_at, end_at, duration_min, load_score) VALUES ('manual', ?, ?, ?, ?, ?, ?)",
                 [$kind, $cat, $start->format('Y-m-d H:i:s'), $end->format('Y-m-d H:i:s'), $min, round($min * HealthIngest::LOAD_FACTORS[$cat], 1)]);
             Aggregator::recomputeDay(today());
             Http::json(todayPayload(today()));

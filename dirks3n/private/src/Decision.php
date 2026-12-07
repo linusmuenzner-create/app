@@ -156,6 +156,8 @@ final class Decision
                 'min' => (int)round((float)$w['duration_min']),
                 'km' => $w['distance_km'] !== null ? round((float)$w['distance_km'], 1) : null,
                 'avg_hr' => $w['avg_hr'] !== null ? (int)$w['avg_hr'] : null,
+                'von_hand' => Workouts::isManual((string)$w['source']) ?: null,
+                'bearbeitet' => !empty($w['edited']) ?: null,
             ], fn($v) => $v !== null);
         }
         $recent = Db::all(
@@ -297,6 +299,7 @@ Regeln:
 - Zweite Einheit am Tag (second_*): nur wenn Bereitschaft gut, Belastung im Rahmen und genug freie Zeit – z. B. Yoga/Mobilität am Abend, lockerer Lauf, kurze Core-Einheit. second_items wie "Name | Detail". Sonst second_kind "keine", second_minutes 0, Rest leer. second_reason: ein kurzer Satz.
 - exercise_prefs: dislike-Übungen nie einplanen; swapped zeigt deine gewählten Ersatzübungen – diese verwenden.
 - club_plan (falls vorhanden) = Vereinsplan mit Pflicht-Einheiten (pflicht: true). fixed_main ist die heutige Einheit und steht fest: gib sie als Haupteinheit genau so zurück (kind, focus, intensity, duration_min wie fixed_main, session leer). Du entscheidest nur über yoga und eine optionale zweite Einheit (second_*): nur bei guten Werten (Bereitschaft ab ca. 70, Ruhepuls normal) und genug freier Zeit, sonst second_kind "keine". Keine Plyometrie, keine zusätzliche Kraft für die Beine, nichts Hartes in den 48 h vor schnellen Läufen (hart: true). Ruhetag (rest_days) bleibt frei – höchstens Yoga/Mobilität. Überlastung vermeiden hat Vorrang vor mehr. reasoning: 1–2 Sätze, warum du zusätzlich etwas planst oder bewusst nicht.
+- Trainings mit von_hand: true hast du selbst eingetragen (keine Sensordaten), bearbeitet: true wurde von dir korrigiert. Werte darin vorsichtiger gewichten (Belastung eher etwas höher annehmen als zu niedrig).
 TXT;
     }
 

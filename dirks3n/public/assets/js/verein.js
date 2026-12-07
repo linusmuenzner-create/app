@@ -132,7 +132,10 @@
     sheet(`<h2>${esc(u.def.title)}</h2>
       <p class="small secondary" style="margin:-4px 0 10px">${dutyTag(u.duty)} ${esc(dayLabel(u.day, { weekday: 'long', day: 'numeric', month: 'long' }))}${u.time ? ' · ' + esc(u.time) + ' Uhr' : ''}</p>
       ${blocksHtml(u.def)}
-      ${u.match && u.match.text ? `<div class="vp-match">${ico('link', 'sm')}<div><b>Passendes Training gefunden</b><div class="small">${esc(u.match.text)}</div>${(u.match.checks || []).map((c) => `<div class="small" style="color:var(--${c.ok ? 'good' : 'warning'})">${ico(c.ok ? 'check' : 'warn', 'sm')}${esc(c.text)}</div>`).join('')}</div></div>` : ''}
+      ${u.match && u.match.text ? `<div class="vp-match">${ico('link', 'sm')}<div><b>${u.status === 'erledigt' ? 'Verknüpftes Training' : 'Passendes Training gefunden'}</b><div class="small">${esc(u.match.text)}</div>${(u.match.checks || []).map((c) => `<div class="small" style="color:var(--${c.ok ? 'good' : 'warning'})">${ico(c.ok ? 'check' : 'warn', 'sm')}${esc(c.text)}</div>`).join('')}
+        <div class="wo-btns" style="margin-top:6px">${u.match.workout_id ? `<a class="btn sm ghost" href="#/training/w/${u.match.workout_id}" data-close>Ansehen</a>` : ''}<button class="btn sm ghost" id="vpReject" type="button">Nicht dieses Training</button></div>
+        ${u.status !== 'erledigt' ? '<div class="small muted" style="margin-top:4px">Stimmt es? Dann unten auf „Erledigt“ – erst dann zählt die Einheit.</div>' : ''}</div></div>` : ''}
+      <div class="wo-btns" style="margin:6px 0 4px"><button class="btn sm" id="vpPick" type="button">${ico('link', 'sm')}Training zuordnen</button><button class="btn sm" id="vpAdd" type="button">${ico('plus', 'sm')}Training eintragen</button></div>
       ${isSprint ? `<div class="card-title" style="margin:14px 0 6px">Deine Zeiten (6 × 60 m, Ziel 9,5 s)</div>
         <p class="small muted" style="margin:0 0 6px">Bei 60 m und Sprints ist GPS zu ungenau – trag die Zeiten ein, wenn du gestoppt hast.</p>
         <div class="vp-times">${[0, 1, 2, 3, 4, 5].map((i) => `<input inputmode="decimal" placeholder="${i + 1}." value="${times[i] != null ? String(times[i]).replace('.', ',') : ''}" data-t="${i}" aria-label="Lauf ${i + 1} in Sekunden">`).join('')}</div>
@@ -154,9 +157,27 @@
         try { await post('club_status', { id: u.id, status: b.dataset.st, manual }); closeSheet(); toast(b.dataset.st === 'erledigt' ? 'Gespeichert – stark' : 'Gespeichert'); renderVerein([]); } catch (e) { toast(e.message, 5000); done(); }
       }));
       const mv = el.querySelector('#vpMove'); if (mv) mv.onclick = () => moveSheet(u);
+      const rj = el.querySelector('#vpReject'); if (rj) rj.onclick = async () => { try { await post('club_assign', { id: u.id, workout_id: 0 }); closeSheet(); toast('Zuordnung gelöst – wird nicht mehr vorgeschlagen'); renderVerein([]); } catch (e) { toast(e.message, 5000); } };
+      el.querySelector('#vpPick').onclick = () => pickSheet(u);
+      el.querySelector('#vpAdd').onclick = () => D.workoutForm(null, { unitId: u.id, type: { lauf30: 'lauf', lauf45: 'lauf', hsr: 'hsr' }[u.key] || (u.def.routine ? 'kraft' : 'sonstiges'), after: () => renderVerein([]) });
       const vr = el.querySelector('#vpVar'); if (vr) vr.onclick = async () => {
         try { await post('club_variant', { id: u.id, variant: u.variant === 'leicht' ? '' : 'leicht' }); closeSheet(); toast(u.variant === 'leicht' ? 'Normale Einheit' : 'Leichtere Variante übernommen'); renderVerein([]); } catch (e) { toast(e.message, 5000); }
       };
+    });
+  }
+
+  /** Training dieser Woche von Hand einer Einheit zuordnen */
+  async function pickSheet(u) {
+    let r;
+    try { r = await api('club_choices', { params: { id: u.id } }); } catch (e) { toast(e.message, 5000); return; }
+    sheet(`<h2>Training zuordnen</h2><p class="small secondary" style="margin:-4px 0 10px">${esc(u.def.title)} – Trainings dieser Woche aus allen Quellen.</p>
+      ${r.list.length ? `<ul class="list">${r.list.map((w) => `<li><span class="grow"><b>${esc(w.activity)}</b> <span class="small muted">${esc(w.source)}</span>
+        <div class="small muted">${esc(dayLabel(w.start.slice(0, 10), { weekday: 'short', day: 'numeric', month: 'numeric' }))} · ${esc(w.start.slice(11, 16))} · ${fmt(w.minutes)} min${w.km ? ' · ' + fmt(w.km, 2) + ' km' : ''}</div></span>
+        ${w.linked ? '<span class="status good">verknüpft</span>' : `<button class="btn sm primary" data-w="${w.id}">Zuordnen</button>`}</li>`).join('')}</ul>` : '<div class="empty">Diese Woche noch keine Trainings</div>'}`, (el) => {
+      el.querySelectorAll('[data-w]').forEach((b) => b.addEventListener('click', async () => {
+        const done = spin(b);
+        try { await post('club_assign', { id: u.id, workout_id: Number(b.dataset.w), confirm: false }); closeSheet(); const nu = (await api('club')).week.units.find((x) => x.id === u.id); toast('Zugeordnet – bitte prüfen und bestätigen'); renderVerein([]); if (nu) unitSheet(nu); } catch (e) { toast(e.message, 5000); done(); }
+      }));
     });
   }
 

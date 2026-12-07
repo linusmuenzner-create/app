@@ -540,10 +540,192 @@ final class ClubPlan
         }
         if (isset($manual['note'])) $man['note'] = mb_substr(trim((string)$manual['note']), 0, 300);
         if (isset($manual['sprints_done'])) $man['sprints_done'] = max(0, min(20, (int)$manual['sprints_done']));
-        Db::run('UPDATE d3_duty_units SET status = ?, confirmed = ?, manual_json = ? WHERE id = ?',
-            [$status, $status === 'erledigt' ? 1 : 0, $man ? json_encode($man, JSON_UNESCAPED_UNICODE) : null, $unitId]);
+        // Erledigt bestätigt → vorgeschlagenes Training (Abgleich) wird fest zugeordnet
+        $wid = $u['workout_id'] ?: (int)($u['match']['workout_id'] ?? 0) ?: null;
+        if ($status !== 'erledigt') $wid = $u['workout_id'];
+        Db::run('UPDATE d3_duty_units SET status = ?, confirmed = ?, manual_json = ?, workout_id = ? WHERE id = ?',
+            [$status, $status === 'erledigt' ? 1 : 0, $man ? json_encode($man, JSON_UNESCAPED_UNICODE) : null, $wid, $unitId]);
         if ($status === 'ausgelassen' || $u['status'] === 'ausgelassen') { self::syncCalendarUnit($unitId); self::replanDay($u['day']); }
         return self::unit($unitId);
+    }
+
+    // ------------------------------------------------------------------ Abgleich mit deinen Trainings (Google Health/Fitbit, Apple Health/Strava, Lyfta, von Hand)
+
+    /**
+     * Sucht für offene Einheiten bis heute ein passendes Training und prüft Dauer und Tempo.
+     * Das Ergebnis ist nur ein Vorschlag (match_json) – erledigt wird die Einheit erst, wenn du bestätigst.
+     */
+    public static function matchRecent(?string $from = null): int
+    {
+        if (!self::available()) return 0;
+        $from ??= now()->modify('-14 days')->format('Y-m-d');
+        $rows = Db::all("SELECT u.*, p.plan_json, p.name AS plan_name FROM d3_duty_units u JOIN d3_club_plans p ON p.id = u.plan_id
+                         WHERE u.day BETWEEN ? AND ? AND u.confirmed = 0 AND u.status IN ('offen','verpasst') ORDER BY u.day, u.duty DESC", [$from, today()]);
+        if (!$rows) return 0;
+        $taken = array_map('intval', array_column(Db::all('SELECT workout_id FROM d3_duty_units WHERE workout_id IS NOT NULL AND confirmed = 1'), 'workout_id'));
+        $found = 0;
+        foreach ($rows as $r) {
+            $u = self::present($r);
+            if (!$u) continue;
+            $old = $u['match'];
+            $m = self::matchUnit($u, $taken, (array)($old['rejected'] ?? []));
+            if ($m && !empty($old['rejected'])) $m['rejected'] = $old['rejected'];
+            if (!$m && !empty($old['rejected'])) $m = ['rejected' => $old['rejected']];
+            $json = $m ? json_encode($m, JSON_UNESCAPED_UNICODE) : null;
+            if ($json !== $r['match_json']) {
+                Db::run('UPDATE d3_duty_units SET match_json = ? WHERE id = ?', [$json, $u['id']]);
+                if ($m && !empty($m['workout_id']) && (int)($old['workout_id'] ?? 0) !== (int)$m['workout_id']) {
+                    $found++;
+                    if ($u['duty'] && class_exists('Notify')) {
+                        try { Notify::add('coach', 'Pflicht-Einheit gefunden', $u['def']['title'] . ': ' . $m['text'] . ' Bitte kurz bestätigen.', '#/training/verein', false); } catch (Throwable $e) { /* egal */ }
+                    }
+                }
+            }
+            if ($m && !empty($m['workout_id'])) $taken[] = (int)$m['workout_id'];
+        }
+        return $found;
+    }
+
+    /** Passendes Training für eine Einheit (gleicher Tag zuerst, sonst gleiche Woche bis heute) */
+    public static function matchUnit(array $u, array $taken = [], array $rejected = []): ?array
+    {
+        $spec = (array)($u['def']['match'] ?? []);
+        $type = $spec['type'] ?? (!empty($u['def']['routine']) ? 'strength' : '');
+        if ($type === '') return null;
+        $mon = self::monday($u['day']);
+        $end = min(today(), (new DateTimeImmutable($mon))->modify('+6 day')->format('Y-m-d'));
+        $list = Aggregator::dedupedWorkouts("$mon 00:00:00", (new DateTimeImmutable($end))->modify('+1 day')->format('Y-m-d 00:00:00'));
+        $list = array_values(array_filter($list, fn($w) => !in_array((int)$w['id'], $taken, true) && !in_array((int)$w['id'], array_map('intval', $rejected), true)));
+        $fits = function (array $w) use ($type): bool {
+            $t = Workouts::typeOf($w);
+            return match ($type) {
+                'run' => Aggregator::isRun($w) || $t === 'lauf',
+                'sprint' => in_array($t, ['sprints', 'hsr', 'lauf'], true) || $w['category'] === 'hiit' || Aggregator::isRun($w),
+                'strength' => $w['category'] === 'strength' && $t !== 'rumpf',
+                default => false,
+            };
+        };
+        $cands = array_values(array_filter($list, $fits));
+        if (!$cands) return null;
+        // gleicher Tag zuerst, dann nächster Tag zum geplanten
+        usort($cands, fn($a, $b) => abs(strtotime(substr($a['start_at'], 0, 10)) - strtotime($u['day'])) <=> abs(strtotime(substr($b['start_at'], 0, 10)) - strtotime($u['day']))
+            ?: (float)$b['duration_min'] <=> (float)$a['duration_min']);
+        $w = $cands[0];
+        $sameDay = substr($w['start_at'], 0, 10) === $u['day'];
+        // An einem anderen Tag nur, wenn dort nicht selbst eine Einheit derselben Art geplant ist
+        if (!$sameDay) {
+            $other = Db::value("SELECT COUNT(*) FROM d3_duty_units WHERE plan_id = ? AND day = ? AND id <> ? AND status <> 'ausgelassen'", [$u['plan_id'], substr($w['start_at'], 0, 10), $u['id']]);
+            if ((int)$other > 0) return null;
+        }
+        $label = Workouts::sourceLabel((string)$w['source']);
+        $when = ($sameDay ? 'am selben Tag' : 'am ' . self::wd(substr($w['start_at'], 0, 10))) . ' um ' . substr($w['start_at'], 11, 5);
+        $base = ['workout_id' => (int)$w['id'], 'source' => $label, 'manual' => Workouts::isManual((string)$w['source']), 'edited' => (bool)($w['edited'] ?? false)];
+        if ($type === 'run') return $base + self::checkRun($w, $spec, $when);
+        if ($type === 'sprint') {
+            return $base + ['text' => "{$w['activity']} $when, " . round((float)$w['duration_min']) . " min ($label).",
+                'checks' => [['ok' => false, 'text' => 'Für 60 m und Sprints ist GPS zu ungenau – trag deine Zeiten ein, wenn du gestoppt hast, und bestätige.']], 'ok' => null];
+        }
+        $min = (int)($u['def']['minutes'] ?? 40);
+        $okDur = (float)$w['duration_min'] >= 0.6 * $min;
+        return $base + ['text' => "{$w['activity']} $when, " . round((float)$w['duration_min']) . " min ($label).",
+            'checks' => [['ok' => $okDur, 'text' => $okDur ? 'Dauer passt zur Routine' : 'Deutlich kürzer als die Routine (' . $min . ' min)']], 'ok' => $okDur];
+    }
+
+    /**
+     * Lauf prüfen: Hauptteil (ohne Einlaufen/Auslaufen) – Dauer im Zielbereich und Pace.
+     * Mit km-Abschnitten: erster und letzter km zählen nicht (Ein-/Auslaufen), gezählt werden km im Zieltempo (± 10 s).
+     * Ohne Abschnitte: nur grob über den Schnitt des ganzen Laufs.
+     */
+    public static function checkRun(array $w, array $spec, string $when = ''): array
+    {
+        [$lo, $hi] = array_map(fn($p) => self::paceSec((string)$p), (array)($spec['pace'] ?? ['5:00', '5:30']));
+        $need = (int)($spec['main_min'] ?? 30);
+        $det = !empty($w['details_json']) ? (array)json_decode((string)$w['details_json'], true) : [];
+        $splits = array_values(array_filter((array)($det['splits'] ?? []), fn($sp) => isset($sp['pace_s']) && ($sp['km'] ?? 1) >= 0.9));
+        $checks = [];
+        $total = round((float)$w['duration_min']);
+        $km = (float)($w['distance_km'] ?? 0);
+        if (count($splits) >= 4 && empty($w['edited'])) {
+            $core = array_slice($splits, 1, -1);
+            $inZone = array_values(array_filter($core, fn($sp) => $sp['pace_s'] >= $lo - 10 && $sp['pace_s'] <= $hi + 10));
+            $mainMin = (int)round(array_sum(array_map(fn($sp) => (float)($sp['sec'] ?? $sp['pace_s']), $inZone)) / 60);
+            $paces = array_column($inZone ?: $core, 'pace_s');
+            sort($paces);
+            $med = $paces[intdiv(count($paces), 2)];
+            $okDur = $mainMin >= $need * 0.85;
+            $okPace = $inZone && $med >= $lo - 5 && $med <= $hi + 5;
+            $checks[] = ['ok' => $okDur, 'text' => "Hauptteil im Zieltempo: ca. $mainMin von $need min" . ($okDur ? '' : ' – etwas kurz')];
+            $checks[] = ['ok' => $okPace, 'text' => 'Pace im Hauptteil ' . self::paceStr((int)$med) . ' (Ziel ' . self::paceStr($lo) . '–' . self::paceStr($hi) . ')'
+                . ($okPace ? '' : ($med < $lo ? ' – schneller als geplant' : ' – langsamer als geplant'))];
+            $how = 'km-Abschnitte ohne ersten und letzten km';
+        } else {
+            $avg = $km > 0.3 ? (int)round((float)$w['duration_min'] * 60 / $km) : null;
+            $okDur = $total >= $need;
+            // Ein-/Auslaufen ziehen den Schnitt nach unten → großzügiger nach oben
+            $okPace = $avg !== null && $avg >= $lo - 15 && $avg <= $hi + 25;
+            $checks[] = ['ok' => $okDur, 'text' => "Dauer gesamt $total min (Hauptteil $need min)"];
+            $checks[] = ['ok' => $okPace, 'text' => $avg ? 'Ø-Pace ' . self::paceStr($avg) . ' inkl. Ein-/Auslaufen (Ziel im Hauptteil ' . self::paceStr($lo) . '–' . self::paceStr($hi) . ')' : 'Keine Distanz – Tempo nicht prüfbar'];
+            $how = !empty($w['edited']) ? 'von dir bearbeitete Werte' : 'nur Gesamtwerte, keine km-Abschnitte';
+        }
+        if (Workouts::isManual((string)$w['source'])) $checks[] = ['ok' => true, 'text' => 'Von Hand eingetragen – Werte nicht von der Uhr'];
+        return ['text' => "{$w['activity']} $when, $total min" . ($km ? ', ' . str_replace('.', ',', (string)round($km, 1)) . ' km' : '') . " ($how).",
+            'checks' => $checks, 'ok' => !in_array(false, array_column($checks, 'ok'), true)];
+    }
+
+    /** Training einer Einheit zuordnen ($confirm = gleich als erledigt bestätigen) oder Zuordnung lösen (workoutId 0) */
+    public static function assign(int $unitId, int $workoutId, bool $confirm = false): array
+    {
+        $u = self::unit($unitId);
+        if ($workoutId <= 0) {
+            $m = $u['match'] ?? [];
+            $rej = array_values(array_unique(array_merge((array)($m['rejected'] ?? []), $u['workout_id'] ? [$u['workout_id']] : [], !empty($m['workout_id']) ? [(int)$m['workout_id']] : [])));
+            Db::run("UPDATE d3_duty_units SET workout_id = NULL, confirmed = 0, match_json = ?, status = IF(status = 'erledigt', 'offen', status) WHERE id = ?",
+                [json_encode(['rejected' => $rej]), $unitId]);
+            return self::unit($unitId);
+        }
+        $w = Db::one('SELECT * FROM d3_workouts WHERE id = ?', [$workoutId]);
+        if (!$w) throw new InvalidArgumentException('Training nicht gefunden');
+        $w = Workouts::apply([$w])[0];
+        $spec = (array)($u['def']['match'] ?? []);
+        $when = 'am ' . self::wd(substr($w['start_at'], 0, 10)) . ' um ' . substr($w['start_at'], 11, 5);
+        $m = ['workout_id' => $workoutId, 'source' => Workouts::sourceLabel((string)$w['source']), 'manual' => Workouts::isManual((string)$w['source'])]
+            + (($spec['type'] ?? '') === 'run' ? self::checkRun($w, $spec, $when) : ['text' => "{$w['activity']} $when, " . round((float)$w['duration_min']) . ' min (von dir zugeordnet).', 'checks' => [], 'ok' => null]);
+        Db::run('UPDATE d3_duty_units SET workout_id = NULL, confirmed = 0 WHERE workout_id = ? AND id <> ?', [$workoutId, $unitId]);
+        Db::run('UPDATE d3_duty_units SET workout_id = ?, match_json = ?, confirmed = ?, status = IF(?, \'erledigt\', status) WHERE id = ?',
+            [$workoutId, json_encode($m, JSON_UNESCAPED_UNICODE), $confirm ? 1 : 0, $confirm ? 1 : 0, $unitId]);
+        app_log("Vereinsplan: Einheit #$unitId ← Training #$workoutId" . ($confirm ? ' (bestätigt)' : ''));
+        return self::unit($unitId);
+    }
+
+    /** Trainings der Woche zur Auswahl (Zuordnen von Hand) */
+    public static function workoutChoices(int $unitId): array
+    {
+        $u = self::unit($unitId);
+        $mon = self::monday($u['day']);
+        $to = (new DateTimeImmutable($mon))->modify('+7 day')->format('Y-m-d 00:00:00');
+        return array_map(fn($w) => Workouts::brief($w) + ['linked' => (int)$w['id'] === (int)$u['workout_id']], array_reverse(Aggregator::dedupedWorkouts("$mon 00:00:00", $to)));
+    }
+
+    /** Einheiten um einen Tag herum (für „Mit Pflicht-Einheit verknüpfen“ im Formular) */
+    public static function unitsAround(string $day): array
+    {
+        if (!self::available() || !self::isDay($day)) return [];
+        $mon = self::monday($day);
+        $rows = Db::all("SELECT u.*, p.plan_json, p.name AS plan_name FROM d3_duty_units u JOIN d3_club_plans p ON p.id = u.plan_id
+                         WHERE u.day BETWEEN ? AND ? AND u.status <> 'ausgelassen' ORDER BY u.day, u.duty DESC", [$mon, (new DateTimeImmutable($mon))->modify('+6 day')->format('Y-m-d')]);
+        return array_values(array_map(fn($u) => ['id' => $u['id'], 'day' => $u['day'], 'title' => $u['def']['title'], 'duty' => $u['duty'], 'status' => $u['status'],
+            'workout_id' => $u['workout_id'], 'sprint' => ($u['def']['match']['type'] ?? '') === 'sprint'], array_filter(array_map(fn($r) => self::present($r), $rows))));
+    }
+
+    private static function paceSec(string $p): int
+    {
+        [$m, $s] = array_map('intval', explode(':', $p) + [0, 0]);
+        return $m * 60 + $s;
+    }
+
+    private static function paceStr(int $s): string
+    {
+        return intdiv($s, 60) . ':' . str_pad((string)($s % 60), 2, '0', STR_PAD_LEFT);
     }
 
     /** Leichtere Variante übernehmen oder zurück zum Original */
