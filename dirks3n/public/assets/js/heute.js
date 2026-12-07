@@ -137,6 +137,7 @@
     if (rb) rb.onclick = () => refresh(rb);
     if (isToday) state.onRefresh = () => refresh(null);
     bindChanges($app, renderToday);
+    D.bindSwaps($app, renderToday);
     if (D.habitList) D.habitList(document.getElementById('habitsBox'), d.habits, d.day, (h) => { d.habits = h; });
     if (d.hr_intraday && d.hr_intraday.length) drawIntraday(d.hr_intraday);
   }
@@ -167,7 +168,10 @@
     const k = KIND[dec.kind] || { icon: 'pulse', cls: '' };
     const hasLyfta = session.some((s) => s.lyfta_id || s.lyfta_name);
     const pushed = d.lyfta && d.lyfta.pushed;
-    const engine = { ai: 'Coach', rules: 'Regeln', coach: 'Coach · geändert' }[dec.engine] || dec.engine;
+    const engine = { ai: 'Coach', rules: 'Regeln', coach: 'Coach · geändert', user: 'von dir geändert' }[dec.engine] || dec.engine;
+    const sessions = d.sessions || [];
+    const main = sessions[0];
+    const extras = sessions.slice(1);
     return `<section class="card fade-in">
       <div class="card-head"><div class="card-title">${ico('target', 'sm')}${dec.train ? 'Plan für heute' : 'Heute ist Erholung'}</div><span class="tag">${esc(engine)}</span></div>
       <div class="plan-top">
@@ -177,11 +181,11 @@
       <div class="chips">
         ${dec.train ? `<span class="chip">${ico('gauge')}<b>${esc(dec.intensity)}</b></span>` : ''}
         ${dec.duration_min ? `<span class="chip">${ico('timer')}<b>${fmt(dec.duration_min)} min</b></span>` : ''}
-        ${dec.time_hint ? `<span class="chip">${ico('clock')}<b>${esc(dec.time_hint)}</b></span>` : ''}
+        ${main && main.time ? `<span class="chip">${ico('clock')}<b>${esc(main.time)}–${esc(main.end)}</b></span>` : (dec.time_hint ? `<span class="chip">${ico('clock')}<b>${esc(dec.time_hint)}</b></span>` : '')}
       </div>
       <p class="reason">${esc(dec.reasoning)}</p>
       ${warnings.map((w) => `<div class="warn">${ico('warn', 'sm')}<span>${esc(w)}</span></div>`).join('')}
-      ${sessionList(session)}
+      ${sessionList(session, d.is_today ? { day: d.day, nr: 1 } : null)}
       <div class="engine"><span>Aktualisiert ${esc(relTime(dec.updated_at))}</span>${d.is_today ? `<span>${d.regenerations_left}× neu planbar</span>` : ''}</div>
       ${d.is_today && hasLyfta && d.lyfta && d.lyfta.configured ? (pushed
         ? `<div class="trophy">${ico('check', 'sm')}<span>In Lyfta angelegt: <b>${esc(pushed.title)}</b> – Programm „dirks3n“</span></div>`
@@ -189,6 +193,19 @@
       ${d.is_today && d.regenerations_left > 0 ? `<button class="btn ghost block" id="decideBtn" style="margin-top:8px">${ico('refresh', 'sm')}Neu planen</button>` : ''}
       ${d.is_today ? `<a class="btn ghost block" href="#/coach" style="margin-top:8px">${ico('chat', 'sm')}Mit dem Coach ändern</a>` : ''}
       ${d.is_today && dec.train && !d.workouts.some((w) => w.type !== 'yoga' && w.duration_min >= 15) ? `<button class="btn ghost block" id="manualDone" style="margin-top:8px">${ico('check', 'sm')}Training erledigt (ohne Uhr)</button>` : ''}
+    </section>${extras.map((x) => extraCard(d, x)).join('')}`;
+  }
+
+  /** Weitere Einheit am selben Tag (z. B. Kraft morgens + Lauf abends) */
+  function extraCard(d, x) {
+    const k = KIND[x.kind] || { icon: 'pulse', cls: '' };
+    return `<section class="card fade-in">
+      <div class="card-head"><div class="card-title">${ico('target', 'sm')}Einheit ${x.nr}</div>${x.time ? `<span class="tag">${esc(x.time)}–${esc(x.end)}</span>` : ''}</div>
+      <div class="plan-top"><div class="kind-ico ${k.cls}">${ico(k.icon)}</div>
+        <div><div class="small muted">${esc(x.kind)}</div><div class="plan-title">${esc(x.focus || x.kind)}</div></div></div>
+      <div class="chips">${x.train ? `<span class="chip">${ico('gauge')}<b>${esc(x.intensity)}</b></span>` : ''}${x.duration_min ? `<span class="chip">${ico('timer')}<b>${fmt(x.duration_min)} min</b></span>` : ''}</div>
+      ${x.reasoning ? `<p class="reason">${esc(x.reasoning)}</p>` : ''}
+      ${sessionList(x.session || [], d.is_today ? { day: d.day, nr: x.nr } : null)}
     </section>`;
   }
 

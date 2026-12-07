@@ -75,13 +75,29 @@ final class Ai
                 return ['ok' => false, 'error' => 'Fotos für diesen Zweck sind im Profil nicht freigegeben'];
             }
         }
+        $system .= "\nSchreibe sachlich und ohne Emojis oder Sonderzeichen-Symbole.";
         if (self::provider() === 'gemini') {
-            return Gemini::structured($purpose, $system, $parts, $schema, $maxTokens);
+            return self::clean(Gemini::structured($purpose, $system, $parts, $schema, $maxTokens));
         }
         $claudeParts = array_map(fn($p) => ($p['type'] ?? '') === 'image'
             ? ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $p['mime'], 'data' => $p['data']]]
             : ['type' => 'text', 'text' => (string)$p['text']], $parts);
-        return Claude::structured($purpose, $system, $claudeParts, $schema, $maxTokens, 'low');
+        return self::clean(Claude::structured($purpose, $system, $claudeParts, $schema, $maxTokens, 'low'));
+    }
+
+    /** Emojis und Bildsymbole aus allen Texten entfernen (die App nutzt nur eigene Linien-Icons) */
+    public static function stripEmoji(string $s): string
+    {
+        $s = (string)preg_replace('/[\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}\x{FE0F}\x{200D}\x{20E3}\x{E0020}-\x{E007F}]/u', '', $s);
+        return (string)preg_replace('/ {2,}/', ' ', $s);
+    }
+
+    private static function clean(array $res): array
+    {
+        if (!empty($res['ok']) && isset($res['data']) && is_array($res['data'])) {
+            array_walk_recursive($res['data'], function (&$v) { if (is_string($v)) $v = self::stripEmoji($v); });
+        }
+        return $res;
     }
 
     /** Profil ohne persönliche Angaben, die die KI nicht braucht (Name) */

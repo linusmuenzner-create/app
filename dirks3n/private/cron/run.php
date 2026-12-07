@@ -28,6 +28,7 @@ function d3_run_cron(string $job): string
 {
     @set_time_limit(150);
     $started = microtime(true);
+    Migrate::run();
     $limit = (int)ini_get('max_execution_time');
     $budget = $limit > 0 ? max(15, $limit - 15) : 120;
     $timeLeft = fn() => $budget - (microtime(true) - $started);

@@ -142,6 +142,31 @@ laufen danach im Hintergrund weiter). Wenn etwas nicht klappt: Punkt notieren un
 - [ ] Nach dem Haupttraining (≥ 15 min, kein Yoga) zeigt die Startseite statt des Plans die **Bewertung** (Score, gut/besser, Belastung, Erholungstipp); der Plan ist aufklappbar.
 - [ ] Ohne Uhr: „Training erledigt (ohne Uhr)“ → Minuten → Startseite zeigt die Bewertung.
 
+## 17. Coach-Zuverlässigkeit – Update 5, Schritt 1
+
+**Automatischer Test (am wichtigsten):**
+- In der App: **Profil → Sicherung & Selbsttest → „Selbsttest starten“**. Es erscheint „31/31 bestanden“.
+  Der Test probiert Tauschen, Verschieben, Löschen, Intensität, zweite Einheit, Fehlerfälle und Rückgängig in einer
+  Probe-Transaktion aus und setzt danach **alles zurück** – deine echten Daten bleiben unberührt.
+- Alternativ per SSH/Terminal: `php private/tests/run.php` (Ausgabe `[OK]`/`[FEHL]`, Rückgabewert 1 bei Fehlern).
+
+**Von Hand im Coach-Chat:**
+1. „Tausch die Kniebeuge gegen Frontkniebeuge“ → Karte „Deine Änderung · Übung getauscht“, darunter
+   „Geprüft: Plan, Kalender und Startseite stimmen“. Auf der Startseite steht die neue Übung.
+2. „Rückgängig“ auf der Karte → alter Plan ist wieder da (auch im Kalender).
+3. „Gib mir Alternativen für Bankdrücken“ → 2–3 Buttons mit Übungen. Antippen = sofort eingeplant, die alte Übung wird
+   künftig nicht mehr eingeplant (in Profil → Training & Coach wieder entfernbar).
+4. „Verschieb das Training auf morgen 18 Uhr“ → heute frei, morgen 18:00 im Kalender.
+5. „Heute zusätzlich 20 min locker laufen“ → zweite Einheit-Karte auf der Startseite mit eigener Uhrzeit.
+6. Etwas Unmögliches („Verschieb Einheit 5“) → rote Antwort „Das konnte ich nicht umsetzen … Es wurde nichts geändert.“
+7. Fragt der Coach von sich aus etwas vor (z. B. „Wäre morgen Oberkörper sinnvoll?“) → Vorschlag mit
+   „Übernehmen / Ablehnen“. Erst nach „Übernehmen“ ändert sich der Plan.
+
+**Startseite:** Pfeil-Symbol neben jeder Übung → Alternativen → antippen → sofort getauscht.
+
+**Sicherungen:** Profil → „Jetzt sichern“ legt eine Datenbank-Sicherung an („Laden“ lädt sie als .sql.gz herunter).
+Vor jedem Datenbank-Umbau macht dirks3n das automatisch (Ordner `private/backups/`, nicht aus dem Internet erreichbar).
+
 ## Wenn etwas nicht klappt
 - Fehlertexte stehen in `private/logs/app.log` und `private/logs/php-error.log` (per FTP herunterladen).
 - Schick mir die letzten Zeilen (ohne Passwörter/Tokens/Schlüssel).

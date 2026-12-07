@@ -31,10 +31,11 @@ try {
 
     // ---------------------------------------------------------------- ab hier Login nötig
     Auth::requireLogin();
+    Migrate::run();
     if ($method !== 'GET') {
         Auth::requireCsrf();
     }
-    if (in_array($action, ['coach_send', 'goal_chat', 'decide', 'ai_test', 'event_save', 'refresh'], true)) {
+    if (in_array($action, ['coach_send', 'goal_chat', 'decide', 'ai_test', 'event_save', 'refresh', 'backup_create', 'selftest'], true)) {
         @set_time_limit(120); // KI-Anfragen können bei Überlastung länger dauern (falls der Server es erlaubt)
     }
     $post = function () use ($method): array {
@@ -193,6 +194,69 @@ try {
         case 'plan_change':
             $b = $post();
             Http::json(['change' => Coach::decide((int)($b['id'] ?? 0), !empty($b['accept'])), 'pending' => Coach::pendingChanges()]);
+
+        case 'plan_undo':
+            $b = $post();
+            Http::json(['change' => PlanOps::undo((string)($b['batch'] ?? '')), 'pending' => Coach::pendingChanges()]);
+
+        case 'plan_ops':
+            // Direkte Änderungen aus der App (Übung tauschen, verschieben, …) – sofort übernommen, mit Rückgängig
+            $b = $post();
+            Http::json(['change' => PlanOps::run((array)($b['ops'] ?? []), 'user', mb_substr((string)($b['reason'] ?? ''), 0, 200)), 'sessions' => Plan::forDay(validDay($b['day'] ?? today()))]);
+
+        case 'plan_day':
+            Http::json(['day' => validDay($_GET['day'] ?? today()), 'sessions' => Plan::forDay(validDay($_GET['day'] ?? today()))]);
+
+        case 'plan_alternatives':
+            $day = validDay($_GET['day'] ?? today());
+            $s = Plan::sessions($day)[max(0, (int)($_GET['session'] ?? 1) - 1)] ?? null;
+            if (!$s) Http::error('Einheit nicht gefunden');
+            Http::json(['options' => Exercises::alternatives((string)($_GET['exercise'] ?? ''), array_column($s['plan']['session'], 'name'), 3)]);
+
+        case 'plan_log':
+            Http::json(['changes' => PlanOps::recent(30)]);
+
+        case 'exercise_choice':
+            $b = $post();
+            Exercises::setPreference(mb_substr(trim((string)($b['name'] ?? '')), 0, 160), (int)($b['pref'] ?? 0));
+            Http::json(['prefs' => Exercises::prefs()]);
+
+        case 'athlete':
+            if ($method === 'POST') {
+                $b = Http::body();
+                $a = (array)Settings::get('athlete', []);
+                if (isset($b['equipment'])) $a['equipment'] = array_values(array_intersect(array_keys(Exercises::EQUIPMENT), (array)$b['equipment']));
+                if (isset($b['locations'])) $a['locations'] = mb_substr(trim((string)$b['locations']), 0, 200);
+                if (isset($b['injuries'])) $a['injuries'] = array_values(array_filter(array_map(fn($x) => mb_substr(trim((string)$x), 0, 160), (array)$b['injuries'])));
+                if (isset($b['facts'])) $a['facts'] = array_values(array_filter(array_map(fn($x) => mb_substr(trim((string)$x), 0, 160), (array)$b['facts'])));
+                Settings::set('athlete', $a);
+                CoachContext::invalidate();
+            }
+            Http::json(['athlete' => (array)Settings::get('athlete', []) + ['equipment' => [], 'locations' => '', 'injuries' => [], 'facts' => []],
+                'equipment_options' => Exercises::EQUIPMENT, 'prefs' => Exercises::prefs()]);
+
+        // ------------------------------------------------------------ Sicherung & Selbsttest
+        case 'backups':
+            Http::json(['backups' => Backup::list(), 'schema_version' => (int)Settings::get('schema_version', 0)]);
+
+        case 'backup_create':
+            $post();
+            $name = Backup::create('manuell');
+            Http::json(['name' => $name, 'backups' => Backup::list()]);
+
+        case 'backup_download':
+            $path = Backup::path((string)($_GET['name'] ?? ''));
+            header('Content-Type: application/gzip');
+            header('Content-Disposition: attachment; filename="' . basename($path) . '"');
+            header('Content-Length: ' . filesize($path));
+            header('Cache-Control: no-store');
+            readfile($path);
+            exit;
+
+        case 'selftest':
+            $post();
+            @set_time_limit(120);
+            Http::json(SelfTest::run());
 
         // ------------------------------------------------------------ Yoga
         case 'yoga':
@@ -674,6 +738,7 @@ function todayPayload(string $day): array
         'football' => Calendar::footballContext($day),
         'football_setup' => $isToday && Calendar::needsFootballSetup(),
         'pending_changes' => Coach::pendingChanges(),
+        'sessions' => Plan::available() ? Plan::forDay($day) : [],
         'yoga' => ['plan' => $dec['details']['yoga'] ?? null, 'streak' => Yoga::streak()],
         'lyfta' => ['configured' => Lyfta::configured(), 'pushed' => $pushed],
         'unread' => Notify::unread(),

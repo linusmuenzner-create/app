@@ -43,8 +43,29 @@ final class Decision
             return $existing;
         }
         [$result, $engine, $ctx] = self::compute($day, $userNote);
+        $result['session'] = Exercises::applySwaps($result['session']);
+        if ($existing) {
+            // „Neu planen“ überschreibt – im Protokoll festhalten (rückgängig machbar)
+            PlanOps::logReplace($day, self::summary($existing), Plan::normalize($result), 'user', $userNote !== '' ? 'Neu geplant: ' . $userNote : 'Neu geplant');
+        }
         self::store($day, $result, $engine, $ctx, $userNote);
+        if (Plan::available()) {
+            // Zweite Einheit vom Tagesplan (z. B. Yoga am Abend) – nur die der KI ersetzen, deine/Coach-Einheiten bleiben
+            Db::run("DELETE FROM d3_plan_extra WHERE day = ? AND origin = 'ai'", [$day]);
+            if (!empty($result['second'])) Plan::put($day, -1, $result['second'], 'ai');
+            try { Plan::syncCalendar($day); } catch (Throwable $e) { app_log('Kalender Training: ' . $e->getMessage()); }
+        }
         return self::get($day);
+    }
+
+    /** Zweite Einheit aus der KI-Antwort (flach: second_kind …) */
+    private static function second(array $d): ?array
+    {
+        $kind = (string)($d['second_kind'] ?? 'keine');
+        if (!in_array($kind, self::KINDS, true) || in_array($kind, ['Ruhetag', 'Fußball'], true) || (int)($d['second_minutes'] ?? 0) < 10) return null;
+        $p = Coach::planFromFlat(['plan_kind' => $kind, 'plan_focus' => $d['second_focus'] ?? '', 'plan_intensity' => 'leicht', 'plan_minutes' => (int)$d['second_minutes'],
+            'plan_time' => $d['second_time'] ?? '', 'plan_items' => (array)($d['second_items'] ?? []), 'reason' => $d['second_reason'] ?? '']);
+        return $p['session'] || in_array($kind, ['Yoga/Mobilität', 'Aktive Erholung'], true) ? $p : null;
     }
 
     /** Plan berechnen, ohne zu speichern (auch für Vorschläge des Coachs) */
@@ -58,6 +79,7 @@ final class Decision
             $ai = self::askAi($ctx, $userNote);
             if ($ai['ok']) {
                 $result = self::sanitize($ai['data']);
+                $result['second'] = self::second((array)$ai['data']);
                 $engine = 'ai';
             } else {
                 $aiError = $ai['error'];
@@ -118,7 +140,7 @@ final class Decision
     {
         $d = new DateTimeImmutable($day);
         $readiness = Readiness::forDay($day);
-        $events = Calendar::eventsForDay($day);
+        $events = array_values(array_filter(Calendar::eventsForDay($day), fn($e) => $e['origin'] !== 'plan'));
         $free = Ics::freeWindows($day, $events);
 
         $workouts = [];
@@ -165,6 +187,8 @@ final class Decision
                 'tomorrow' => array_map(fn($e) => self::eventForPrompt($e), $tomorrowEvents),
                 'free_windows' => $free,
             ],
+            'day_time' => DayPlanner::forPrompt($day),
+            'exercise_prefs' => Exercises::forPrompt(),
         ];
     }
 
@@ -233,8 +257,14 @@ final class Decision
                     'additionalProperties' => false,
                 ],
                 'warnings' => ['type' => 'array', 'items' => ['type' => 'string']],
+                'second_kind' => ['type' => 'string', 'enum' => array_merge(['keine'], self::KINDS)],
+                'second_focus' => ['type' => 'string'],
+                'second_minutes' => ['type' => 'integer'],
+                'second_time' => ['type' => 'string'],
+                'second_items' => ['type' => 'array', 'items' => ['type' => 'string']],
+                'second_reason' => ['type' => 'string'],
             ],
-            'required' => ['train', 'kind', 'focus', 'intensity', 'duration_min', 'time_hint', 'reasoning', 'session', 'yoga', 'warnings'],
+            'required' => ['train', 'kind', 'focus', 'intensity', 'duration_min', 'time_hint', 'reasoning', 'session', 'yoga', 'warnings', 'second_kind', 'second_focus', 'second_minutes', 'second_time', 'second_items', 'second_reason'],
             'additionalProperties' => false,
         ];
     }
@@ -258,6 +288,9 @@ Regeln:
 - study = Lernlast (TMSnat-Vorbereitung hat Priorität): minutes_today/minutes_tomorrow, test_today. Viel Lernen (≥ 150 min) oder Lerntest heute → Training kürzer/leichter und nicht direkt davor, Zeitfenster neben den Lernblöcken wählen; Bewegung zwischen Lernblöcken (Yoga, lockeres Laufen) ist erwünscht.
 - Bei Ruhetag: 1–3 Erholungs-Tipps als block "info".
 - warnings: nur echte Warnhinweise (z. B. Krankheitsanzeichen), sonst leere Liste.
+- day_time (freie Zeit nach Terminen, Wegzeiten, Essen, Puffer): time_hint = konkrete Uhrzeit "HH:MM" in einem free_window; nicht direkt vor Lernblöcken, Lerntests oder Fußball. Insgesamt (Training + Lernen) höchstens max_planned_min verplanen – Puffer lassen.
+- Zweite Einheit am Tag (second_*): nur wenn Bereitschaft gut, Belastung im Rahmen und genug freie Zeit – z. B. Yoga/Mobilität am Abend, lockerer Lauf, kurze Core-Einheit. second_items wie "Name | Detail". Sonst second_kind "keine", second_minutes 0, Rest leer. second_reason: ein kurzer Satz.
+- exercise_prefs: dislike-Übungen nie einplanen; swapped zeigt deine gewählten Ersatzübungen – diese verwenden.
 TXT;
     }
 

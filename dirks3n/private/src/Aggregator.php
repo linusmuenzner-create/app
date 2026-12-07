@@ -17,6 +17,11 @@ final class Aggregator
     private static array $tables = [];
 
     /** Prüft, ob eine Tabelle existiert (falls Update 002 noch nicht eingespielt wurde) */
+    public static function resetTableCache(): void
+    {
+        self::$tables = [];
+    }
+
     public static function hasTable(string $name): bool
     {
         if (!array_key_exists($name, self::$tables)) {

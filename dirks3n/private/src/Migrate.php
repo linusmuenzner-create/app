@@ -1,0 +1,75 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Saubere Datenbank-Updates: nummerierte Schritte, jeder genau einmal.
+ * Vor dem ersten fälligen Schritt wird automatisch eine Sicherung angelegt (private/backups/).
+ * Bestehende Daten werden nie gelöscht – nur Tabellen/Spalten ergänzt.
+ */
+final class Migrate
+{
+    public const LATEST = 1;
+    private static bool $checked = false;
+
+    public static function run(): array
+    {
+        if (self::$checked) return [];
+        self::$checked = true;
+        $cur = (int)Settings::get('schema_version', 0);
+        if ($cur >= self::LATEST) return [];
+        $done = [];
+        try {
+            Backup::create('vor-update-' . self::LATEST);
+        } catch (Throwable $e) {
+            app_log('Sicherung vor Migration fehlgeschlagen: ' . $e->getMessage());
+            return []; // ohne Sicherung kein Umbau
+        }
+        for ($v = $cur + 1; $v <= self::LATEST; $v++) {
+            self::step($v);
+            Settings::set('schema_version', $v);
+            $done[] = $v;
+            app_log("Datenbank-Update $v ausgeführt");
+        }
+        Aggregator::resetTableCache();
+        return $done;
+    }
+
+    private static function step(int $v): void
+    {
+        switch ($v) {
+            case 1: // Update 5: mehrere Einheiten pro Tag, Änderungsprotokoll mit Rückgängig + Prüfung
+                Db::run("CREATE TABLE IF NOT EXISTS d3_plan_extra (
+                    id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                    day DATE NOT NULL,
+                    origin VARCHAR(10) NOT NULL DEFAULT 'coach',
+                    plan_json MEDIUMTEXT NOT NULL,
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    PRIMARY KEY (id), KEY idx_day (day)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+                self::addColumn('d3_plan_changes', 'batch', "VARCHAR(16) NULL AFTER id");
+                self::addColumn('d3_plan_changes', 'op', "VARCHAR(20) NOT NULL DEFAULT 'set_plan' AFTER batch");
+                self::addColumn('d3_plan_changes', 'slot', "INT NOT NULL DEFAULT 0 AFTER day");
+                self::addColumn('d3_plan_changes', 'verify_json', "TEXT NULL");
+                self::addColumn('d3_plan_changes', 'undone_at', "DATETIME NULL");
+                self::addIndex('d3_plan_changes', 'idx_batch', '(batch)');
+                break;
+        }
+    }
+
+    public static function hasColumn(string $table, string $col): bool
+    {
+        return (int)Db::value('SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?', [$table, $col]) > 0;
+    }
+
+    private static function addColumn(string $table, string $col, string $def): void
+    {
+        if (!self::hasColumn($table, $col)) Db::run("ALTER TABLE `$table` ADD COLUMN `$col` $def");
+    }
+
+    private static function addIndex(string $table, string $name, string $cols): void
+    {
+        $has = (int)Db::value('SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?', [$table, $name]);
+        if (!$has) Db::run("ALTER TABLE `$table` ADD INDEX `$name` $cols");
+    }
+}

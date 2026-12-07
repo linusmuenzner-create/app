@@ -40,10 +40,12 @@
     $app.innerHTML = topbar() + '<div class="skeleton" style="height:120px"></div>';
     const d = await api('coach');
     const weekly = location.hash.includes('woche');
+    const inChat = new Set(d.messages.flatMap((m) => (m.changes || []).map((c) => c.batch)));
+    const top = d.pending.filter((c) => !inChat.has(c.batch)); // Vorschläge, die schon im Chat stehen, nicht doppelt zeigen
     $app.innerHTML = `${topbar()}
       <header class="header fade-in"><div><div class="eyebrow">Kalender · Plan · Fragen</div><h1>Coach<span class="accent">.</span></h1></div>
         <button class="btn ghost sm" id="resetCoach">Neu beginnen</button></header>
-      ${d.pending.length ? `<section class="card">${d.pending.map((c) => changeCard(c)).join('')}</section>` : ''}
+      ${top.length ? `<section class="card">${top.map((c) => changeCard(c)).join('')}</section>` : ''}
       <div class="chat" id="chat"></div>
       ${composer(d.ai ? 'z. B. „Samstag 15 Uhr Spiel, Donnerstag kein Training“' : (d.ai_reason || 'KI nicht verfügbar'), d.ai)}`;
     draw(d.messages);
@@ -57,14 +59,25 @@
     const chat = document.getElementById('chat');
     if (!chat) return;
     chat.innerHTML = messages.map((m) => {
-      let html = `<div class="msg ${m.role === 'user' ? 'user' : 'assistant'}">${esc(m.content)}</div>`;
+      let html = `<div class="msg ${m.role === 'user' ? 'user' : 'assistant'}${(m.errors || []).length ? ' err' : ''}">${esc(m.content)}</div>`;
       const extra = (m.events || []).map((e) => e.action === 'rerated' ? `<a class="evnote" href="#/training/w/${e.workout_id}">${ico('trophy', 'sm')}<span>Neu bewertet: <b>${esc(e.title)}</b></span></a>`
         : e.action === 'moved' ? `<div class="evnote">${ico('calendar', 'sm')}<span>Lernblock verschoben: <b>${esc(e.title)}</b> · ${esc(e.start_at)}</span></div>` : `<div class="evnote">${ico(e.action === 'deleted' ? 'trash' : 'calendar', 'sm')}<span>${e.action === 'deleted' ? 'Gelöscht' : 'Eingetragen'}: <b>${esc(e.title)}</b> · ${esc(dayLabel(e.start_at.slice(0, 10), { weekday: 'short', day: 'numeric', month: 'numeric' }))} ${esc(e.start_at.slice(11, 16))}${e.repeat ? ' · jede Woche' : ''}</span></div>`).join('')
-        + (m.changes || []).map((c) => changeCard(c)).join('');
+        + (m.changes || []).map((c) => changeCard(c)).join('')
+        + (m.swap && m.swap.options ? `<div class="swapbox"><div class="small secondary">Statt <b>${esc(m.swap.exercise)}</b>:</div><div class="opt-list">${m.swap.options.map((o) =>
+          `<button class="opt" data-swap='${esc(JSON.stringify({ day: m.swap.day, session: m.swap.session, exercise: m.swap.exercise, new: o.name }))}'><b>${esc(o.name)}</b><span class="small muted">${esc(o.equipment || '')}${o.known ? ' · schon gemacht' : ''}${o.disliked ? ' · früher abgelehnt' : ''}</span></button>`).join('')}</div></div>` : '');
       if (extra) html += `<div class="msg-extra">${extra}</div>`;
       return html;
     }).join('');
     bindChanges(chat, renderCoach);
+    chat.querySelectorAll('[data-swap]').forEach((b) => b.addEventListener('click', async () => {
+      const o = JSON.parse(b.dataset.swap);
+      b.disabled = true;
+      try {
+        await post('plan_ops', { day: o.day, reason: 'Im Coach-Chat ausgewählt', ops: [{ type: 'swap_exercise', day: o.day, session: o.session, exercise: o.exercise, new: o.new, remember: true }] });
+        toast(`${o.new} ist eingeplant`);
+        renderCoach();
+      } catch (e) { toast(e.message, 6000); b.disabled = false; }
+    }));
     if (!messages.some((m) => m.role === 'user')) {
       chat.insertAdjacentHTML('beforeend', `<div class="quick">${['Diese Woche: Di + Do Training 19 Uhr, Sa 15 Uhr Spiel', 'Heute lieber locker', 'Ich habe heute nur 30 Minuten', 'Was steht diese Woche an?'].map((q) => `<button type="button" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`);
       chat.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => { const i = document.getElementById('chatIn'); i.value = b.dataset.q; i.focus(); }));

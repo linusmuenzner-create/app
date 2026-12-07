@@ -1,0 +1,199 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Automatische Tests der wichtigsten Coach-/Planabläufe – direkt auf deinem Server, ohne KI.
+ * Alles läuft in einer Datenbank-Transaktion, die am Ende zurückgerollt wird: deine Daten bleiben unverändert.
+ * Start: Profil → „Selbsttest“  oder  php private/tests/run.php
+ */
+final class SelfTest
+{
+    private static array $results = [];
+
+    public static function run(): array
+    {
+        Migrate::run();
+        self::$results = [];
+        PlanOps::$quiet = true;
+        $d1 = now()->modify('+2 days')->format('Y-m-d');
+        $d2 = now()->modify('+3 days')->format('Y-m-d');
+        $started = microtime(true);
+        Db::begin();
+        try {
+            self::scenarios($d1, $d2);
+        } catch (Throwable $e) {
+            self::check('Unerwarteter Fehler', false, $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
+        } finally {
+            Db::rollBack(); // nichts bleibt gespeichert
+            PlanOps::$quiet = false;
+            DayPlanner::clearCache();
+            CoachContext::invalidate();
+        }
+        $ok = !in_array(false, array_column(self::$results, 'ok'), true);
+        return ['ok' => $ok, 'passed' => count(array_filter(self::$results, fn($r) => $r['ok'])), 'total' => count(self::$results),
+            'seconds' => round(microtime(true) - $started, 2), 'results' => self::$results, 'note' => 'Testdaten wurden nach dem Test vollständig zurückgesetzt.'];
+    }
+
+    private static function check(string $name, bool $ok, string $detail = ''): void
+    {
+        self::$results[] = ['name' => $name, 'ok' => $ok, 'detail' => $detail];
+    }
+
+    private static function basePlan(string $time = '17:00'): array
+    {
+        return Coach::planFromFlat(['plan_kind' => 'Kraft', 'plan_focus' => 'Oberkörper', 'plan_intensity' => 'mittel', 'plan_minutes' => 60, 'plan_time' => $time,
+            'plan_items' => ['Squat | 4 × 6–8', 'Bench Press | 3 × 8–10', 'Bent Over Row | 3 × 8–10', 'Plank | 3 × 45 s'], 'reason' => 'Testplan']);
+    }
+
+    private static function names(string $day, int $nr = 1): array
+    {
+        $s = Plan::sessions($day)[$nr - 1] ?? null;
+        return $s ? array_column($s['plan']['session'], 'name') : [];
+    }
+
+    private static function calCount(string $day): int
+    {
+        return (int)Db::value("SELECT COUNT(*) FROM d3_calendar_events WHERE origin = 'plan' AND uid LIKE ?", ["plan-$day-%"]);
+    }
+
+    private static function calTime(string $day, int $slot = 0): ?string
+    {
+        $v = Db::value("SELECT start_at FROM d3_calendar_events WHERE origin = 'plan' AND uid = ?", [Plan::uid($day, $slot)]);
+        return $v ? substr((string)$v, 11, 5) : null;
+    }
+
+    private static function reset(string ...$days): void
+    {
+        foreach ($days as $d) {
+            Db::run('DELETE FROM d3_plan_extra WHERE day = ?', [$d]);
+            Db::run('DELETE FROM d3_decisions WHERE day = ?', [$d]);
+            Db::run("DELETE FROM d3_calendar_events WHERE origin = 'plan' AND uid LIKE ?", ["plan-$d-%"]);
+        }
+    }
+
+    private static function setup(string $d1, string $d2): void
+    {
+        self::reset($d1, $d2);
+        Plan::put($d1, 0, self::basePlan(), 'ai');
+        Plan::syncCalendar($d1);
+    }
+
+    private static function scenarios(string $d1, string $d2): void
+    {
+        $orig = Plan::fingerprint(self::basePlan());
+
+        // 1) Übung tauschen
+        self::setup($d1, $d2);
+        $b = PlanOps::run([['op' => 'swap_exercise', 'day' => $d1, 'session' => 1, 'exercise' => 'bench press', 'new' => 'Dumbbell Bench Press', 'remember' => false]], 'user');
+        $n = self::names($d1);
+        $item = Plan::sessions($d1)[0]['plan']['session'][1] ?? [];
+        self::check('Übung tauschen: neue Übung im Plan', in_array('Dumbbell Bench Press', $n, true) && !in_array('Bench Press', $n, true), implode(', ', $n));
+        self::check('Übung tauschen: andere Übungen bleiben (4 Stück)', count($n) === 4 && $n[0] === 'Squat' && $n[2] === 'Bent Over Row');
+        self::check('Übung tauschen: Sätze/Wdh. übernommen', ($item['sets'] ?? 0) === 3 && ($item['reps_min'] ?? 0) === 8, json_encode(['sets' => $item['sets'] ?? null, 'reps' => $item['reps_min'] ?? null]));
+        self::check('Übung tauschen: Nachprüfung (Plan + Kalender) ok', !empty($b['verify']['ok']), self::fails($b));
+        PlanOps::undo($b['batch']);
+        self::check('Übung tauschen: Rückgängig stellt Original her', Plan::fingerprint(Plan::get($d1, 0)) === $orig);
+
+        // 2) Einheit verschieben (anderer Tag, feste Uhrzeit)
+        self::setup($d1, $d2);
+        $b = PlanOps::run([['op' => 'move_session', 'day' => $d1, 'session' => 1, 'to_day' => $d2, 'time' => '18:00']], 'user');
+        $src = Plan::get($d1, 0);
+        $dst = Plan::sessions($d2)[0]['plan'] ?? null;
+        self::check('Verschieben: Ursprungstag ohne Training', $src !== null && !$src['train']);
+        self::check('Verschieben: Zieltag hat die Einheit', $dst && $dst['kind'] === 'Kraft' && count($dst['session']) === 4);
+        self::check('Verschieben: Kalender Zieltag 18:00, Ursprungstag leer', self::calTime($d2) === '18:00' && self::calCount($d1) === 0, 'Ziel ' . (self::calTime($d2) ?? '–') . ', Ursprung ' . self::calCount($d1));
+        self::check('Verschieben: Nachprüfung ok', !empty($b['verify']['ok']), self::fails($b));
+        PlanOps::undo($b['batch']);
+        self::check('Verschieben: Rückgängig – Plan und Kalender wie vorher',
+            Plan::fingerprint(Plan::get($d1, 0)) === $orig && Plan::get($d2, 0) === null && self::calTime($d1) === '17:00' && self::calCount($d2) === 0);
+
+        // 3) Einheit löschen
+        self::setup($d1, $d2);
+        $b = PlanOps::run([['op' => 'delete_session', 'day' => $d1, 'session' => 1, 'reason' => 'Test']], 'user');
+        self::check('Löschen: kein Training mehr, Kalender frei', !Plan::get($d1, 0)['train'] && self::calCount($d1) === 0);
+        self::check('Löschen: Nachprüfung ok', !empty($b['verify']['ok']), self::fails($b));
+        PlanOps::undo($b['batch']);
+        self::check('Löschen: Rückgängig', Plan::fingerprint(Plan::get($d1, 0)) === $orig && self::calCount($d1) === 1);
+
+        // 4) Intensität ändern
+        self::setup($d1, $d2);
+        $b = PlanOps::run([['op' => 'set_intensity', 'day' => $d1, 'session' => 1, 'intensity' => 'hart', 'minutes' => 70]], 'user');
+        $p = Plan::get($d1, 0);
+        self::check('Intensität: hart, 70 min, Sätze +1', $p['intensity'] === 'hart' && $p['duration_min'] === 70 && ($p['session'][0]['sets'] ?? 0) === 5,
+            $p['intensity'] . ', ' . $p['duration_min'] . ' min, Squat ' . ($p['session'][0]['sets'] ?? '?') . ' Sätze');
+        self::check('Intensität: Nachprüfung ok', !empty($b['verify']['ok']), self::fails($b));
+
+        // 5) Zweite Einheit hinzufügen
+        self::setup($d1, $d2);
+        $b = PlanOps::run([['op' => 'add_session', 'day' => $d1, 'kind' => 'Yoga/Mobilität', 'focus' => 'Hüfte', 'intensity' => 'leicht', 'minutes' => 20, 'time' => '20:30',
+            'items' => ['Hüftbeuger-Dehnung | 2 min je Seite', 'Taube | 2 min je Seite']]], 'user');
+        $ss = Plan::sessions($d1);
+        self::check('Zweite Einheit: 2 Einheiten am Tag', count($ss) === 2 && $ss[1]['plan']['kind'] === 'Yoga/Mobilität');
+        self::check('Zweite Einheit: 2 Kalendereinträge (17:00 + 20:30)', self::calCount($d1) === 2 && ($ss[1]['time'] ?? '') === '20:30', 'Einträge: ' . self::calCount($d1));
+        self::check('Zweite Einheit: Nachprüfung ok', !empty($b['verify']['ok']), self::fails($b));
+        PlanOps::undo($b['batch']);
+        self::check('Zweite Einheit: Rückgängig entfernt sie', count(Plan::sessions($d1)) === 1 && self::calCount($d1) === 1);
+
+        // 6) Ungültige Änderung → nichts gespeichert, klare Meldung
+        self::setup($d1, $d2);
+        $before = (int)Db::value('SELECT COUNT(*) FROM d3_plan_changes');
+        $msg = '';
+        try {
+            PlanOps::run([
+                ['op' => 'set_intensity', 'day' => $d1, 'session' => 1, 'intensity' => 'leicht'],
+                ['op' => 'swap_exercise', 'day' => $d1, 'session' => 1, 'exercise' => 'Kreuzheben am Seil', 'new' => 'Deadlift'],
+            ], 'user');
+        } catch (InvalidArgumentException $e) {
+            $msg = $e->getMessage();
+        }
+        self::check('Fehler: klare Meldung statt „erledigt“', $msg !== '' && str_contains($msg, 'steht nicht im Plan'), $msg);
+        self::check('Fehler: alles oder nichts (auch die gültige Änderung nicht gespeichert)',
+            Plan::fingerprint(Plan::get($d1, 0)) === $orig && (int)Db::value('SELECT COUNT(*) FROM d3_plan_changes') === $before);
+        $msg = '';
+        try { PlanOps::run([['op' => 'set_plan', 'day' => $d1, 'kind' => 'Kraft', 'items' => []]], 'user'); } catch (InvalidArgumentException $e) { $msg = $e->getMessage(); }
+        self::check('Fehler: Kraft ohne Übungen wird abgelehnt', $msg !== '', $msg);
+        $msg = '';
+        try { PlanOps::run([['op' => 'move_session', 'day' => $d1, 'session' => 1, 'to_day' => now()->modify('-1 day')->format('Y-m-d')]], 'user'); } catch (InvalidArgumentException $e) { $msg = $e->getMessage(); }
+        self::check('Fehler: Verschieben in die Vergangenheit abgelehnt', $msg !== '', $msg);
+
+        // 7) Vorschlag vom Coach: erst nach Bestätigung im Plan
+        self::setup($d1, $d2);
+        $b = PlanOps::run([['op' => 'set_intensity', 'day' => $d1, 'session' => 1, 'intensity' => 'leicht', 'reason' => 'HRV niedrig']], 'coach');
+        self::check('Vorschlag: Plan bleibt bis zur Bestätigung gleich', $b['status'] === 'proposed' && Plan::fingerprint(Plan::get($d1, 0)) === $orig);
+        $b = PlanOps::decide($b['id'], true);
+        self::check('Vorschlag: nach Bestätigung übernommen + geprüft', Plan::get($d1, 0)['intensity'] === 'leicht' && !empty($b['verify']['ok']), self::fails($b));
+
+        // 8) Mehrere Änderungen in einem Schritt + Startseite (heute)
+        $t = today();
+        self::reset($t);
+        Plan::put($t, 0, self::basePlan('23:30'), 'ai');
+        $b = PlanOps::run([
+            ['op' => 'swap_exercise', 'day' => $t, 'session' => 1, 'exercise' => 'Squat', 'new' => 'Goblet Squat | 3 × 10', 'remember' => false],
+            ['op' => 'set_time', 'day' => $t, 'session' => 1, 'time' => '23:45'],
+        ], 'user');
+        $home = array_column(array_filter($b['verify']['checks'] ?? [], fn($c) => $c['area'] === 'startseite'), 'ok');
+        self::check('Mehrere Änderungen: beide übernommen', in_array('Goblet Squat', self::names($t), true) && Plan::get($t, 0)['time_hint'] === '23:45');
+        self::check('Startseite (heute) zeigt die Änderung', $home && !in_array(false, $home, true), self::fails($b));
+
+        // 9) Kontextpaket für den Coach
+        $ctx = CoachContext::build(true);
+        $size = strlen(json_encode($ctx, JSON_UNESCAPED_UNICODE));
+        self::check('Coach-Kontext: Woche, Einheiten und letzte Änderungen enthalten', isset($ctx['week'][0]['day']) && !empty($ctx['recent_changes']), round($size / 1024, 1) . ' KB');
+        self::check('Coach-Kontext: klein genug (< 24 KB)', $size < 24000, round($size / 1024, 1) . ' KB');
+
+        // 10) Freie Zeit: Puffer bleibt
+        $plannable = DayPlanner::plannableMinutes($d1);
+        $free = array_sum(array_map(fn($w) => $w[1] - $w[0], DayPlanner::free($d1, [], 20, false, false)));
+        self::check('Freie Zeit: mind. 20 % bleiben unverplant', $free === 0 || $plannable <= $free * 0.8 + 1, "frei $free min, verplanbar $plannable min");
+
+        // 11) Alternativen für eine Übung
+        $alt = Exercises::alternatives('Bench Press', ['Squat'], 3);
+        $pats = array_unique(array_column($alt, 'pattern'));
+        self::check('Alternativen: 2–3 Übungen mit gleichem Bewegungsmuster', count($alt) >= 2 && count($pats) === 1, implode(', ', array_column($alt, 'name')));
+    }
+
+    private static function fails(array $b): string
+    {
+        return implode('; ', array_column(array_filter((array)($b['verify']['checks'] ?? []), fn($c) => !$c['ok']), 'text'));
+    }
+}

@@ -87,7 +87,7 @@ final class Calendar
             'start_at' => $e['start_at'], 'end_at' => $e['end_at'], 'all_day' => (int)$e['all_day'],
             'category' => isset(self::CATEGORIES[$cat]) ? $cat : 'termin', 'notes' => (string)($e['notes'] ?? ''),
             'repeat_weekly' => (int)($e['repeat_weekly'] ?? 0), 'repeat_until' => $e['repeat_until'] ?? null,
-            'editable' => !in_array($e['origin'], ['ics', 'study'], true),
+            'editable' => !in_array($e['origin'], ['ics', 'study', 'plan'], true),
         ];
     }
 
@@ -150,6 +150,10 @@ final class Calendar
      */
     private static function afterChange(string $day, string $category): void
     {
+        if (class_exists('CoachContext')) CoachContext::invalidate();
+        if (Plan::available() && $day >= today()) {
+            try { Plan::syncCalendar($day); } catch (Throwable $e) { app_log('Kalender-Abgleich Training: ' . $e->getMessage()); }
+        }
         if (!in_array($category, ['football_match', 'football_training', 'sport'], true)) return;
         foreach ([today(), now()->modify('+1 day')->format('Y-m-d')] as $d) {
             // Spiel morgen betrifft auch heute (MD-1)
@@ -292,7 +296,11 @@ final class Calendar
             $decisions[$r['day']] = $r + ['train' => (bool)$r['train']];
         }
         $changes = [];
-        foreach (Db::all('SELECT * FROM d3_plan_changes WHERE day >= ? AND day < ? ORDER BY id', [$m->format('Y-m-d'), $sun->format('Y-m-d')]) as $c) {
+        $seen = [];
+        foreach (Db::all("SELECT * FROM d3_plan_changes WHERE day >= ? AND day < ? AND status <> 'rejected' ORDER BY id", [$m->format('Y-m-d'), $sun->format('Y-m-d')]) as $c) {
+            $key = $c['day'] . '|' . ($c['batch'] ?? ('id' . $c['id']));
+            if (isset($seen[$key])) continue;
+            $seen[$key] = true;
             $changes[$c['day']][] = Coach::presentChange($c);
         }
         $workouts = [];

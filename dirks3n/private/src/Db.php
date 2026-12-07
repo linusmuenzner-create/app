@@ -23,6 +23,30 @@ final class Db
         return self::$pdo;
     }
 
+    private static int $depth = 0;
+
+    /** Transaktion starten (verschachtelbar über Savepoints, z. B. Selbsttest um eine Änderung herum) */
+    public static function begin(): void
+    {
+        if (self::$depth === 0) self::pdo()->beginTransaction();
+        else self::pdo()->exec('SAVEPOINT sp' . self::$depth);
+        self::$depth++;
+    }
+
+    public static function commit(): void
+    {
+        self::$depth = max(0, self::$depth - 1);
+        if (self::$depth === 0) self::pdo()->commit();
+        else self::pdo()->exec('RELEASE SAVEPOINT sp' . self::$depth);
+    }
+
+    public static function rollBack(): void
+    {
+        self::$depth = max(0, self::$depth - 1);
+        if (self::$depth === 0) { if (self::pdo()->inTransaction()) self::pdo()->rollBack(); }
+        else self::pdo()->exec('ROLLBACK TO SAVEPOINT sp' . self::$depth);
+    }
+
     public static function run(string $sql, array $params = []): PDOStatement
     {
         $st = self::pdo()->prepare($sql);

@@ -127,3 +127,22 @@ Tabs unten: **Heute · Training · Yoga · Kalender · Statistik**. Oben rechts:
 | Lernplan der Woche | 1× pro Woche |
 | Sonntags-Planung (Termine erkennen) | 1 pro Eingabe |
 | Bewertung: Zweitmeinung | nur bei Widerspruch |
+| Coach: ungültige Befehle | höchstens 1 automatische Wiederholung |
+| Übungs-Alternativen, Prüfung, Rückgängig | 0 (rechnet dirks3n selbst) |
+
+## Coach-Zuverlässigkeit (Update 5)
+- **PlanOps.php** – jede Planänderung ist ein Befehl (`set_plan`, `swap_exercise`, `move_session`, `delete_session`,
+  `set_intensity`, `add_session`, `set_time`). Ablauf: prüfen → im Speicher durchspielen → in einer Datenbank-Transaktion
+  speichern (alles oder nichts) → Kalender abgleichen → **Nachprüfung** (Plan, Kalender, Startseite). Jede Änderung
+  steht mit alt/neu/Grund/Zeit in `d3_plan_changes` und lässt sich rückgängig machen.
+- **Plan.php** – ein Tag kann mehrere Einheiten haben (Haupteinheit + bis zu 2 weitere in `d3_plan_extra`), jede mit
+  Kalendereintrag und Uhrzeit.
+- **DayPlanner.php** – schätzt die freie Zeit: Schlaf (aus deinen Daten), Essen, Hygiene, Wegzeiten, Puffer;
+  mindestens 20 % der freien Zeit bleiben unverplant.
+- **Exercises.php** – Bewegungsmuster, Alternativen (gleiches Muster, deine Geräte, keine abgelehnten Übungen),
+  gemerkte Vorlieben.
+- **CoachContext.php** – das kleine Kontextpaket (ca. 7 KB) für den Coach: Ziele, Geräte, Verletzungen, Trends,
+  Training, Lernstand, Woche, letzte Änderungen.
+- **Backup.php / Migrate.php** – vor jedem Datenbank-Umbau automatische Sicherung; Umbauten sind nummeriert
+  (`schema_version`) und laufen genau einmal.
+- **SelfTest.php** + `private/tests/run.php` – automatischer Test aller Änderungsarten (Profil → Selbsttest).

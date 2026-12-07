@@ -20,12 +20,16 @@ final class Coach
         return array_reverse(array_map(function ($r) {
             $meta = $r['meta_json'] ? json_decode($r['meta_json'], true) : null;
             $changes = [];
-            foreach ((array)($meta['change_ids'] ?? []) as $cid) {
+            foreach ((array)($meta['batches'] ?? []) as $b) {
+                $x = PlanOps::batch((string)$b);
+                if ($x) $changes[] = $x;
+            }
+            foreach ((array)($meta['change_ids'] ?? []) as $cid) { // ältere Nachrichten
                 $c = Db::one('SELECT * FROM d3_plan_changes WHERE id = ?', [(int)$cid]);
-                if ($c) $changes[] = self::presentChange($c);
+                if ($c) $changes[] = $c['batch'] ? PlanOps::batch((string)$c['batch']) : self::presentChange($c);
             }
             return ['id' => (int)$r['id'], 'role' => $r['role'], 'content' => $r['content'], 'at' => $r['created_at'],
-                'events' => $meta['events'] ?? [], 'changes' => $changes];
+                'events' => $meta['events'] ?? [], 'changes' => $changes, 'swap' => $meta['swap'] ?? null, 'errors' => $meta['errors'] ?? []];
         }, $rows));
     }
 
@@ -33,8 +37,8 @@ final class Coach
     {
         $wd = (int)now()->format('N');
         return $wd === 7
-            ? 'Hi! Es ist Sonntag – lass uns die neue Woche planen. Welche Trainings, Spiele und Termine stehen an?'
-            : 'Hi, ich bin dein Coach. Sag mir einfach, was ansteht („Donnerstag 19 Uhr Training, Samstag 15 Uhr Spiel“) oder was du ändern möchtest („heute lieber Laufen statt Kraft“).';
+            ? 'Es ist Sonntag. Lass uns die neue Woche planen: Welche Termine, Spiele und Trainings stehen an?'
+            : 'Ich bin dein Coach und kenne Plan, Kalender, Lernstand und Erholung. Sag mir, was ansteht oder was du ändern willst, z. B. „Tausch die Kniebeuge“, „Verschieb Kraft auf morgen 18 Uhr“ oder „Heute noch 20 min Yoga dazu“.';
     }
 
     public static function reset(): void
@@ -44,58 +48,77 @@ final class Coach
 
     // ------------------------------------------------------------------ Chat
 
+    /** Ein Gespräch: Gemini liefert NUR strukturierte Befehle; PHP prüft, führt aus (Transaktion), prüft nach. */
     public static function send(string $text): array
     {
         $text = trim(mb_substr($text, 0, 1500));
         if ($text === '') throw new InvalidArgumentException('Bitte schreib etwas.');
-        if (!Ai::available()) throw new InvalidArgumentException('Der Coach ist gerade nicht verfügbar: ' . Ai::unavailableReason() . '. Termine kannst du im Kalender direkt eintragen.');
+        if (!Ai::available()) throw new InvalidArgumentException('Der Coach ist gerade nicht verfügbar: ' . Ai::unavailableReason() . '. Änderungen gehen auch direkt im Training-Tab und im Kalender.');
         self::store('user', $text, null);
-        $payload = [
-            'now' => now()->format('Y-m-d H:i') . ' (' . Calendar::WEEKDAYS[(int)now()->format('N')] . ')',
-            'week' => self::weekForPrompt(),
-            'today_plan' => self::planForPrompt(today()),
-            'tomorrow_plan' => self::planForPrompt(now()->modify('+1 day')->format('Y-m-d')),
-            'readiness' => array_intersect_key(Readiness::forDay(today()), ['score' => 1, 'label' => 1]),
-            'goals' => Goals::forPrompt(),
-            'football' => Calendar::football(),
-            'recent_workouts' => array_map(fn($t) => ['id' => $t['id'], 'day' => $t['day'], 'start' => $t['start'], 'activity' => $t['activity'], 'min' => $t['duration_min'], 'score' => $t['score'], 'rpe' => $t['rpe']],
-                array_slice(Analysis::trainings(now()->modify('-7 days')->format('Y-m-d'), now()->modify('+1 day')->format('Y-m-d')), 0, 10)),
-            'chat' => self::transcript(),
-        ];
-        $res = Ai::structured('coach', self::systemPrompt(), [['type' => 'text', 'text' => json_encode($payload, JSON_UNESCAPED_UNICODE)]], self::schema(), 6000);
+        $payload = ['now' => now()->format('Y-m-d H:i') . ' (' . Calendar::WEEKDAYS[(int)now()->format('N')] . ')', 'context' => CoachContext::build(true), 'chat' => self::transcript()];
+        $parts = [['type' => 'text', 'text' => json_encode($payload, JSON_UNESCAPED_UNICODE)]];
+        $res = Ai::structured('coach', self::systemPrompt(), $parts, self::schema(), 6000);
         if (!$res['ok']) {
             Db::run('DELETE FROM d3_chat_messages WHERE thread = ? ORDER BY id DESC LIMIT 1', [self::THREAD]);
-            throw new InvalidArgumentException('Der Coach ist gerade nicht erreichbar (' . $res['error'] . ').');
+            throw new InvalidArgumentException(self::friendlyError((string)$res['error']));
         }
-        $d = $res['data'];
-        [$events, $changeIds, $notes] = self::applyActions((array)($d['actions'] ?? []));
-        $reply = mb_substr((string)($d['reply'] ?? ''), 0, 2000);
-        if ($notes) $reply .= "\n\n" . implode("\n", $notes);
-        self::store('assistant', $reply, ['events' => $events, 'change_ids' => $changeIds]);
+        $out = self::execute($res['data']);
+        // Einmal nachbessern lassen, wenn ein Befehl ungültig war (statt „erledigt“ zu behaupten)
+        if ($out['errors'] && !$out['done']) {
+            $parts[] = ['type' => 'text', 'text' => 'Deine Befehle waren ungültig: ' . implode(' | ', $out['errors']) . ' Korrigiere sie (Feldnamen, Tag, Einheit-Nr., Übungsname genau wie im Plan) oder frage nach, wenn etwas unklar ist.'];
+            $retry = Ai::structured('coach', self::systemPrompt(), $parts, self::schema(), 6000);
+            if ($retry['ok']) {
+                $out2 = self::execute($retry['data']);
+                if ($out2['done'] || !$out2['errors']) $out = $out2;
+            }
+        }
+        $reply = mb_substr(trim((string)($out['reply'] ?? '')), 0, 2000);
+        if ($out['errors']) {
+            $reply = ($out['done'] ? $reply . "\n\n" : '') . 'Das konnte ich nicht umsetzen: ' . implode(' ', $out['errors']) . ($out['done'] ? '' : ' Es wurde nichts geändert.');
+        }
+        foreach ($out['batches'] as $b) {
+            $v = PlanOps::batch($b)['verify'] ?? null;
+            if ($v && !$v['ok']) $reply .= "\n\nAchtung, Nachprüfung: " . implode('; ', array_column(array_filter($v['checks'], fn($c) => !$c['ok']), 'text')) . '.';
+        }
+        self::store('assistant', $reply !== '' ? $reply : 'Erledigt.', ['events' => $out['events'], 'batches' => $out['batches'], 'swap' => $out['swap'], 'errors' => $out['errors']]);
+        CoachContext::invalidate();
         return self::messages();
+    }
+
+    private static function friendlyError(string $e): string
+    {
+        if (preg_match('/429|quota|limit|RESOURCE_EXHAUSTED/i', $e)) return 'Das KI-Kontingent ist gerade aufgebraucht (kostenloser Gemini-Tarif). Versuch es in ein paar Minuten nochmal – Änderungen gehen auch direkt im Training-Tab.';
+        if (preg_match('/503|overload|UNAVAILABLE|500|502|504/i', $e)) return 'Gemini ist gerade überlastet. Ich habe es mehrmals versucht – bitte gleich nochmal senden.';
+        return 'Der Coach ist gerade nicht erreichbar (' . $e . ').';
     }
 
     private static function systemPrompt(): string
     {
+        $ops = implode(', ', PlanOps::OPS);
         return <<<TXT
-Du bist der Coach in der Fitness-App "dirks3n" (Deutsch, du-Form, kurz und freundlich, max. 4 Sätze).
-Du kennst den Kalender der Woche (week: Tage mit Terminen; Termine mit id und editable), den Plan von heute/morgen und die Ziele.
-Aufgaben:
-1) Termine eintragen: Nennt der Nutzer Trainings, Spiele oder Termine, lege sie mit action "add_event" an (day YYYY-MM-DD, from/to HH:MM, title, category: football_match | football_training | sport | termin | other, repeat_weekly true nur bei "jede Woche"/"immer"). Ohne Endzeit: to "" (Training 90 min, Spiel 120 min). Relative Angaben ("Donnerstag") auf das nächste passende Datum ab now beziehen. Doppelte Termine (gleicher Tag, Uhrzeit, Kategorie) nicht erneut anlegen.
-2) Termine löschen: "delete_event" mit event_id (nur editable).
-3) Plan ändern: "change_plan" mit day, plan_kind, plan_focus, plan_intensity, plan_minutes, plan_time ("18:00") und plan_items = Liste "Name | Detail" (Kraft: "Squat | 4 × 6–8", englische Lyfta-Namen, kein Gewicht; Lauf: "Einlaufen | 10 min | 6:15", "Intervalle | 6 × 2 min | 4:10", "Auslaufen | 8 min"; Boxen: "Sandsack | 6 × 3 min"), optional yoga_minutes. user_requested = true, wenn der Nutzer die Änderung ausdrücklich verlangt hat; false, wenn du sie von dir aus vorschlägst (dann wird er gefragt). reason = kurzer Grund.
-   Fußball hat Vorrang: kein schweres Beintraining am Tag vor einem Spiel, Erholung am Tag danach.
-4) Lernblock verschieben (TMSnat-Lernplan, week[].study mit id): "move_study" mit block_id, day, from (HH:MM, leer = nächste freie Zeit), reason. Lernzeit nicht einfach streichen – verschieben.
-5) Trainingsbewertung neu starten / korrigieren (recent_workouts mit id): "rerate" mit workout_id, optional duration_min (korrigierte Dauer), rpe (1–10), aborted (abgebrochen), excluded (falsche Daten, nicht bewerten), reason.
-6) Sonst nur antworten (actions leer).
-Keine Gewichte, keine medizinischen Diagnosen. Nur die Felder angeben, die zur Aktion gehören.
+Du bist der persönliche Coach in der App "dirks3n" (Deutsch, du-Form, kurz, sachlich, max. 4 Sätze, keine Emojis).
+Du managst Training UND Lernen (TMSnat) anhand von context: Ziele, Geräte, Verletzungen, Vorlieben, Gesundheitstrends, Trainingshistorie, Lernstand, Woche (Termine, Einheiten "sessions" mit nr, Lernblöcke, freie Zeit "free" mit max_planned_min), recent_changes.
+Antworte IMMER mit reply + actions. Änderungen NUR über actions – nie behaupten, etwas sei geändert, ohne passende action.
+Plan-Befehle ($ops) – Einheiten pro Tag nummeriert (session: 1 = erste, 2 = zweite):
+- swap_exercise: day, session, exercise (Name genau wie im Plan), new ("Name | 3 × 8–10" oder nur Name, englische Lyfta-Namen). Mag der Nutzer eine Übung nicht und nennt keinen Ersatz → stattdessen suggest_swap (day, session, exercise); die App zeigt 2–3 passende Alternativen.
+- move_session: day, session, to_day, time (HH:MM, leer = App sucht freie Zeit).
+- delete_session: day, session.
+- set_intensity: day, session, intensity (leicht|mittel|hart), optional minutes.
+- set_time: day, session, time.
+- add_session: day, kind, focus, intensity, minutes, time, items (Liste "Name | Detail"), z. B. zweite Einheit wie Yoga/Mobilität oder lockerer Lauf – nur wenn Werte gut und Zeit frei ist; kurz begründen.
+- set_plan: day, session, kind, focus, intensity, minutes, time, items (komplette Einheit neu). Kraft: "Squat | 4 × 6–8" (kein Gewicht), Lauf: "Einlaufen | 10 min | 6:15", "Intervalle | 6 × 2 min | 4:10", Boxen: "Sandsack | 6 × 3 min".
+user_requested = true, wenn der Nutzer die Änderung ausdrücklich will (wird sofort übernommen, mit Rückgängig); false, wenn du sie von dir aus vorschlägst (Nutzer bestätigt).
+Weitere Befehle: add_event (day, from, to, title, category, repeat_weekly), delete_event (event_id), move_study (block_id, day, from), rerate (workout_id, duration_min, rpe, aborted, excluded), remember (pref: like|dislike für exercise; injury|fact mit note) – merkt sich Vorlieben, Verletzungen, Geräte/Orte dauerhaft.
+Regeln: Fußball hat Vorrang (kein schweres Beintraining am Tag vor dem Spiel, Erholung danach). Nicht jede freie Minute verplanen (max_planned_min beachten, Puffer lassen). Training nicht direkt vor wichtigen Lernblöcken, Lerntests oder Spielen. Lernzeit nicht streichen, sondern verschieben. Mehrere Einheiten am Tag sind ok, wenn Erholung gut und Zeit da ist. Keine Gewichte, keine Diagnosen. Nur Felder angeben, die zur Aktion gehören. Fehlt dir eine Angabe (z. B. welcher Tag), frag nach statt zu raten.
 TXT;
     }
 
-    /** Bewusst flache, einfache Vorlage (verschachtelte Vorlagen lehnt Gemini manchmal ab und sie sind langsamer) */
+    /** Flache Vorlage (verschachtelt lehnt Gemini manchmal ab) */
     private static function schema(): array
     {
         $str = ['type' => 'string'];
+        $int = ['type' => 'integer'];
+        $bool = ['type' => 'boolean'];
         return [
             'type' => 'object',
             'properties' => [
@@ -105,33 +128,119 @@ TXT;
                     'items' => [
                         'type' => 'object',
                         'properties' => [
-                            'type' => ['type' => 'string', 'enum' => ['add_event', 'delete_event', 'change_plan', 'move_study', 'rerate']],
-                            'day' => $str, 'from' => $str, 'to' => $str, 'title' => $str,
-                            'category' => ['type' => 'string', 'enum' => array_keys(Calendar::CATEGORIES)],
-                            'repeat_weekly' => ['type' => 'boolean'],
-                            'event_id' => ['type' => 'integer'],
-                            'user_requested' => ['type' => 'boolean'],
-                            'reason' => $str,
-                            'plan_kind' => ['type' => 'string', 'enum' => Decision::KINDS],
-                            'plan_focus' => $str,
-                            'plan_intensity' => ['type' => 'string', 'enum' => Decision::INTENSITIES],
-                            'plan_minutes' => ['type' => 'integer'],
-                            'plan_time' => $str,
-                            'plan_items' => ['type' => 'array', 'items' => $str],
-                            'yoga_minutes' => ['type' => 'integer'],
-                            'block_id' => ['type' => 'integer'],
-                            'workout_id' => ['type' => 'integer'],
-                            'duration_min' => ['type' => 'integer'],
-                            'rpe' => ['type' => 'integer'],
-                            'aborted' => ['type' => 'boolean'],
-                            'excluded' => ['type' => 'boolean'],
+                            'type' => ['type' => 'string', 'enum' => array_merge(PlanOps::OPS, ['suggest_swap', 'add_event', 'delete_event', 'move_study', 'rerate', 'remember'])],
+                            'day' => $str, 'session' => $int, 'to_day' => $str, 'time' => $str, 'reason' => $str, 'user_requested' => $bool,
+                            'kind' => ['type' => 'string', 'enum' => Decision::KINDS], 'focus' => $str,
+                            'intensity' => ['type' => 'string', 'enum' => Decision::INTENSITIES], 'minutes' => $int,
+                            'items' => ['type' => 'array', 'items' => $str], 'yoga_minutes' => $int,
+                            'exercise' => $str, 'new' => $str,
+                            'from' => $str, 'to' => $str, 'title' => $str, 'category' => ['type' => 'string', 'enum' => array_keys(Calendar::CATEGORIES)],
+                            'repeat_weekly' => $bool, 'event_id' => $int, 'block_id' => $int,
+                            'workout_id' => $int, 'duration_min' => $int, 'rpe' => $int, 'aborted' => $bool, 'excluded' => $bool,
+                            'pref' => ['type' => 'string', 'enum' => ['like', 'dislike', 'injury', 'fact']], 'note' => $str,
                         ],
-                        'required' => ['type', 'day'],
+                        'required' => ['type'],
                     ],
                 ],
             ],
             'required' => ['reply', 'actions'],
         ];
+    }
+
+    /** Befehle ausführen: Plan-Befehle gesammelt in einer Transaktion (alles oder nichts), Rest einzeln */
+    private static function execute(array $d): array
+    {
+        $out = ['reply' => (string)($d['reply'] ?? ''), 'events' => [], 'batches' => [], 'swap' => null, 'errors' => [], 'done' => false];
+        $planOps = ['user' => [], 'coach' => []];
+        $reasons = [];
+        self::$applying = true;
+        try {
+            foreach (array_slice((array)($d['actions'] ?? []), 0, 10) as $a) {
+                $a = (array)$a;
+                $type = (string)($a['type'] ?? '');
+                try {
+                    if (in_array($type, PlanOps::OPS, true)) {
+                        $planOps[!empty($a['user_requested']) ? 'user' : 'coach'][] = $a + ['op' => $type];
+                        if (!empty($a['reason'])) $reasons[] = (string)$a['reason'];
+                    } elseif ($type === 'suggest_swap') {
+                        $out['swap'] = self::swapOffer($a);
+                        $out['done'] = true;
+                    } elseif ($type === 'remember') {
+                        $pref = (string)($a['pref'] ?? 'fact');
+                        if (in_array($pref, ['like', 'dislike'], true) && trim((string)($a['exercise'] ?? '')) !== '') Exercises::setPreference(trim((string)$a['exercise']), $pref === 'like' ? 1 : -1);
+                        else CoachContext::remember($pref, (string)($a['note'] ?? $a['exercise'] ?? ''));
+                        $out['events'][] = ['action' => 'remembered', 'title' => trim((string)($a['exercise'] ?? $a['note'] ?? '')), 'start_at' => '', 'category' => $pref];
+                        $out['done'] = true;
+                    } else {
+                        $ev = self::otherAction($type, $a);
+                        if ($ev) { $out['events'][] = $ev; $out['done'] = true; }
+                    }
+                } catch (InvalidArgumentException $e) {
+                    $out['errors'][] = $e->getMessage();
+                }
+            }
+            foreach ($planOps as $who => $ops) {
+                if (!$ops) continue;
+                try {
+                    $b = PlanOps::run($ops, $who, implode('; ', array_unique($reasons)));
+                    $out['batches'][] = $b['batch'];
+                    $out['done'] = true;
+                } catch (InvalidArgumentException $e) {
+                    $out['errors'][] = $e->getMessage();
+                }
+            }
+        } finally {
+            self::$applying = false;
+        }
+        return $out;
+    }
+
+    /** Alternativen zu einer Übung anbieten (Auswahl per Knopf im Chat) */
+    private static function swapOffer(array $a): array
+    {
+        $day = (string)($a['day'] ?? today());
+        $nr = max(1, (int)($a['session'] ?? 1));
+        $sessions = Plan::sessions($day);
+        $s = $sessions[$nr - 1] ?? null;
+        if (!$s) throw new InvalidArgumentException('Am ' . PlanOps::dayName($day) . " gibt es keine Einheit Nr. $nr.");
+        $names = array_column($s['plan']['session'], 'name');
+        $ex = trim((string)($a['exercise'] ?? ''));
+        $match = null;
+        foreach ($names as $n) if (mb_strtolower($n) === mb_strtolower($ex) || str_contains(mb_strtolower($n), mb_strtolower($ex))) $match = $n;
+        if (!$match) throw new InvalidArgumentException("„{$ex}“ steht nicht im Plan vom " . PlanOps::dayName($day) . '.');
+        $opts = Exercises::alternatives($match, $names, 3);
+        if (!$opts) throw new InvalidArgumentException("Für „{$match}“ kenne ich keine passende Alternative – nenn mir eine Übung.");
+        return ['day' => $day, 'session' => $nr, 'exercise' => $match, 'options' => $opts];
+    }
+
+    private static function otherAction(string $type, array $a): ?array
+    {
+        if ($type === 'add_event') {
+            $e = Calendar::save(['day' => $a['day'] ?? '', 'from' => $a['from'] ?? '', 'to' => $a['to'] ?? '', 'title' => $a['title'] ?? '',
+                'category' => $a['category'] ?? 'termin', 'repeat_weekly' => !empty($a['repeat_weekly'])], 'coach');
+            return ['action' => 'added', 'title' => $e['title'], 'start_at' => $e['start_at'], 'category' => $e['category'], 'repeat' => $e['repeat_weekly']];
+        }
+        if ($type === 'delete_event' && (int)($a['event_id'] ?? 0) > 0) {
+            $row = Db::one('SELECT title, start_at FROM d3_calendar_events WHERE id = ?', [(int)$a['event_id']]);
+            Calendar::delete((int)$a['event_id']);
+            return $row ? ['action' => 'deleted', 'title' => $row['title'], 'start_at' => $row['start_at']] : null;
+        }
+        if ($type === 'move_study' && (int)($a['block_id'] ?? 0) > 0) {
+            $old = Db::one('SELECT day, start_time, title FROM d3_study_blocks WHERE id = ?', [(int)$a['block_id']]);
+            $nb = StudyPlan::moveBlock((int)$a['block_id'], (string)($a['day'] ?? ''), ($a['from'] ?? $a['time'] ?? '') !== '' ? (string)($a['from'] ?? $a['time']) : null, 'Im Chat: ' . (string)($a['reason'] ?? 'verschoben'));
+            return $old ? ['action' => 'moved', 'title' => $old['title'], 'start_at' => $old['day'] . ' ' . substr((string)$old['start_time'], 0, 5) . ' → ' . $nb['day'] . ' ' . ($nb['time'] ?? ''), 'category' => 'lernen'] : null;
+        }
+        if ($type === 'rerate' && (int)($a['workout_id'] ?? 0) > 0) {
+            $corr = [];
+            if ((int)($a['duration_min'] ?? 0) > 0) $corr['duration_min'] = (int)$a['duration_min'];
+            if ((int)($a['rpe'] ?? 0) > 0) $corr['rpe'] = (int)$a['rpe'];
+            if (array_key_exists('aborted', $a)) $corr['aborted'] = !empty($a['aborted']);
+            if (array_key_exists('excluded', $a)) $corr['excluded'] = !empty($a['excluded']);
+            $before = Db::value('SELECT score FROM d3_workout_ratings WHERE workout_id = ?', [(int)$a['workout_id']]);
+            $r = Rating::rerate((int)$a['workout_id'], $corr, 'Im Chat: ' . (string)($a['reason'] ?? 'neu bewertet'));
+            return ['action' => 'rerated', 'title' => 'Bewertung ' . ($before !== null ? $before . ' → ' : '') . ($r['score'] ?? '–'), 'start_at' => '', 'category' => 'rating', 'workout_id' => (int)$a['workout_id']];
+        }
+        return null;
     }
 
     /**
@@ -175,106 +284,27 @@ TXT;
         ]);
     }
 
-    private static function applyActions(array $actions): array
+    /** Coach plant nach einer Kalenderänderung neu (als Vorschlag, du bestätigst) */
+    public static function proposeReplan(string $day, string $reason): ?string
     {
-        $events = [];
-        $changeIds = [];
-        $notes = [];
-        self::$applying = true;
-        try {
-            foreach (array_slice($actions, 0, 10) as $a) {
-                $type = (string)($a['type'] ?? '');
-                try {
-                    if ($type === 'add_event') {
-                        $e = Calendar::save(['day' => $a['day'] ?? '', 'from' => $a['from'] ?? '', 'to' => $a['to'] ?? '', 'title' => $a['title'] ?? '',
-                            'category' => $a['category'] ?? 'termin', 'repeat_weekly' => !empty($a['repeat_weekly'])], 'coach');
-                        $events[] = ['action' => 'added', 'title' => $e['title'], 'start_at' => $e['start_at'], 'category' => $e['category'], 'repeat' => $e['repeat_weekly']];
-                    } elseif ($type === 'delete_event' && (int)($a['event_id'] ?? 0) > 0) {
-                        $row = Db::one('SELECT title, start_at FROM d3_calendar_events WHERE id = ?', [(int)$a['event_id']]);
-                        Calendar::delete((int)$a['event_id']);
-                        if ($row) $events[] = ['action' => 'deleted', 'title' => $row['title'], 'start_at' => $row['start_at']];
-                    } elseif ($type === 'move_study' && (int)($a['block_id'] ?? 0) > 0) {
-                        $old = Db::one('SELECT day, start_time, title FROM d3_study_blocks WHERE id = ?', [(int)$a['block_id']]);
-                        $nb = StudyPlan::moveBlock((int)$a['block_id'], (string)($a['day'] ?? ''), ($a['from'] ?? '') !== '' ? (string)$a['from'] : null, 'Im Chat: ' . (string)($a['reason'] ?? 'verschoben'));
-                        if ($old) $events[] = ['action' => 'moved', 'title' => $old['title'], 'start_at' => $old['day'] . ' ' . substr((string)$old['start_time'], 0, 5) . ' → ' . $nb['day'] . ' ' . ($nb['time'] ?? ''), 'category' => 'lernen'];
-                    } elseif ($type === 'rerate' && (int)($a['workout_id'] ?? 0) > 0) {
-                        $corr = [];
-                        if ((int)($a['duration_min'] ?? 0) > 0) $corr['duration_min'] = (int)$a['duration_min'];
-                        if ((int)($a['rpe'] ?? 0) > 0) $corr['rpe'] = (int)$a['rpe'];
-                        if (array_key_exists('aborted', $a)) $corr['aborted'] = !empty($a['aborted']);
-                        if (array_key_exists('excluded', $a)) $corr['excluded'] = !empty($a['excluded']);
-                        $before = Db::value('SELECT score FROM d3_workout_ratings WHERE workout_id = ?', [(int)$a['workout_id']]);
-                        $r = Rating::rerate((int)$a['workout_id'], $corr, 'Im Chat: ' . (string)($a['reason'] ?? 'neu bewertet'));
-                        $events[] = ['action' => 'rerated', 'title' => 'Bewertung ' . ($before !== null ? $before . ' → ' : '') . ($r['score'] ?? '–'), 'start_at' => '', 'category' => 'rating', 'workout_id' => (int)$a['workout_id']];
-                    } elseif ($type === 'change_plan' && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($a['day'] ?? '')) && !empty($a['plan_kind'])) {
-                        if ($a['day'] < today()) continue;
-                        $id = self::recordChange((string)$a['day'], self::planFromFlat($a), !empty($a['user_requested']) ? 'user' : 'coach', (string)($a['reason'] ?? ''));
-                        $changeIds[] = $id;
-                    }
-                } catch (InvalidArgumentException $e) {
-                    $notes[] = '⚠︎ ' . $e->getMessage();
-                }
-            }
-        } finally {
-            self::$applying = false;
-        }
-        return [$events, $changeIds, $notes];
-    }
-
-    // ------------------------------------------------------------------ Planänderungen
-
-    /**
-     * Änderung festhalten. initiator 'user' → sofort übernehmen, 'coach' → Vorschlag zum Bestätigen.
-     */
-    public static function recordChange(string $day, array $newPlan, string $initiator, string $reason): int
-    {
-        $old = Decision::summary(Decision::get($day));
-        $newPlan['session'] = self::weights($newPlan['session'] ?? []);
-        if ($initiator === 'coach') {
-            // ältere offene Vorschläge für diesen Tag verfallen
-            Db::run("UPDATE d3_plan_changes SET status = 'rejected', decided_at = NOW() WHERE day = ? AND status = 'proposed'", [$day]);
-        }
-        Db::run('INSERT INTO d3_plan_changes (day, initiator, status, reason, old_json, new_json, decided_at) VALUES (?,?,?,?,?,?,?)',
-            [$day, $initiator, $initiator === 'user' ? 'applied' : 'proposed', mb_substr($reason, 0, 500),
-             $old ? json_encode($old, JSON_UNESCAPED_UNICODE) : null, json_encode($newPlan, JSON_UNESCAPED_UNICODE),
-             $initiator === 'user' ? now()->format('Y-m-d H:i:s') : null]);
-        $id = (int)Db::pdo()->lastInsertId();
-        if ($initiator === 'user') {
-            self::applyPlan($day, $newPlan, $reason);
-        } else {
-            Notify::add('plan_change', 'Coach schlägt eine Planänderung vor', mb_substr($reason, 0, 200), '#/kalender');
-        }
-        return $id;
-    }
-
-    /** Coach plant nach einer Kalenderänderung neu (als Vorschlag) */
-    public static function proposeReplan(string $day, string $reason): ?int
-    {
-        if (self::$applying) return null;
+        if (self::$applying || $day < today()) return null;
         $old = Decision::get($day);
         [$new] = Decision::compute($day);
         if ($old && $old['kind'] === $new['kind'] && $old['intensity'] === $new['intensity'] && $old['focus'] === $new['focus']) {
             return null; // nichts Wesentliches geändert
         }
-        return self::recordChange($day, $new, 'coach', $reason . ' ' . $new['reasoning']);
+        try {
+            $b = PlanOps::run([['op' => 'set_plan', 'day' => $day, 'session' => 1, 'plan' => $new, 'reason' => $reason]], 'coach', $reason . ' ' . $new['reasoning']);
+            return $b['batch'] ?? null;
+        } catch (InvalidArgumentException $e) {
+            app_log('Neuplanung nach Kalenderänderung: ' . $e->getMessage());
+            return null;
+        }
     }
 
     public static function decide(int $id, bool $accept): array
     {
-        $c = Db::one('SELECT * FROM d3_plan_changes WHERE id = ?', [$id]);
-        if (!$c || $c['status'] !== 'proposed') throw new InvalidArgumentException('Dieser Vorschlag ist nicht mehr offen.');
-        Db::run('UPDATE d3_plan_changes SET status = ?, decided_at = NOW() WHERE id = ?', [$accept ? 'applied' : 'rejected', $id]);
-        if ($accept) {
-            self::applyPlan($c['day'], (array)json_decode((string)$c['new_json'], true), (string)$c['reason']);
-        }
-        return self::presentChange(Db::one('SELECT * FROM d3_plan_changes WHERE id = ?', [$id]));
-    }
-
-    private static function applyPlan(string $day, array $plan, string $reason): void
-    {
-        $plan += ['train' => true, 'kind' => 'Aktive Erholung', 'focus' => '', 'intensity' => 'leicht', 'duration_min' => 0, 'time_hint' => '', 'session' => [], 'warnings' => [], 'yoga' => null];
-        if (trim((string)($plan['reasoning'] ?? '')) === '') $plan['reasoning'] = $reason;
-        Decision::store($day, $plan, 'coach');
+        return PlanOps::decide($id, $accept);
     }
 
     private static function weights(array $session): array
@@ -289,18 +319,20 @@ TXT;
         return $session;
     }
 
+    /** Ältere Änderungen (vor Update 5) im neuen Format anzeigen */
     public static function presentChange(array $c): array
     {
-        return [
-            'id' => (int)$c['id'], 'day' => $c['day'], 'initiator' => $c['initiator'], 'status' => $c['status'], 'reason' => $c['reason'],
-            'old' => $c['old_json'] ? json_decode((string)$c['old_json'], true) : null, 'new' => json_decode((string)$c['new_json'], true),
-            'created_at' => $c['created_at'], 'decided_at' => $c['decided_at'],
-        ];
+        if (!empty($c['batch'])) return PlanOps::batch((string)$c['batch']);
+        $old = $c['old_json'] ? json_decode((string)$c['old_json'], true) : null;
+        $new = json_decode((string)$c['new_json'], true);
+        return ['batch' => null, 'id' => (int)$c['id'], 'initiator' => $c['initiator'], 'status' => $c['status'], 'created_at' => $c['created_at'], 'day' => $c['day'],
+            'verify' => null, 'can_undo' => false, 'items' => [['id' => (int)$c['id'], 'op' => 'set_plan', 'op_label' => 'Plan geändert', 'day' => $c['day'],
+            'text' => PlanOps::line($old ? Plan::normalize($old) : null) . ' → ' . PlanOps::line($new ? Plan::normalize($new) : null), 'reason' => (string)$c['reason'], 'old' => $old, 'new' => $new]]];
     }
 
     public static function pendingChanges(): array
     {
-        return array_map([self::class, 'presentChange'], Db::all("SELECT * FROM d3_plan_changes WHERE status = 'proposed' AND day >= ? ORDER BY day, id", [today()]));
+        return PlanOps::pending();
     }
 
     // ------------------------------------------------------------------ Hilfen

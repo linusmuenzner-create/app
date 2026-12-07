@@ -22,7 +22,7 @@ ini_set('log_errors', '1');
 ini_set('error_log', D3_PRIVATE . '/logs/php-error.log');
 mb_internal_encoding('UTF-8');
 
-foreach (['Db', 'Http', 'Auth', 'Settings', 'HealthIngest', 'Aggregator', 'Readiness', 'Claude', 'Gemini', 'Ai', 'Decision', 'Ics', 'Crypto', 'GoogleAuth', 'GoogleHealth', 'Goals', 'Calendar', 'Coach', 'Analysis', 'Lyfta', 'YogaPoses', 'Yoga', 'Habits', 'Notify', 'WebPush', 'Rating', 'Study', 'StudyTest', 'StudyPlan', 'StudyTrack', 'WeekPlan'] as $cls) {
+foreach (['Db', 'Http', 'Auth', 'Settings', 'HealthIngest', 'Aggregator', 'Readiness', 'Claude', 'Gemini', 'Ai', 'Decision', 'Ics', 'Crypto', 'GoogleAuth', 'GoogleHealth', 'Goals', 'Calendar', 'Coach', 'Analysis', 'Lyfta', 'YogaPoses', 'Yoga', 'Habits', 'Notify', 'WebPush', 'Rating', 'Study', 'StudyTest', 'StudyPlan', 'StudyTrack', 'WeekPlan', 'Backup', 'Migrate', 'DayPlanner', 'Plan', 'PlanOps', 'Exercises', 'CoachContext', 'SelfTest'] as $cls) {
     require_once __DIR__ . '/' . $cls . '.php';
 }
 

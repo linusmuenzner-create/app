@@ -8,3 +8,5 @@ private/uploads/*
 private/cache/*
 !private/cache/.htaccess
 node_modules/
+private/backups/*
+!private/backups/.htaccess

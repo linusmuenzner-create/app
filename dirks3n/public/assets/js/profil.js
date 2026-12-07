@@ -105,6 +105,8 @@
           <button class="btn block" id="lyftaFull" type="button">${ico('refresh', 'sm')}Kompletten Verlauf neu laden</button>`
           : '<p class="small secondary" style="margin:0">API-Schlüssel in <b>private/config.php</b> eintragen: <code>lyfta_api_key</code> (Anleitung: docs/LYFTA.md). Er bleibt nur auf dem Server.</p>'}</section>
 
+      <section class="card" id="athleteBox"><div class="card-head"><div class="card-title">${ico('dumbbell', 'sm')}Training & Coach</div></div><div class="skeleton" style="height:80px;margin:0"></div></section>
+
       ${pushCard(s.push)}
       ${themeCard()}
       <a class="card tap" href="#/gewohnheiten" style="display:flex;gap:12px;align-items:center;color:inherit;font-weight:inherit">${ico('habit')}<span style="flex:1"><b>Gewohnheiten verwalten</b><br><span class="small secondary">Anlegen, Erinnerungen, Monatsberichte</span></span>${ico('next', 'sm')}</a>
@@ -150,8 +152,11 @@
           <dt>HTTPS</dt><dd>${s.server.https ? 'aktiv ✓' : '⚠︎ nicht aktiv'}</dd>
         </dl>
       </section>
+      <section class="card" id="safetyBox"><div class="card-head"><div class="card-title">${ico('shield', 'sm')}Sicherung & Selbsttest</div></div><div class="skeleton" style="height:60px;margin:0"></div></section>
       <button class="btn ghost block" id="logout">${ico('logout', 'sm')}Abmelden</button>`;
 
+    athleteCard();
+    safetyCard();
     const tokenText = 'Bearer ' + s.ingest_token;
     document.getElementById('showToken').onclick = () => { document.getElementById('tokenBox').textContent = tokenText; };
     document.getElementById('copyToken').onclick = async () => { try { await navigator.clipboard.writeText(tokenText); toast('Kopiert'); } catch (e) { document.getElementById('tokenBox').textContent = tokenText; toast('Bitte manuell kopieren'); } };
@@ -175,6 +180,57 @@
     const pt = document.getElementById('pushTest');
     if (pt) pt.onclick = async () => { try { const r = await post('push_test'); toast(r.message, 5000); } catch (e) { toast(e.message, 5000); } };
     document.getElementById('profileForm').addEventListener('submit', async (e) => { e.preventDefault(); try { await saveSettings(); toast('Gespeichert'); } catch (ex) { toast(ex.message, 5000); } });
+  }
+
+  /** Geräte, Trainingsorte, Beschwerden – das weiß der Coach (Übungstausch, Planung) */
+  async function athleteCard() {
+    const box = document.getElementById('athleteBox');
+    if (!box) return;
+    try {
+      const d = await api('athlete');
+      const a = d.athlete;
+      const prefs = d.prefs || {};
+      box.innerHTML = `<div class="card-head"><div class="card-title">${ico('dumbbell', 'sm')}Training & Coach</div></div>
+        <p class="small secondary" style="margin:0 0 10px">Damit Coach und Übungstausch nur vorschlagen, was du wirklich machen kannst.</p>
+        <div class="small muted" style="margin-bottom:6px">Geräte, die du hast</div>
+        <div class="chips">${Object.entries(d.equipment_options).map(([k, v]) => `<label class="chip check"><input type="checkbox" name="eq" value="${esc(k)}" ${a.equipment.includes(k) ? 'checked' : ''}> ${esc(v)}</label>`).join('')}</div>
+        <label class="field"><span>Trainingsorte</span><input id="atLoc" value="${esc(a.locations || '')}" maxlength="200" placeholder="z. B. Studio, zu Hause"></label>
+        <label class="field"><span>Beschwerden / Verletzungen (eine pro Zeile)</span><textarea id="atInj" rows="2" maxlength="800">${esc((a.injuries || []).join('\n'))}</textarea></label>
+        <label class="field"><span>Was der Coach sich gemerkt hat (eine pro Zeile)</span><textarea id="atFacts" rows="3" maxlength="1600">${esc((a.facts || []).join('\n'))}</textarea></label>
+        ${(prefs.dislike || []).length ? `<div class="small muted" style="margin:6px 0">Nicht mehr einplanen (tippen zum Entfernen)</div><div class="chips">${prefs.dislike.map((n) => `<button type="button" class="chip" data-undislike="${esc(n)}">${esc(n)} ${ico('x', 'sm')}</button>`).join('')}</div>` : ''}
+        <button class="btn block" id="atSave" type="button" style="margin-top:10px">${ico('check', 'sm')}Speichern</button>`;
+      const lines = (id) => document.getElementById(id).value.split('\n').map((x) => x.trim()).filter(Boolean);
+      document.getElementById('atSave').onclick = async (e) => {
+        const done = spin(e.currentTarget);
+        try {
+          await post('athlete', { equipment: [...box.querySelectorAll('[name=eq]:checked')].map((x) => x.value), locations: document.getElementById('atLoc').value, injuries: lines('atInj'), facts: lines('atFacts') });
+          toast('Gespeichert – der Coach weiß Bescheid');
+        } catch (ex) { toast(ex.message, 5000); }
+        done();
+      };
+      box.querySelectorAll('[data-undislike]').forEach((b) => b.addEventListener('click', async () => {
+        try { await post('exercise_choice', { name: b.dataset.undislike, pref: 0 }); b.remove(); toast('Wird wieder eingeplant'); } catch (ex) { toast(ex.message, 5000); }
+      }));
+    } catch (e) { box.innerHTML = `<p class="small">${esc(e.message)}</p>`; }
+  }
+
+  /** Datenbank-Sicherungen und Selbsttest der Planänderungen */
+  async function safetyCard() {
+    const box = document.getElementById('safetyBox');
+    if (!box) return;
+    const draw = (d, test) => {
+      box.innerHTML = `<div class="card-head"><div class="card-title">${ico('shield', 'sm')}Sicherung & Selbsttest</div><span class="tag">Schema ${d.schema_version}</span></div>
+        <p class="small secondary" style="margin:0 0 10px">Vor jedem Umbau der Datenbank legt dirks3n automatisch eine Sicherung an (die letzten 8 bleiben).</p>
+        ${d.backups.length ? `<ul class="list">${d.backups.map((b) => `<li><span class="grow small">${esc(b.at)} · ${fmt(b.size_kb)} KB</span><a class="linkbtn" href="api.php?a=backup_download&name=${encodeURIComponent(b.name)}" download>Laden</a></li>`).join('')}</ul>` : '<p class="small muted">Noch keine Sicherung.</p>'}
+        <div class="row" style="margin-top:10px"><button class="btn sm" id="bkNew" type="button">${ico('upload', 'sm')}Jetzt sichern</button><button class="btn sm" id="stRun" type="button">${ico('check', 'sm')}Selbsttest starten</button></div>
+        ${test ? `<div class="verify ${test.ok ? 'ok' : 'bad'}" style="margin-top:12px">${ico(test.ok ? 'check' : 'warn', 'sm')}<div><b>${test.passed}/${test.total} bestanden</b>
+          ${(() => { const rows = test.results.map((r) => `<div class="small ${r.ok ? 'muted' : ''}">${r.ok ? 'OK' : 'FEHLER'} · ${esc(r.name)}${r.detail ? ' – ' + esc(r.detail) : ''}</div>`).join('');
+            return test.ok ? `<details><summary class="small">Alle Prüfungen anzeigen</summary>${rows}</details>` : rows; })()}
+          <div class="small muted">${esc(test.note || '')}</div></div></div>` : ''}`;
+      document.getElementById('bkNew').onclick = async (e) => { const done = spin(e.currentTarget); try { const r = await post('backup_create'); toast('Sicherung angelegt'); draw({ ...d, backups: r.backups }, test); } catch (ex) { toast(ex.message, 6000); done(); } };
+      document.getElementById('stRun').onclick = async (e) => { const done = spin(e.currentTarget, 'Teste …'); try { const r = await post('selftest'); draw(d, r); } catch (ex) { toast(ex.message, 6000); done(); } };
+    };
+    try { draw(await api('backups'), null); } catch (e) { box.innerHTML = `<p class="small">${esc(e.message)}</p>`; }
   }
 
   async function saveSettings() {
