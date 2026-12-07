@@ -559,6 +559,38 @@ try {
                 'placement' => StudyTest::placement(), 'game' => $prof['onboarding_done'] ? StudyTrack::game() : null,
             ]);
 
+        // ------------------------------------------------------------ Einstufungstest 90 min (Update 7)
+        case 'pt':
+            $c = PlacementTest::current();
+            Http::json(['overview' => PlacementTest::overview(), 'state' => $c ? PlacementTest::state((int)$c['id']) : null]);
+        case 'pt_create':
+            Http::json(PlacementTest::create());
+        case 'pt_state':
+            Http::json(PlacementTest::state((int)($_GET['id'] ?? 0)));
+        case 'pt_known':
+            $b = $post();
+            Http::json(PlacementTest::known((int)($b['id'] ?? 0), (int)($b['task_id'] ?? 0)));
+        case 'pt_start':
+            Http::json(PlacementTest::start((int)($post()['id'] ?? 0)));
+        case 'pt_next':
+            Http::json(PlacementTest::nextGroup((int)($post()['id'] ?? 0)));
+        case 'pt_end_group':
+            Http::json(PlacementTest::endGroup((int)($post()['id'] ?? 0)));
+        case 'pt_answer':
+            $b = $post();
+            Http::json(PlacementTest::answer((int)($b['id'] ?? 0), (int)($b['task_id'] ?? 0), $b));
+        case 'pt_finish':
+            Http::json(PlacementTest::finish((int)($post()['id'] ?? 0)));
+        case 'pt_result':
+            Http::json(PlacementTest::result((int)($_GET['id'] ?? 0)));
+        case 'pt_error_type':
+            $b = $post();
+            Http::json(PlacementTest::setErrorType((int)($b['id'] ?? 0), (int)($b['task_id'] ?? 0), (string)($b['type'] ?? '')));
+        case 'pt_export':
+            Http::json(PlacementTest::export((int)($_GET['id'] ?? 0)));
+        case 'pt_task':
+            Http::json(PlacementTest::taskByCode((string)($_GET['code'] ?? '')));
+
         case 'study_gate':
             Study::ensureTables();
             $pl = StudyTest::placement();

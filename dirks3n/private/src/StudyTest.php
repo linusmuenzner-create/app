@@ -15,7 +15,7 @@ final class StudyTest
         'kurz' => ['nw' => 12, 'mng' => 6, 'qfp' => 6, 'tv' => 6, 'dt' => 6, 'aps' => 8],
         'simulation' => ['nw' => 40, 'mng' => 20, 'qfp' => 20, 'fl' => 20, 'tv' => 20, 'dt' => 20, 'aps' => 16],
     ];
-    public const NAMES = ['einstufung1h' => 'Einstufungstest (ca. 1 h)', 'einstufung' => 'Einstufungstest (lang, ca. 2,5 h)', 'kurz' => 'Kurztest (90 min)', 'simulation' => 'Probedurchlauf (298 min)'];
+    public const NAMES = ['einstufung90' => 'Einstufungstest (90 min, in der App)', 'einstufung1h' => 'Einstufungstest (ca. 1 h)', 'einstufung' => 'Einstufungstest (lang, ca. 2,5 h)', 'kurz' => 'Kurztest (90 min)', 'simulation' => 'Probedurchlauf (298 min)'];
     private const TEST_KINDS = ['aufgaben', 'probetest', 'simulation'];
 
     // ------------------------------------------------------------------ Originale verwalten
@@ -286,7 +286,7 @@ final class StudyTest
         $orig = array_filter($per, fn($x) => $x['label'] === 'original');
         $sumC = fn($a) => array_sum(array_column($a, 'correct'));
         $sumT = fn($a) => array_sum(array_column($a, 'total'));
-        $prev = Db::one("SELECT result_json FROM d3_study_tests WHERE status = 'fertig' AND id <> ? AND kind IN ('einstufung1h','einstufung','kurz','simulation') ORDER BY finished_at DESC LIMIT 1", [$id]);
+        $prev = Db::one("SELECT result_json FROM d3_study_tests WHERE status = 'fertig' AND id <> ? AND kind IN ('einstufung90','einstufung1h','einstufung','kurz','simulation') ORDER BY finished_at DESC LIMIT 1", [$id]);
         $prevRes = $prev ? json_decode((string)$prev['result_json'], true) : null;
         $result = [
             'per_subtest' => $per, 'causes' => $causes,
@@ -310,13 +310,13 @@ final class StudyTest
     public static function placementDone(): bool
     {
         Study::ensureTables();
-        return (int)Db::value("SELECT COUNT(*) FROM d3_study_tests WHERE status = 'fertig' AND kind IN ('einstufung1h','einstufung')") > 0;
+        return (int)Db::value("SELECT COUNT(*) FROM d3_study_tests WHERE status = 'fertig' AND kind IN ('einstufung90','einstufung1h','einstufung')") > 0;
     }
 
     public static function placement(): array
     {
         Study::ensureTables();
-        $done = Db::one("SELECT id, kind, finished_at, result_json FROM d3_study_tests WHERE status = 'fertig' AND kind IN ('einstufung1h','einstufung') ORDER BY finished_at DESC LIMIT 1");
+        $done = Db::one("SELECT id, kind, finished_at, result_json FROM d3_study_tests WHERE status = 'fertig' AND kind IN ('einstufung90','einstufung1h','einstufung') ORDER BY finished_at DESC LIMIT 1");
         $open = Db::one("SELECT id, kind FROM d3_study_tests WHERE status <> 'fertig' AND kind IN ('einstufung1h','einstufung') ORDER BY id DESC LIMIT 1");
         $r = $done ? json_decode((string)$done['result_json'], true) : null;
         return [
@@ -329,6 +329,11 @@ final class StudyTest
             'open_id' => $open ? (int)$open['id'] : null,
             'preview' => $done ? null : self::preview('einstufung1h'),
         ];
+    }
+
+    public static function afterPlacementPublic(): void
+    {
+        self::afterPlacement();
     }
 
     /** Nach der Einstufung plant der Coach die Lernwoche aus den Ergebnissen (Schwächen zuerst) */

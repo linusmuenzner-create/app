@@ -243,7 +243,7 @@ final class StudyTrack
         foreach (Db::all("SELECT finished_at, result_json FROM d3_study_tests WHERE status = 'fertig'") as $t) {
             foreach ((array)(json_decode((string)$t['result_json'], true)['per_subtest'] ?? []) as $k => $r) {
                 if (!isset($out[$k]) || !$r['total']) continue;
-                $w = $r['label'] === 'original' ? 1.0 : ($r['label'] === 'gemischt' ? 0.8 : 0.6);
+                $w = $r['label'] === 'original' ? 1.0 : ($r['label'] === 'gemischt' ? 0.8 : ($r['label'] === 'eigen' ? 0.9 : 0.6));
                 $out[$k][] = ['day' => substr($t['finished_at'], 0, 10), 'p' => $r['correct'] / $r['total'], 'w' => $w * min(1.0, $r['total'] / 10), 'test' => true];
             }
         }

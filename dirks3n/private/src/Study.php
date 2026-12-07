@@ -31,7 +31,7 @@ final class Study
     public const FORMAT_SOURCE = 'tms-info.org – geplante TMSnat-Aufgaben (Stand 26.06.2026, Planungsstand)';
     /** Untertests des alten TMS, die im TMSnat entfallen */
     public const DROPPED = ['Muster zuordnen', 'Schlauchfiguren', 'Figuren lernen', 'Konzentriertes und sorgfältiges Arbeiten'];
-    public const CAUSES = ['wissen' => 'Wissen', 'zeit' => 'Zeit', 'fluechtigkeit' => 'Flüchtigkeit', 'taktik' => 'Taktik'];
+    public const CAUSES = ['wissen' => 'Wissenslücke', 'rechnen' => 'Rechenfehler', 'verstaendnis' => 'Aufgabe falsch verstanden', 'zeit' => 'Zeit', 'fluechtigkeit' => 'Flüchtigkeit', 'taktik' => 'Falsche Strategie'];
     public const ITEM_KINDS = ['kapitel' => 'Buchkapitel', 'modul' => 'E-Learning-Modul', 'vorlesung' => 'Vorlesung', 'tutorium' => 'Tutorium',
         'aufgaben' => 'Aufgabenset', 'probetest' => 'Probetest', 'simulation' => 'Simulation', 'thema' => 'Thema'];
     public const STATUS = ['offen' => 'nicht begonnen', 'in_arbeit' => 'in Arbeit', 'sicher' => 'sicher', 'wiederholen' => 'wiederholen', 'entfaellt' => 'entfällt'];
