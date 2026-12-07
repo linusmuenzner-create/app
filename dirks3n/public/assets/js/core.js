@@ -406,7 +406,7 @@
   }
 
   // ------------------------------------------------------------------ Router
-  const TAB_OF = { heute: 'heute', training: 'training', yoga: 'training', kalender: 'kalender', statistik: 'statistik', tag: 'statistik', gewohnheiten: 'heute', lernen: 'lernen', wochenplanung: 'kalender', coach: 'coach', ernaehrung: 'heute', essen: 'heute' };
+  const TAB_OF = { heute: 'heute', training: 'training', yoga: 'training', kalender: 'kalender', statistik: 'statistik', tag: 'statistik', gewohnheiten: 'heute', lernen: 'lernen', einstufung: 'lernen', wochenplanung: 'kalender', coach: 'coach', ernaehrung: 'heute', essen: 'heute' };
 
   async function route() {
     const parts = (location.hash.replace('#/', '') || 'heute').split('?')[0].split('/').map(decodeURIComponent);
@@ -416,7 +416,7 @@
     if (route._cleanup) { try { route._cleanup(); } catch (e) { /* egal */ } route._cleanup = null; }
     $tabbar.hidden = false;
     const tab = TAB_OF[parts[0]] || '';
-    const AREA = { training: 'train', yoga: 'yoga', lernen: 'learn', kalender: 'cal', wochenplanung: 'cal', statistik: 'stats', tag: 'stats', essen: 'food', ernaehrung: 'food' };
+    const AREA = { training: 'train', yoga: 'yoga', lernen: 'learn', einstufung: 'learn', kalender: 'cal', wochenplanung: 'cal', statistik: 'stats', tag: 'stats', essen: 'food', ernaehrung: 'food' };
     document.body.dataset.area = AREA[parts[0]] || '';
     $tabbar.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
     window.scrollTo(0, 0);

@@ -185,18 +185,27 @@ final class PlacementTest
         return $dt ? (new DateTimeImmutable($dt))->getTimestamp() : null;
     }
 
-    /** Gruppen schließen, deren Zeit abgelaufen ist (läuft bei jedem Abruf – auch nach Absturz) */
+    /**
+     * Gruppen schließen, deren Zeit abgelaufen ist, und die nächste Gruppe sofort starten (wie im echten Test).
+     * Läuft bei jedem Abruf – auch nach Absturz oder geschlossener App läuft die Zeit also korrekt weiter.
+     */
     private static function closeExpired(array &$r): bool
     {
         $changed = false;
         $now = now()->getTimestamp();
-        foreach ($r['groups'] as &$g) {
+        $n = count($r['groups']);
+        for ($i = 0; $i < $n; $i++) {
+            $g = &$r['groups'][$i];
             if ($g['started_at'] && !$g['ended_at']) {
                 $deadline = self::ts($g['started_at']) + $g['minutes'] * 60;
                 if ($now >= $deadline) { $g['ended_at'] = date('Y-m-d H:i:s', $deadline); $g['end_reason'] = 'zeit'; $changed = true; }
             }
+            if ($g['ended_at'] && $i + 1 < $n && !$r['groups'][$i + 1]['started_at']) {
+                $r['groups'][$i + 1]['started_at'] = $g['ended_at'];
+                $changed = true;
+            }
+            unset($g);
         }
-        unset($g);
         if ($changed) self::saveGroups((int)$r['id'], $r['groups']);
         return $changed;
     }
@@ -314,7 +323,9 @@ final class PlacementTest
             if ($g['started_at'] && !$g['ended_at']) {
                 $r['groups'][$i]['ended_at'] = now()->format('Y-m-d H:i:s');
                 $r['groups'][$i]['end_reason'] = 'abgegeben';
+                self::closeExpired($r);   // startet die nächste Gruppe sofort
                 self::saveGroups($id, $r['groups']);
+                break;
             }
         }
         return self::state($id);

@@ -4,7 +4,7 @@
   const D = window.D3;
   const { $app, state, esc, fmt, toast, api, post, spin, ico, topbar, sheet, closeSheet, dayLabel, today, addDays, parseDay, C, WD, keepAwake, mmss, relTime } = D;
 
-  const LABEL = { original: ['Original', 'good'], nachbau: ['Nachbau', 'warning'], gemischt: ['Original + Nachbau', 'ok'], fehlt: ['fehlt', 'critical'] };
+  const LABEL = { original: ['Original', 'good'], eigen: ['Nachbau (App)', 'ok'], nachbau: ['Nachbau', 'warning'], gemischt: ['Original + Nachbau', 'ok'], fehlt: ['fehlt', 'critical'] };
   const labelChip = (l) => (l && LABEL[l] ? `<span class="lbl-chip ${LABEL[l][1]}">${LABEL[l][0]}</span>` : '');
   const AMPEL = { auf_kurs: ['Auf Kurs', 'good', 'check'], gefaehrdet: ['Gefährdet', 'warning', 'warn'], ausser_kurs: ['Außer Kurs', 'critical', 'warn'], kein_ziel: ['Kein Ziel gesetzt', 'none', 'target'] };
   const SUBS = ['nw', 'mng', 'qfp', 'fl', 'tv', 'dt', 'aps'];
@@ -42,9 +42,7 @@
       <header class="header fade-in"><div><div class="eyebrow">TMSnat · ${esc(dayLabel(d.profile.test_date, { day: 'numeric', month: 'long', year: 'numeric' }))} · noch ${fmt(f.weeks_left, 0)} Wochen</div><h1>Lernen<span class="accent">.</span></h1></div>
         <a class="btn primary sm" href="#/lernen/timer">${ico('timer', 'sm')}Timer</a></header>
       ${lnav('#/lernen')}
-
-
-
+      ${ptCard(d.pt)}
       <section class="card fade-in"><div class="card-head"><div class="card-title">${ico('calendar', 'sm')}Heute</div><span class="tag">${fmt(d.today_minutes)} / ${fmt(d.today.reduce((s, b) => s + b.minutes, 0))} min</span></div>
         ${d.today.length ? blockList(d.today) : `<p class="small muted" style="margin:0">Heute nichts geplant. ${d.week.days.some((x) => x.blocks.length) ? '' : 'Lernplan für diese Woche erstellen:'}</p>`}
         ${!d.week.days.some((x) => x.blocks.length) ? `<button class="btn primary block" id="genWeek" style="margin-top:10px">${ico('spark', 'sm')}Lernwoche planen</button>` : ''}
@@ -95,6 +93,15 @@
     }
   }
 
+  /** Karte zum Einstufungstest 90 min (bis er gemacht ist ganz oben) */
+  function ptCard(pt) {
+    if (!pt || !pt.available) return '';
+    if (pt.open_id) return `<a class="card fade-in hero pt-card" href="#/einstufung"><div class="card-title">${ico('play', 'sm')}Einstufungstest läuft</div><p style="margin:6px 0 0">Weitermachen – die Zeit läuft.</p></a>`;
+    if (pt.done_id) return `<a class="card fade-in pt-card done" href="#/einstufung/ergebnis/${pt.done_id}"><div class="card-head"><div class="card-title">${ico('chart', 'sm')}Einstufungstest</div><span class="tag">${pt.done_pct} % · Wissen ${pt.done_knowledge_pct} %</span></div><p class="small" style="margin:4px 0 0">Ergebnis, Lösungswege und Export ansehen</p></a>`;
+    return `<a class="card fade-in hero pt-card" href="#/einstufung"><div class="card-title">${ico('flag', 'sm')}Einstufungstest (90 min)</div>
+      <p style="margin:6px 0 10px">48 Aufgaben in 5 Gruppen – misst genau, wo du startest. Danach richtet sich dein Lernplan danach.</p><span class="btn primary">${ico('play', 'sm')}Zum Test</span></a>`;
+  }
+
   // ------------------------------------------------------------------ Pflicht-Einstufung (sperrt den Rest)
   function renderGate(g) {
     const p = g.placement.preview || { parts: [], warnings: [], tasks: 0, minutes: 0 };
@@ -121,6 +128,7 @@
         <p class="small muted" style="margin:8px 0 0">Hast du schon den langen Einstufungstest (2,5 h) gemacht, zählt der – dann siehst du diese Seite nicht.</p></section>`;
     const go = document.getElementById('gateGo');
     if (go) go.onclick = async () => { const done = spin(go, 'Lege an …'); try { const t = await post('study_test_create', { kind: 'einstufung1h' }); location.hash = '#/lernen/test/' + t.id; } catch (e) { toast(e.message, 7000); done(); } };
+    $app.querySelector('.header').insertAdjacentHTML('afterend', ptCard(g.pt));
   }
 
   // ------------------------------------------------------------------ Ruhige Spielelemente
@@ -491,7 +499,7 @@
       <div class="chips">${Object.entries(byCause).map(([k, n]) => `<span class="chip"><b>${n}</b> ${esc(d.causes[k])}</span>`).join('')}</div>
       <div class="segment">${[['', 'Offen'], ['1', 'Alle']].map(([k, l]) => `<button data-all="${k}" aria-pressed="${(state.errAll ? '1' : '') === k}">${l}</button>`).join('')}</div>
       <section class="card">${d.errors.length ? `<ul class="list">${d.errors.map((e) => `<li><span class="grow"><b>${esc(e.short)}</b> ${labelChip(e.label)} ${causeChip(e.cause, d.causes)}<div class="small">${esc(e.ref)}${e.item ? ' · ' + esc(e.item) : ''}</div>
-        ${e.note ? `<div class="small secondary">${esc(e.note)}</div>` : ''}<div class="small muted">${e.resolved ? 'gelöst' : 'wiederholen am ' + esc(dayLabel(e.due, { day: 'numeric', month: 'numeric' }))} · ${e.reps}× wiederholt</div></span></li>`).join('')}</ul>` : `<div class="empty">${ico('check')}<b>Keine offenen Fehler</b>Alles wiederholt.</div>`}</section>`;
+        ${e.note && e.note.startsWith('pt:') ? `<a class="btn sm" href="#/einstufung/aufgabe/${esc(e.note.split(':')[1])}" style="margin:6px 0">${ico('refresh', 'sm')}Aufgabe nochmal lösen</a>` : (e.note ? `<div class="small secondary">${esc(e.note)}</div>` : '')}<div class="small muted">${e.resolved ? 'gelöst' : 'wiederholen am ' + esc(dayLabel(e.due, { day: 'numeric', month: 'numeric' }))} · ${e.reps}× wiederholt</div></span></li>`).join('')}</ul>` : `<div class="empty">${ico('check')}<b>Keine offenen Fehler</b>Alles wiederholt.</div>`}</section>`;
     $app.querySelectorAll('[data-all]').forEach((b) => b.addEventListener('click', () => { state.errAll = b.dataset.all === '1'; renderErrors(); }));
     document.getElementById('addErr').onclick = () => sheet(`<h2>Fehler eintragen</h2><form id="ef">
       <div class="row"><label class="field"><span>Untertest</span><select name="subtest">${SUBS.map((k) => `<option value="${k}">${esc(short(k))}</option>`).join('')}</select></label>

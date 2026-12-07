@@ -556,7 +556,7 @@ try {
                 'open_tests' => $next, 'tests' => array_slice(array_values(array_filter($tests, fn($t) => $t['status'] === 'fertig')), 0, 20),
                 'original_check' => StudyTrack::originalCheck(), 'week' => StudyPlan::week((new DateTimeImmutable('monday this week'))->format('Y-m-d')),
                 'causes' => Study::CAUSES, 'kinds' => StudyPlan::KINDS, 'statuses' => Study::STATUS, 'item_kinds' => Study::ITEM_KINDS,
-                'placement' => StudyTest::placement(), 'game' => $prof['onboarding_done'] ? StudyTrack::game() : null,
+                'placement' => StudyTest::placement(), 'game' => $prof['onboarding_done'] ? StudyTrack::game() : null, 'pt' => PlacementTest::overview(),
             ]);
 
         // ------------------------------------------------------------ Einstufungstest 90 min (Update 7)
@@ -595,7 +595,7 @@ try {
             Study::ensureTables();
             $pl = StudyTest::placement();
             $pf = Study::profile();
-            Http::json(['onboarding_done' => (bool)$pf['onboarding_done'] && (int)$pf['goal_version'] >= 7, 'placement' => $pl, 'format' => Study::SUBTESTS]);
+            Http::json(['onboarding_done' => (bool)$pf['onboarding_done'] && (int)$pf['goal_version'] >= 7, 'placement' => $pl, 'format' => Study::SUBTESTS, 'pt' => PlacementTest::overview()]);
 
         case 'study_profile':
             if ($method === 'POST') Study::saveProfile(Http::body());
