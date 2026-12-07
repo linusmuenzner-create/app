@@ -207,6 +207,39 @@ final class SelfTest
         $starts = array_map(fn($e) => substr($e['start_at'], 0, 16), array_filter($after, fn($e) => $e['title'] === 'Selbsttest Serie'));
         sort($starts);
         self::check('Kalender: nur ein Termin der Serie verschoben, Rest bleibt', $starts === ["$base 10:00", "$second 15:00", "$in4w 10:00"], implode(', ', $starts));
+
+        // 13) Ernährung: eintragen, Summe, Fehler, löschen
+        if (Nutrition::available()) {
+            $before = Nutrition::day(today())['kcal'];
+            $n = Nutrition::add(['label' => 'Selbsttest Quark', 'kcal' => 250, 'protein' => 30]);
+            self::check('Ernährung: Eintrag zählt zur Tagessumme', $n['kcal'] === $before + 250);
+            $err = '';
+            try { Nutrition::add(['label' => 'leer']); } catch (InvalidArgumentException $e) { $err = $e->getMessage(); }
+            self::check('Ernährung: leerer Eintrag wird abgelehnt', $err !== '', $err);
+            $id = max(array_column(array_filter($n['entries'], fn($e) => $e['label'] === 'Selbsttest Quark'), 'id'));
+            self::check('Ernährung: Löschen', Nutrition::delete($id)['kcal'] === $before);
+        }
+
+        // 14) Vorlagen: CSV lesen und einplanen (läuft als Planänderung mit Prüfung)
+        if (Templates::available()) {
+            $csv = "Title;Date;Exercise;Weight;Reps\nSelbsttest Push;2026-01-05;Bench Press;60;8\nSelbsttest Push;2026-01-05;Bench Press;60;8\nSelbsttest Push;2026-01-05;Dips;0;10";
+            $r = Templates::importCsv($csv);
+            $tpl = array_values(array_filter(Templates::all(), fn($t) => $t['name'] === 'Selbsttest Push'))[0] ?? null;
+            self::check('Vorlagen: CSV erkannt (2 Übungen, 2 Sätze Bankdrücken)', $tpl && $tpl['count'] === 2 && $tpl['exercises'][0]['sets'] === 2, $r['message']);
+            if ($tpl) {
+                $day = (new DateTimeImmutable('today'))->modify('+20 days')->format('Y-m-d');
+                $res = Templates::schedule($tpl['id'], $day);
+                $plan = Plan::sessions($day)[0]['plan'] ?? [];
+                self::check('Vorlagen: eingeplant und geprüft', ($res['verify']['ok'] ?? false) && ($plan['focus'] ?? '') === 'Selbsttest Push', self::fails($res));
+            }
+        }
+
+        // 15) Training-Tab: Ringe, Level, Challenge
+        $wk = TrainingHub::week((new DateTimeImmutable('monday this week'))->format('Y-m-d'));
+        $lv = TrainingHub::level(['minutes' => 600, 'mobility' => 0, 'prs' => 0]);
+        $ch = TrainingHub::challenge();
+        self::check('Training: 7 Tage, 3 Ringe, Level-Stufen, Challenge', count($wk['days']) === 7 && count($wk['rings']) === 3 && $lv['level'] === 2 && $ch['goal'] > 0,
+            "Level {$lv['level']}, Challenge {$ch['label']} {$ch['goal']}");
     }
 
     private static function fails(array $b): string

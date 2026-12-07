@@ -116,6 +116,11 @@
     unlink: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1M3 3l18 18"/>',
     target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8"/>',
     phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+    camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+    bowl: '<path d="M3 11h18a9 9 0 0 1-18 0z"/><path d="M9 7c0-1.5 1.5-1.5 1.5-3M14 7c0-1.5 1.5-1.5 1.5-3"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
+    list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+    medal: '<circle cx="12" cy="15" r="5"/><path d="M8.5 3h7l-2 7.3M10.5 10.3 8.5 3"/>',
     spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
     server: '<rect x="3.5" y="4" width="17" height="7" rx="2"/><rect x="3.5" y="13" width="17" height="7" rx="2"/><path d="M7.5 7.5h.01M7.5 16.5h.01"/>',
     logout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/>',
@@ -287,7 +292,7 @@
   function subnav(items, active) {
     return `<nav class="subnav">${items.map(([href, label]) => `<a href="${href}" class="${href === active ? 'on' : ''}">${esc(label)}</a>`).join('')}</nav>`;
   }
-  const TRAINING_NAV = [['#/training', 'Übersicht'], ['#/yoga', 'Mobility & Yoga']];
+  const TRAINING_NAV = [['#/training', 'Heute'], ['#/training/woche', 'Woche'], ['#/training/plan', 'Plan'], ['#/training/uebungen', 'Übungen'], ['#/training/verlauf', 'Verlauf'], ['#/yoga', 'Mobility']];
 
   // ------------------------------------------------------------------ Bildschirm anlassen (Yoga-Timer)
   let wakeLock = null;
@@ -369,7 +374,7 @@
   }
 
   // ------------------------------------------------------------------ Router
-  const TAB_OF = { heute: 'heute', training: 'training', yoga: 'training', kalender: 'kalender', statistik: 'statistik', tag: 'statistik', gewohnheiten: 'heute', lernen: 'lernen', wochenplanung: 'kalender', coach: 'coach', ernaehrung: 'heute' };
+  const TAB_OF = { heute: 'heute', training: 'training', yoga: 'training', kalender: 'kalender', statistik: 'statistik', tag: 'statistik', gewohnheiten: 'heute', lernen: 'lernen', wochenplanung: 'kalender', coach: 'coach', ernaehrung: 'heute', essen: 'heute' };
 
   async function route() {
     const parts = (location.hash.replace('#/', '') || 'heute').split('?')[0].split('/').map(decodeURIComponent);

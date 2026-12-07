@@ -630,3 +630,33 @@ CREATE TABLE IF NOT EXISTS d3_workout_overrides (
   updated_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (workout_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ===== Update 5: Ernährung (Schnelleingabe + Foto-Schätzung) =====
+CREATE TABLE IF NOT EXISTS d3_nutrition (
+  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  day        DATE         NOT NULL,
+  eaten_at   DATETIME     NOT NULL,
+  label      VARCHAR(160) NOT NULL DEFAULT '',
+  kcal       INT          NOT NULL DEFAULT 0,
+  protein_g  DOUBLE       NOT NULL DEFAULT 0,
+  carbs_g    DOUBLE       NULL,
+  fat_g      DOUBLE       NULL,
+  source     VARCHAR(10)  NOT NULL DEFAULT 'quick',   -- quick | photo
+  note       VARCHAR(300) NOT NULL DEFAULT '',
+  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id), KEY idx_day (day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ===== Update 5: Trainingsvorlagen (Lyfta, Verlauf, CSV) =====
+CREATE TABLE IF NOT EXISTS d3_train_templates (
+  id             INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  name           VARCHAR(160) NOT NULL,
+  source         VARCHAR(10)  NOT NULL DEFAULT 'history', -- lyfta | history | csv
+  ext_id         VARCHAR(64)  NOT NULL DEFAULT '',
+  exercises_json MEDIUMTEXT   NOT NULL,                   -- [{name, sets, reps, weight}]
+  used_count     INT          NOT NULL DEFAULT 0,
+  last_used      DATE         NULL,
+  created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id), UNIQUE KEY uq_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

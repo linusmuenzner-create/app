@@ -6,9 +6,8 @@
   const TYPES = ['strength', 'run', 'yoga', 'cardio', 'hiit', 'walk', 'other'];
   const typeColor = (t) => { const c = C(); return { strength: c.s1, run: c.s4, yoga: c.s3, cardio: c.s2, hiit: c.warning, walk: c.muted, mobility: c.s3, other: c.muted }[t] || c.muted; };
 
-  async function renderTraining(args) {
-    if (args[0] === 'w' && args[1]) return renderWorkout(Number(args[1]));
-    if (args[0] === 'uebung' && args[1]) return renderExercise(Number(args[1]));
+  /** Training → Verlauf: alle Trainings, Bewertungen, Laufzonen, Körperteile */
+  async function renderTraining() {
     const days = state.trainDays || 28;
     $app.innerHTML = topbar() + '<div class="skeleton" style="height:70px;background:none"></div><div class="skeleton"></div><div class="skeleton"></div>';
     const d = await api('trainings', { params: { days } });
@@ -20,8 +19,8 @@
     const acwrStatus = !lastAcwr ? null : (lastAcwr.ratio > 1.5 ? ['critical', 'hoch – Verletzungsrisiko'] : lastAcwr.ratio > 1.3 ? ['warning', 'erhöht'] : lastAcwr.ratio < 0.8 ? ['ok', 'niedrig – Luft nach oben'] : ['good', 'im grünen Bereich']);
 
     $app.innerHTML = `${topbar()}
-      <header class="header fade-in"><div><div class="eyebrow">Alle Quellen · ohne Doppelte</div><h1>Training</h1></div></header>
-      ${D.subnav(D.TRAINING_NAV, '#/training')}
+      <header class="header fade-in"><div><div class="eyebrow">Alle Quellen · ohne Doppelte</div><h1>Verlauf</h1></div></header>
+      ${D.subnav(D.TRAINING_NAV, '#/training/verlauf')}
       <div class="segment" role="group" aria-label="Zeitraum">${[[28, '4 Wochen'], [90, '3 Monate'], [365, 'Jahr']].map(([n, l]) => `<button data-days="${n}" aria-pressed="${days === n}">${l}</button>`).join('')}</div>
 
       ${!d.lyfta.configured ? `<div class="banner">${ico('dumbbell')}<div class="grow">Lyfta noch nicht verbunden: API-Schlüssel in <b>config.php</b> eintragen (docs/LYFTA.md).</div></div>`
@@ -415,5 +414,5 @@
     }
   }
 
-  D.register('training', renderTraining);
+  Object.assign(D, { trainHistory: renderTraining, trainWorkout: renderWorkout, trainExercise: renderExercise });
 })();

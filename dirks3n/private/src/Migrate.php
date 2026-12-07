@@ -8,8 +8,36 @@ declare(strict_types=1);
  */
 final class Migrate
 {
-    public const LATEST = 3;
+    public const LATEST = 4;
     private static bool $checked = false;
+
+    public const SQL_NUTRITION = "CREATE TABLE IF NOT EXISTS d3_nutrition (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+        day DATE NOT NULL,
+        eaten_at DATETIME NOT NULL,
+        label VARCHAR(160) NOT NULL DEFAULT '',
+        kcal INT NOT NULL DEFAULT 0,
+        protein_g DOUBLE NOT NULL DEFAULT 0,
+        carbs_g DOUBLE NULL,
+        fat_g DOUBLE NULL,
+        source VARCHAR(10) NOT NULL DEFAULT 'quick',
+        note VARCHAR(300) NOT NULL DEFAULT '',
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id), KEY idx_day (day)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
+
+    public const SQL_TEMPLATES = "CREATE TABLE IF NOT EXISTS d3_train_templates (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+        name VARCHAR(160) NOT NULL,
+        source VARCHAR(10) NOT NULL DEFAULT 'history',
+        ext_id VARCHAR(64) NOT NULL DEFAULT '',
+        exercises_json MEDIUMTEXT NOT NULL,
+        used_count INT NOT NULL DEFAULT 0,
+        last_used DATE NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id), UNIQUE KEY uq_name (name)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
 
     public static function run(): array
     {
@@ -77,6 +105,10 @@ final class Migrate
                 self::addColumn('d3_calendar_events', 'reminder_min', "INT NULL");
                 self::addColumn('d3_calendar_events', 'travel_min', "INT NOT NULL DEFAULT 0");
                 Db::run("UPDATE d3_calendar_events SET repeat_rule = 'weekly' WHERE repeat_weekly = 1 AND repeat_rule = ''");
+                break;
+            case 4: // Update 5: Ernährung (Schnelleingabe + Foto-Schätzung) und Trainingsvorlagen
+                Db::run(self::SQL_NUTRITION);
+                Db::run(self::SQL_TEMPLATES);
                 break;
         }
     }

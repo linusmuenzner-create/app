@@ -164,3 +164,14 @@ Oben rechts: Glocke = Mitteilungen, Person = Profil.
 | **Echte Zwei-Wege-Synchronisation (CalDAV)** | Änderungen in beide Richtungen | braucht Apple-ID-App-Passwort auf dem Server, viel fehleranfälliger – **bewusst nicht gebaut** |
 
 Empfehlung: beide Einweg-Wege kombinieren. Importierte Termine werden nicht zurück exportiert (keine Doppelungen).
+
+## Training-Tab und Ernährung (Update 5)
+- **TrainingHub.php** – Ringe (Ziel = Wochenplan, sonst eigene Ziele), Wochen-Serie (volle Wochen, Ruhetage brechen nichts),
+  Level (1 Punkt je Trainingsminute, 15 je Mobility-Einheit, 25 je Bestleistung), Meilensteine, Monats-Challenge
+  (wechselt monatlich, Ziel = eigener Schnitt der letzten 3 Monate + 10 %), Belastung (akut/chronisch) und Muskel-Erholung.
+- **Templates.php** – Vorlagen aus der Lyfta-API (falls Lyfta sie liefert), aus dem Verlauf (Trainings mit gleichem Namen,
+  mind. 2-mal) oder aus dem CSV-Export. Einplanen läuft über PlanOps (geprüft, rückgängig machbar).
+- **Nutrition.php** – Kalorien und Eiweiß pro Tag; Foto-Schätzung über die KI nur mit Freigabe, das Foto wird nicht gespeichert.
+  Der Coach bekommt nur den 7-Tage-Schnitt (Zahlen).
+- Datenbank-Update 4: Tabellen `d3_nutrition` und `d3_train_templates` (vorher automatische Sicherung).
+

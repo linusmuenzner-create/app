@@ -79,6 +79,7 @@
       ${studyCard(d)}
       <div id="habitsBox"></div>
       ${yogaCard(d)}
+      ${d.nutrition && D.nutritionCard ? D.nutritionCard(d.nutrition) : ''}
 
       ${d.goals && d.goals.length ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('target', 'sm')}Deine Ziele</div><a class="linkbtn" href="#/ziele" style="padding:0">Ändern</a></div>${goalList(d.goals)}</section>`
         : (isToday ? `<a class="banner lime" href="#/ziele">${ico('target')}<div class="grow"><b>Ziele festlegen</b> – damit plant dirks3n gezielt für dich.</div>${ico('next', 'sm')}</a>` : '')}
@@ -138,6 +139,7 @@
     if (isToday) state.onRefresh = () => refresh(null);
     bindChanges($app, renderToday);
     D.bindSwaps($app, renderToday);
+    if (d.nutrition && D.bindNutrition) D.bindNutrition($app, d.nutrition, () => renderToday());
     if (D.habitList) D.habitList(document.getElementById('habitsBox'), d.habits, d.day, (h) => { d.habits = h; });
     if (d.hr_intraday && d.hr_intraday.length) drawIntraday(d.hr_intraday);
   }

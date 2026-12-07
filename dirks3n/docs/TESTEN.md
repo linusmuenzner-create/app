@@ -192,6 +192,28 @@ inklusive Wegzeit, „nur diesen Termin“ einer Serie verschieben.
    **dirks3n im iPhone-Kalender abonnieren** (Schalter an → Link kopieren → iPhone: Einstellungen → Kalender → Accounts →
    Account hinzufügen → Andere → Kalenderabo hinzufügen → Link einfügen).
 
+## 19. Training-Tab und Ernährung – Update 5, Schritt 5
+
+**Automatisch:** Profil → „Selbsttest starten“ → **40/40** (neu: Ernährung, Vorlagen aus CSV einplanen, Ringe/Level/Challenge).
+
+**Training-Tab** – oben die Leiste „Heute · Woche · Plan · Übungen · Verlauf · Mobility“:
+1. **Heute:** dein heutiges Training, drei Wochenringe (Einheiten, Minuten, Mobility), Wochen-Serie, Level,
+   Belastung & Erholung (inkl. welche Muskeln noch müde sind), Monats-Challenge, Bestleistungen und Meilensteine.
+   „Ziele“ stellt die Ringe ein (gelten nur, wenn für die Woche nichts geplant ist).
+2. **Woche:** jeder Tag mit Plan und Erledigtem, grüner Haken = gemacht. „Vorher/Nächste“ blättert.
+3. **Plan:** die nächsten 14 Tage. Unten **Vorlagen**: „Aus Lyfta + Verlauf holen“ oder „CSV importieren“
+   (Lyfta-App → Profil → Einstellungen → Daten exportieren). Plus-Zeichen an einem Tag → Vorlage wählen → „Einplanen“.
+   Danach steht sie im Plan, im Kalender und auf der Startseite (Rückgängig über den Coach-Verlauf).
+4. **Übungen:** suchen, nach Körperteil filtern, Daumen hoch/runter (der Coach richtet sich danach), antippen = Verlauf.
+5. **Verlauf:** alle Trainings mit Bewertungen und Diagrammen (wie bisher).
+
+**Ernährung** (Startseite, Training → Heute, oder Seite „Details“):
+1. „Eintragen“ → Name, Kalorien, Eiweiß → Speichern. Früher gegessenes lässt sich oben antippen.
+2. „Foto schätzen“ → beim ersten Mal Freigabe bestätigen → Foto aufnehmen → die KI schlägt Werte vor →
+   prüfen/korrigieren → Speichern. Gespeichert wird nur das Ergebnis, nicht das Foto.
+3. Ist das KI-Tageslimit erreicht, steht das im Fenster – dann Zahlen direkt eintragen.
+4. Details-Seite: letzte 14 Tage und Ziele (automatisch aus dem Gewicht oder selbst einstellen).
+
 ## Wenn etwas nicht klappt
 - Fehlertexte stehen in `private/logs/app.log` und `private/logs/php-error.log` (per FTP herunterladen).
 - Schick mir die letzten Zeilen (ohne Passwörter/Tokens/Schlüssel).

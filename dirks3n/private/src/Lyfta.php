@@ -45,6 +45,12 @@ final class Lyfta
 
     // ------------------------------------------------------------------ HTTP
 
+    /** Lesender Aufruf für andere Klassen (z. B. Vorlagen) */
+    public static function get(string $path, array $query = []): array
+    {
+        return self::request('GET', $path, $query);
+    }
+
     private static function request(string $method, string $path, array $query = [], ?array $body = null): array
     {
         $url = rtrim((string)cfg('lyfta_endpoint', self::API), '/') . $path;

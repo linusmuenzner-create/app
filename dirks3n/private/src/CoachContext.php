@@ -49,6 +49,7 @@ final class CoachContext
             'trends' => $safe(fn() => self::trends(), []),
             'training' => $safe(fn() => self::training(), []),
             'study' => $safe(fn() => self::study(), null),
+            'ernaehrung' => $safe(fn() => Nutrition::forPrompt(), null),
             'week' => $safe(fn() => self::week(), []),
             'recent_changes' => $safe(fn() => PlanOps::forPrompt(), []),
         ], fn($v) => $v !== null && $v !== []);

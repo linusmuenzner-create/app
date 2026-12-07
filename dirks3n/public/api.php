@@ -147,6 +147,57 @@ try {
             if (!Lyfta::configured()) Http::error('Kein Lyfta-API-Schlüssel in config.php (docs/LYFTA.md)');
             Http::json(Lyfta::pushPlan(validDay($b['day'] ?? today())));
 
+        // ------------------------------------------------------------ Training-Tab (Update 5)
+        case 'training_hub':
+            $view = (string)($_GET['view'] ?? 'today');
+            if ($view === 'week') {
+                $monday = (new DateTimeImmutable(validDay($_GET['monday'] ?? today())))->modify('monday this week')->format('Y-m-d');
+                Http::json(TrainingHub::week($monday));
+            }
+            if ($view === 'plan') Http::json(TrainingHub::plan());
+            if ($view === 'exercises') Http::json(TrainingHub::exercises());
+            Http::json(TrainingHub::today());
+
+        case 'train_targets':
+            Http::json(['targets' => TrainingHub::setTargets($post())]);
+
+        case 'templates_refresh':
+            $b = $post();
+            $h = Templates::fromHistory();
+            $l = !empty($b['lyfta']) ? Templates::fetchLyfta() : null;
+            Http::json(['history' => $h['count'], 'lyfta' => $l, 'templates' => Templates::all()]);
+
+        case 'templates_csv':
+            $b = $post();
+            $text = (string)($b['text'] ?? '');
+            if (strlen($text) > 3_000_000) Http::error('Datei zu groß (max. 3 MB)');
+            Http::json(Templates::importCsv($text) + ['templates' => Templates::all()]);
+
+        case 'template_schedule':
+            $b = $post();
+            Http::json(Templates::schedule((int)($b['id'] ?? 0), validDay($b['day'] ?? today()), !empty($b['extra'])));
+
+        case 'template_delete':
+            Templates::delete((int)($post()['id'] ?? 0));
+            Http::json(['templates' => Templates::all()]);
+
+        // ------------------------------------------------------------ Ernährung
+        case 'nutrition':
+            Http::json(Nutrition::day(validDay($_GET['day'] ?? today())) + ['history' => Nutrition::history(14)]);
+
+        case 'nutrition_add':
+            Http::json(Nutrition::add($post()));
+
+        case 'nutrition_delete':
+            Http::json(Nutrition::delete((int)($post()['id'] ?? 0)));
+
+        case 'nutrition_targets':
+            Http::json(['targets' => Nutrition::setTargets($post())]);
+
+        case 'nutrition_photo':
+            $b = $post();
+            Http::json(Nutrition::estimatePhoto((string)($b['mime'] ?? ''), (string)($b['data'] ?? ''), (string)($b['hint'] ?? '')));
+
         // ------------------------------------------------------------ Kalender & Fußball
         case 'calendar_week':
             $monday = (new DateTimeImmutable(validDay($_GET['day'] ?? today())))->modify('monday this week')->format('Y-m-d');
@@ -769,6 +820,7 @@ function todayPayload(string $day): array
         'unread' => Notify::unread(),
         'done_today' => $isToday ? doneToday($day, $dec) : null,
         'study' => $isToday ? studySummary() : null,
+        'nutrition' => $isToday ? (function () { try { return Nutrition::day(today()); } catch (Throwable $e) { return null; } })() : null,
         'week_planning' => $isToday && (int)now()->format('N') === 7 && Aggregator::hasTable('d3_week_plans')
             && !Db::value("SELECT week_start FROM d3_week_plans WHERE week_start = ? AND status = 'bestaetigt'", [(new DateTimeImmutable('monday next week'))->format('Y-m-d')]),
         'hr_intraday' => $hr5,
