@@ -11,12 +11,25 @@
   let FORMAT = null;
   const short = (k) => (FORMAT && FORMAT[k] ? FORMAT[k][1] : (k === 'alt' ? 'entfällt' : 'Allg.'));
   const subName = (k) => (FORMAT && FORMAT[k] ? FORMAT[k][0] : (k === 'alt' ? 'Entfällt im TMSnat' : 'Allgemein'));
+  const LEARN_NAV = [['#/lernen', 'Heute'], ['#/lernen/plan', 'Plan'], ['#/lernen/themen', 'Themen'], ['#/lernen/tests', 'Tests'], ['#/lernen/auswertung', 'Auswertung']];
+  const lnav = (active) => D.subnav(LEARN_NAV, active);
   const back = (href = '#/lernen') => `<a class="backlink" href="${href}">${ico('prev', 'sm')}Lernen</a>`;
 
   async function renderLearn(args) {
     const sub = args[0] || '';
     const map = { start: renderOnboarding, quellen: renderSources, themen: renderTopics, fehler: renderErrors, faellig: renderDue, tests: renderTests,
       test: () => renderTest(Number(args[1])), plan: renderPlan, auswertung: renderReview, timer: () => renderTimer(args[1] ? Number(args[1]) : null), prognose: renderForecast };
+    // Einstufungstest ist Pflicht: vorher sind nur Einrichtung, Quellen, Timer und der Test selbst offen
+    if (!['start', 'quellen', 'test', 'timer'].includes(sub)) {
+      let g = state.learnGate;
+      if (!g) {
+        $app.innerHTML = topbar() + '<div class="skeleton" style="height:70px;background:none"></div><div class="skeleton"></div>';
+        g = await api('study_gate');
+        if (g.onboarding_done && g.placement.done) state.learnGate = g;
+      }
+      if (!g.onboarding_done) return renderOnboarding();
+      if (!g.placement.done) return renderGate(g);
+    }
     if (map[sub]) return map[sub]();
     $app.innerHTML = topbar() + '<div class="skeleton" style="height:70px;background:none"></div><div class="skeleton"></div>';
     const d = await api('study');
@@ -28,7 +41,16 @@
     $app.innerHTML = `${topbar()}
       <header class="header fade-in"><div><div class="eyebrow">TMSnat · ${esc(dayLabel(d.profile.test_date, { day: 'numeric', month: 'long', year: 'numeric' }))} · noch ${fmt(f.weeks_left, 0)} Wochen</div><h1>Lernen<span class="accent">.</span></h1></div>
         <a class="btn primary sm" href="#/lernen/timer">${ico('timer', 'sm')}Timer</a></header>
+      ${lnav('#/lernen')}
 
+
+
+      <section class="card fade-in"><div class="card-head"><div class="card-title">${ico('calendar', 'sm')}Heute</div><span class="tag">${fmt(d.today_minutes)} / ${fmt(d.today.reduce((s, b) => s + b.minutes, 0))} min</span></div>
+        ${d.today.length ? blockList(d.today) : `<p class="small muted" style="margin:0">Heute nichts geplant. ${d.week.days.some((x) => x.blocks.length) ? '' : 'Lernplan für diese Woche erstellen:'}</p>`}
+        ${!d.week.days.some((x) => x.blocks.length) ? `<button class="btn primary block" id="genWeek" style="margin-top:10px">${ico('spark', 'sm')}Lernwoche planen</button>` : ''}
+      </section>
+
+      ${gameCard(d.game)}
       <a class="card fade-in hero" href="#/lernen/prognose" style="display:block;color:inherit;font-weight:inherit">
         <div class="card-head"><div class="card-title">${ico('target', 'sm')}Prognose am Testtag</div><span class="status ${a[1]}">${ico(a[2], 'sm')}${a[0]}</span></div>
         <div class="big num" style="font-size:34px;font-weight:700">${f.low}–${f.high}<small class="muted" style="font-size:14px;font-weight:500"> von ${f.total} richtig</small></div>
@@ -39,11 +61,6 @@
         ${f.actions.map((x) => `<div class="warn">${ico('next', 'sm')}<span>${esc(x)}</span></div>`).join('')}
         <p class="small muted" style="margin:8px 0 0">${esc(f.honesty)}</p>
       </a>
-
-      <section class="card fade-in"><div class="card-head"><div class="card-title">${ico('calendar', 'sm')}Heute</div><span class="tag">${fmt(d.today_minutes)} / ${fmt(d.today.reduce((s, b) => s + b.minutes, 0))} min</span></div>
-        ${d.today.length ? blockList(d.today) : `<p class="small muted" style="margin:0">Heute nichts geplant. ${d.week.days.some((x) => x.blocks.length) ? '' : 'Lernplan für diese Woche erstellen:'}</p>`}
-        ${!d.week.days.some((x) => x.blocks.length) ? `<button class="btn primary block" id="genWeek" style="margin-top:10px">${ico('spark', 'sm')}Lernwoche planen</button>` : ''}
-      </section>
 
       <div class="mini-grid fade-in" style="margin-bottom:14px">
         <a href="#/lernen/faellig" style="color:inherit;font-weight:inherit"><b>${d.due}</b><span>heute fällig</span></a>
@@ -58,8 +75,8 @@
         <div class="legend"><span><i style="background:${c.s3}"></i>Lernkraft</span><span><i style="background:${D.alpha(c.s1, 0.35)}"></i>Minuten</span></div></section>` : ''}
 
       <div class="nav-grid fade-in">
-        ${[['plan', 'calendar', 'Lernplan'], ['quellen', 'link', 'Quellen & Material'], ['themen', 'target', 'Themen-Landkarte'], ['fehler', 'warn', 'Fehler-Log'],
-          ['tests', 'flag', 'Tests'], ['auswertung', 'chart', 'Auswertung'], ['timer', 'timer', 'Lerntimer'], ['start', 'edit', 'Ziele & Zeiten']]
+        ${[['quellen', 'link', 'Quellen & Material'], ['fehler', 'warn', 'Fehler-Log'], ['faellig', 'refresh', 'Heute fällig'], ['prognose', 'target', 'Prognose'],
+          ['timer', 'timer', 'Lerntimer'], ['start', 'edit', 'Ziele & Zeiten']]
           .map(([h, i, l]) => `<a class="card" href="#/lernen/${h}">${ico(i)}<span>${l}</span></a>`).join('')}
       </div>
       <a class="btn ghost block" href="#/wochenplanung">${ico('calendar', 'sm')}Woche planen (Sonntags-Planung)</a>`;
@@ -74,6 +91,50 @@
         { type: 'bar', label: 'Minuten', data: d.history.map((x) => x.minutes), backgroundColor: D.alpha(c.s1, 0.35), yAxisID: 'y2', maxBarThickness: 10 }] },
         options: { ...o, scales: { x: o.scales.x, y: { ...o.scales.y, min: 0, max: 100 }, y2: { ...o.scales.y, position: 'right', grid: { display: false } } } } });
     }
+  }
+
+  // ------------------------------------------------------------------ Pflicht-Einstufung (sperrt den Rest)
+  function renderGate(g) {
+    const p = g.placement.preview || { parts: [], warnings: [], tasks: 0, minutes: 0 };
+    FORMAT = g.format || FORMAT;
+    const missing = p.parts.filter((x) => !x.tasks);
+    $app.innerHTML = `${topbar()}
+      <header class="header fade-in"><div><div class="eyebrow">Pflicht vor dem Lernplan</div><h1>Einstufung</h1></div></header>
+      <section class="card fade-in hero">
+        <div class="card-title" style="margin-bottom:8px">${ico('flag', 'sm')}Erst wissen, wo du stehst</div>
+        <p style="margin:0 0 10px">Bevor der Coach deinen Lernplan baut, machst du einen <b>Einstufungstest von etwa einer Stunde</b> –
+          alle sieben Untertests, kurz angetestet, unter Zeitdruck. Daraus plant er, was du zuerst übst.</p>
+        <div class="mini-grid"><div><b>${p.tasks}</b><span>Aufgaben</span></div><div><b>${p.minutes} min</b><span>reine Testzeit</span></div><div><b>7</b><span>Untertests</span></div></div>
+        ${g.placement.open_id ? `<a class="btn primary block" href="#/lernen/test/${g.placement.open_id}" style="margin-top:14px">${ico('play', 'sm')}Weitermachen</a>`
+          : `<button class="btn primary block" id="gateGo" style="margin-top:14px" ${p.tasks ? '' : 'disabled'}>${ico('play', 'sm')}Einstufung anlegen</button>`}
+        <p class="small muted" style="margin:10px 0 0">Die Aufgaben kommen aus deinen echten Quellen (die App nennt dir Buch und Aufgabennummern) – nichts ist von der KI erfunden. Du kannst zwischendurch pausieren.</p>
+      </section>
+      <section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${ico('list', 'sm')}So ist der Test aufgebaut</div>
+        <div class="group">${p.parts.map((x) => `<div class="cell"><span class="grow"><b>${esc(x.short)}</b> ${labelChip(x.label)}<div class="small muted">${x.tasks ? esc(x.instruction) : 'Keine Aufgaben eingetragen'}</div></span><span class="num secondary">${x.tasks ? fmt(x.minutes, x.minutes % 1 ? 1 : 0) + ' min' : '–'}</span></div>`).join('')}</div>
+        ${p.warnings.map((w) => `<div class="warn">${ico('warn', 'sm')}<span>${esc(w)}</span></div>`).join('')}
+        ${missing.length ? `<a class="btn block" href="#/lernen/quellen" style="margin-top:10px">${ico('link', 'sm')}Quellen ergänzen (${missing.map((x) => x.short).join(', ')} fehlt)</a>` : ''}
+      </section>
+      <section class="card fade-in locked"><div class="card-title" style="margin-bottom:6px">${ico('lock', 'sm')}Danach frei</div>
+        <div class="chips">${['Lernplan vom Coach', 'Themen', 'Tests', 'Auswertung', 'Prognose'].map((l) => `<span class="chip">${ico('lock')}${l}</span>`).join('')}</div>
+        <p class="small muted" style="margin:8px 0 0">Hast du schon den langen Einstufungstest (2,5 h) gemacht, zählt der – dann siehst du diese Seite nicht.</p></section>`;
+    const go = document.getElementById('gateGo');
+    if (go) go.onclick = async () => { const done = spin(go, 'Lege an …'); try { const t = await post('study_test_create', { kind: 'einstufung1h' }); location.hash = '#/lernen/test/' + t.id; } catch (e) { toast(e.message, 7000); done(); } };
+  }
+
+  // ------------------------------------------------------------------ Ruhige Spielelemente
+  function gameCard(gm) {
+    if (!gm) return '';
+    const bar = (pct, cls = '') => `<div class="pbar ${cls}"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></div>`;
+    return `<section class="card fade-in learn-game">
+      <div class="card-head"><div class="card-title">${ico('star', 'sm')}Dranbleiben</div><span class="tag">Level ${gm.level.level}</span></div>
+      <div class="lg-row"><div><b class="num">${gm.streak}</b><span>${gm.streak === 1 ? 'Lerntag' : 'Lerntage'} in Folge</span></div>
+        <div><b class="num">${fmt(gm.week.minutes)}<small>/${fmt(gm.week.planned)}</small></b><span>Minuten diese Woche</span></div>
+        <div><b class="num">${fmt(gm.hours, 1)}</b><span>Stunden gesamt</span></div></div>
+      ${gm.week.planned ? bar(gm.week.pct, gm.week.pct >= 100 ? 'ok' : '') : ''}
+      <div class="small muted" style="margin-top:10px">Level ${gm.level.level + 1} in ${fmt(gm.level.missing)} Punkten (1 je Lernminute, 2 je richtige Testaufgabe)</div>${bar(gm.level.pct)}
+      ${gm.next.map((m) => `<div class="ms"><div class="ms-top"><span>${fmt(m.goal)} ${esc(m.label)}</span><span class="num small">${fmt(m.value, m.value % 1 ? 1 : 0)} / ${fmt(m.goal)}</span></div>${bar(m.value / m.goal * 100)}</div>`).join('')}
+      <p class="small muted" style="margin:8px 0 0">Freie Tage ohne Plan brechen die Serie nicht.</p>
+    </section>`;
   }
 
   // ------------------------------------------------------------------ Lernblöcke (Liste, Ergebnis, Verschieben)
@@ -354,8 +415,9 @@
     const show = items.filter((i) => filter === 'all' || i.subtest === filter);
     const counts = (st) => items.filter((i) => i.status === st).length;
     const COL = { offen: 'var(--surface-3)', in_arbeit: 'var(--ok)', sicher: 'var(--good)', wiederholen: 'var(--warning)', entfaellt: 'var(--border-strong)' };
-    $app.innerHTML = `${topbar()}${back()}
-      <header class="header" style="margin-top:4px"><div><div class="eyebrow">${items.length} Themen & Kapitel</div><h1>Themen<span class="accent">.</span></h1></div></header>
+    $app.innerHTML = `${topbar()}
+      <header class="header fade-in"><div><div class="eyebrow">${items.length} Themen & Kapitel</div><h1>Themen<span class="accent">.</span></h1></div></header>
+      ${lnav('#/lernen/themen')}
       <div class="mini-grid" style="margin-bottom:12px;grid-template-columns:repeat(4,1fr)">${['offen', 'in_arbeit', 'sicher', 'wiederholen'].map((s) => `<div><b>${counts(s)}</b><span>${esc(d.statuses[s])}</span></div>`).join('')}</div>
       <div class="chipsrow">${['all', ...SUBS, 'alt'].map((k) => `<button data-f="${k}" aria-pressed="${filter === k}">${k === 'all' ? 'Alle' : esc(short(k))}</button>`).join('')}</div>
       ${show.length ? `<div class="topic-grid">${show.map((i) => `<button class="topic" data-t="${i.id}" style="--tc:${COL[i.status]}"><span class="small muted">${esc(short(i.subtest))} ${labelChip(i.label)}</span><span class="small muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(i.source)}</span><b>${esc(i.title)}</b>
@@ -422,10 +484,11 @@
     FORMAT = d.format;
     const c = C();
     const done = d.tests;
-    $app.innerHTML = `${topbar()}${back()}
-      <header class="header" style="margin-top:4px"><div><div class="eyebrow">nur echte Aufgaben · App = Antwortbogen</div><h1>Tests<span class="accent">.</span></h1></div></header>
+    $app.innerHTML = `${topbar()}
+      <header class="header fade-in"><div><div class="eyebrow">nur echte Aufgaben · App = Antwortbogen</div><h1>Tests<span class="accent">.</span></h1></div></header>
+      ${lnav('#/lernen/tests')}
       <section class="card"><div class="card-title" style="margin-bottom:8px">${ico('flag', 'sm')}Neuer Test</div>
-        <div class="row">${[['einstufung', 'Einstufung (~2,5 h)'], ['kurz', 'Kurztest (90 min)'], ['simulation', 'Probedurchlauf (298 min)']].map(([k, l]) => `<button class="btn sm" data-new="${k}">${l}</button>`).join('')}</div>
+        <div class="row">${[['einstufung1h', 'Einstufung (~1 h)'], ['kurz', 'Kurztest (90 min)'], ['simulation', 'Probedurchlauf (298 min)'], ['einstufung', 'Einstufung lang (~2,5 h)']].map(([k, l]) => `<button class="btn sm" data-new="${k}">${l}</button>`).join('')}</div>
         <p class="small muted" style="margin:8px 0 0">Einstufung und Kurztests bestehen nur aus Originalen. Fehlen welche, zeigt die App „nur Nachbau verfügbar“ und wertet getrennt aus. Für die Probedurchläufe sind Originale reserviert.</p></section>
       ${d.open_tests.length ? `<section class="card"><div class="card-title" style="margin-bottom:8px">Offen</div><ul class="list">${d.open_tests.map((t) => `<li class="tap" data-open="${t.id}"><span class="grow"><b>${esc(t.name)}</b><div class="small muted">${t.minutes} min · ${t.tasks} Aufgaben · ${t.labels.map((l) => (LABEL[l] || [l])[0]).join(', ')}</div></span>${ico('next', 'sm chev')}</li>`).join('')}</ul></section>` : ''}
       ${done.length >= 2 ? `<section class="card"><div class="card-title" style="margin-bottom:8px">${ico('chart', 'sm')}Entwicklung je Untertest (%)</div><div class="chart-box"><canvas id="ch-tests"></canvas></div></section>` : ''}
@@ -444,7 +507,7 @@
 
   async function newTest(kind) {
     const p = await api('study_test_preview', { params: { kind } });
-    sheet(`<h2>${esc({ einstufung: 'Einstufungstest', kurz: 'Kurztest', simulation: 'Probedurchlauf' }[kind])}</h2>
+    sheet(`<h2>${esc({ einstufung1h: 'Einstufungstest (ca. 1 h)', einstufung: 'Einstufungstest (lang)', kurz: 'Kurztest', simulation: 'Probedurchlauf' }[kind])}</h2>
       <p class="small secondary">${p.tasks} Aufgaben · ca. ${p.minutes} min${kind === 'einstufung' ? ' (auch an 2 Tagen möglich)' : ''}${kind === 'simulation' ? ' + 60 min Pause' : ''}</p>
       <ul class="list">${p.parts.map((x) => `<li><span class="grow"><b>${esc(x.short)}</b> ${labelChip(x.label)} · ${x.tasks} Aufg. · ${fmt(x.minutes, x.minutes % 1 ? 1 : 0)} min<div class="small secondary">${esc(x.instruction)}</div></span></li>`).join('')}</ul>
       ${p.warnings.map((w) => `<div class="warn">${ico('warn', 'sm')}<span>${esc(w)}</span></div>`).join('')}
@@ -597,8 +660,9 @@
     const ref = state.planWeek || today();
     const w = await api('study_week', { params: { day: ref } });
     const curMon = w.week_start;
-    $app.innerHTML = `${topbar()}${back()}
-      <header class="header" style="margin-top:4px"><div><div class="eyebrow">${esc(w.phase_name)}${w.engine ? ' · ' + (w.engine === 'ai' ? 'Coach' : 'Regeln') : ''}</div><h1>Lernplan<span class="accent">.</span></h1></div></header>
+    $app.innerHTML = `${topbar()}
+      <header class="header fade-in"><div><div class="eyebrow">${esc(w.phase_name)}${w.engine ? ' · ' + (w.engine === 'ai' ? 'Coach' : 'Regeln') : ''}</div><h1>Lernplan<span class="accent">.</span></h1></div></header>
+      ${lnav('#/lernen/plan')}
       <div class="weeknav"><button class="iconbtn" id="pw">${ico('prev')}</button><span class="lbl">${esc(dayLabel(curMon, { day: 'numeric', month: 'short' }))} – ${esc(dayLabel(addDays(curMon, 6), { day: 'numeric', month: 'short' }))}${w.goal_hours ? ` · Ziel ${fmt(w.goal_hours, 1)} h` : ''}</span><button class="iconbtn" id="nw">${ico('next')}</button></div>
       ${w.focus ? `<section class="card"><p class="reason" style="margin:0">${esc(w.focus)}</p></section>` : ''}
       ${(w.warnings || []).map((x) => `<div class="warn">${ico('warn', 'sm')}<span>${esc(x)}</span></div>`).join('')}
@@ -623,8 +687,9 @@
     const r = await api('study_review', { params: { period } });
     const c = C();
     const b = r.body;
-    $app.innerHTML = `${topbar()}${back()}
-      <header class="header" style="margin-top:4px"><div><div class="eyebrow">${esc(dayLabel(r.from, { day: 'numeric', month: 'short' }))} – ${esc(dayLabel(r.to, { day: 'numeric', month: 'short' }))}</div><h1>Auswertung<span class="accent">.</span></h1></div></header>
+    $app.innerHTML = `${topbar()}
+      <header class="header fade-in"><div><div class="eyebrow">${esc(dayLabel(r.from, { day: 'numeric', month: 'short' }))} – ${esc(dayLabel(r.to, { day: 'numeric', month: 'short' }))}</div><h1>Auswertung<span class="accent">.</span></h1></div></header>
+      ${lnav('#/lernen/auswertung')}
       <div class="segment">${[['week', 'Woche'], ['month', 'Monat']].map(([k, l]) => `<button data-p="${k}" aria-pressed="${period === k}">${l}</button>`).join('')}</div>
       <div class="mini-grid" style="margin-bottom:14px"><div><b>${fmt(r.done_min / 60, 1)} h</b><span>gelernt</span></div><div><b>${fmt(r.plan_min / 60, 1)} h</b><span>geplant</span></div><div><b>${r.original_tasks}/${r.original_tasks + r.nachbau_tasks}</b><span>Aufg. Original</span></div></div>
       ${r.days.length ? `<section class="card"><div class="card-title" style="margin-bottom:8px">Lernzeit vs. Plan</div><div class="chart-box short"><canvas id="ch-rv"></canvas></div></section>` : ''}

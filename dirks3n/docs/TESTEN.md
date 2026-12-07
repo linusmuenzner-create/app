@@ -214,6 +214,20 @@ inklusive Wegzeit, „nur diesen Termin“ einer Serie verschieben.
 3. Ist das KI-Tageslimit erreicht, steht das im Fenster – dann Zahlen direkt eintragen.
 4. Details-Seite: letzte 14 Tage und Ziele (automatisch aus dem Gewicht oder selbst einstellen).
 
+## 20. Lernen-Tab und Einstufung – Update 5, Schritt 6
+
+**Automatisch:** Selbsttest → **41/41** (neu: kein Lernplan ohne Einstufung, Einstufung ca. 1 h mit allen 7 Untertests).
+
+1. Oben im Lernen-Tab: **Heute · Plan · Themen · Tests · Auswertung**.
+2. **Einstufung ist Pflicht:** Solange kein Einstufungstest abgeschlossen ist, zeigt der Tab nur die Seite „Einstufung“
+   (ca. 1 h, alle 7 Untertests, Aufgaben aus deinen echten Quellen). Offen bleiben nur Quellen, Timer und der Test selbst.
+   Dein alter langer Test (2,5 h) zählt – deshalb siehst du die Sperre bei dir wahrscheinlich nicht.
+3. Nach dem Abschluss plant der Coach die Lernwoche automatisch nach deinen Ergebnissen (Mitteilung „Einstufung ausgewertet“).
+   Die Sonntags-Planung legt vorher keine Lernblöcke an, sondern weist auf den Test hin.
+4. **Dranbleiben-Karte:** Lerntage in Folge (freie Tage ohne Plan brechen nichts), Minuten diese Woche gegen Plan,
+   Level (1 Punkt je Lernminute, 2 je richtige Testaufgabe), nächste Meilensteine.
+5. Unter **Tests** gibt es jetzt „Einstufung (~1 h)“ und weiterhin die lange Version.
+
 ## Wenn etwas nicht klappt
 - Fehlertexte stehen in `private/logs/app.log` und `private/logs/php-error.log` (per FTP herunterladen).
 - Schick mir die letzten Zeilen (ohne Passwörter/Tokens/Schlüssel).

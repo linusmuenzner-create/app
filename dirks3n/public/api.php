@@ -545,7 +545,13 @@ try {
                 'open_tests' => $next, 'tests' => array_slice(array_values(array_filter($tests, fn($t) => $t['status'] === 'fertig')), 0, 20),
                 'original_check' => StudyTrack::originalCheck(), 'week' => StudyPlan::week((new DateTimeImmutable('monday this week'))->format('Y-m-d')),
                 'causes' => Study::CAUSES, 'kinds' => StudyPlan::KINDS, 'statuses' => Study::STATUS, 'item_kinds' => Study::ITEM_KINDS,
+                'placement' => StudyTest::placement(), 'game' => $prof['onboarding_done'] ? StudyTrack::game() : null,
             ]);
+
+        case 'study_gate':
+            Study::ensureTables();
+            $pl = StudyTest::placement();
+            Http::json(['onboarding_done' => (bool)Study::profile()['onboarding_done'], 'placement' => $pl, 'format' => Study::SUBTESTS]);
 
         case 'study_profile':
             if ($method === 'POST') Study::saveProfile(Http::body());

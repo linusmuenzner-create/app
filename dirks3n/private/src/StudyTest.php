@@ -10,11 +10,12 @@ final class StudyTest
 {
     /** Zusammenstellung je Testart: Untertest => Aufgaben (Zeit nach TMSnat-Format anteilig) */
     public const PLANS = [
+        'einstufung1h' => ['nw' => 8, 'mng' => 3, 'qfp' => 3, 'fl' => 20, 'tv' => 3, 'dt' => 3, 'aps' => 3],   // ca. 60 min, alle 7 Untertests
         'einstufung' => ['nw' => 20, 'mng' => 10, 'qfp' => 10, 'fl' => 20, 'tv' => 10, 'dt' => 10, 'aps' => 8],
         'kurz' => ['nw' => 12, 'mng' => 6, 'qfp' => 6, 'tv' => 6, 'dt' => 6, 'aps' => 8],
         'simulation' => ['nw' => 40, 'mng' => 20, 'qfp' => 20, 'fl' => 20, 'tv' => 20, 'dt' => 20, 'aps' => 16],
     ];
-    public const NAMES = ['einstufung' => 'Einstufungstest', 'kurz' => 'Kurztest (90 min)', 'simulation' => 'Probedurchlauf (298 min)'];
+    public const NAMES = ['einstufung1h' => 'Einstufungstest (ca. 1 h)', 'einstufung' => 'Einstufungstest (lang, ca. 2,5 h)', 'kurz' => 'Kurztest (90 min)', 'simulation' => 'Probedurchlauf (298 min)'];
     private const TEST_KINDS = ['aufgaben', 'probetest', 'simulation'];
 
     // ------------------------------------------------------------------ Originale verwalten
@@ -285,7 +286,7 @@ final class StudyTest
         $orig = array_filter($per, fn($x) => $x['label'] === 'original');
         $sumC = fn($a) => array_sum(array_column($a, 'correct'));
         $sumT = fn($a) => array_sum(array_column($a, 'total'));
-        $prev = Db::one("SELECT result_json FROM d3_study_tests WHERE status = 'fertig' AND id <> ? AND kind IN ('einstufung','kurz','simulation') ORDER BY finished_at DESC LIMIT 1", [$id]);
+        $prev = Db::one("SELECT result_json FROM d3_study_tests WHERE status = 'fertig' AND id <> ? AND kind IN ('einstufung1h','einstufung','kurz','simulation') ORDER BY finished_at DESC LIMIT 1", [$id]);
         $prevRes = $prev ? json_decode((string)$prev['result_json'], true) : null;
         $result = [
             'per_subtest' => $per, 'causes' => $causes,
@@ -299,7 +300,48 @@ final class StudyTest
         Db::run("UPDATE d3_study_tests SET status = 'fertig', finished_at = NOW(), result_json = ? WHERE id = ?", [json_encode($result, JSON_UNESCAPED_UNICODE), $id]);
         Db::run("UPDATE d3_study_blocks SET status = 'erledigt', done_at = NOW(), correct = ?, total = ? WHERE test_id = ?", [$result['correct'], $result['total'], $id]);
         StudyTrack::updateForecast();
+        if (in_array($t['kind'], ['einstufung1h', 'einstufung'], true)) self::afterPlacement();
         return self::get($id);
+    }
+
+    // ------------------------------------------------------------------ Einstufung (Pflicht vor allem anderen)
+
+    /** Fertig = ein abgeschlossener Einstufungstest (der kurze oder der alte lange zählt) */
+    public static function placementDone(): bool
+    {
+        Study::ensureTables();
+        return (int)Db::value("SELECT COUNT(*) FROM d3_study_tests WHERE status = 'fertig' AND kind IN ('einstufung1h','einstufung')") > 0;
+    }
+
+    public static function placement(): array
+    {
+        Study::ensureTables();
+        $done = Db::one("SELECT id, kind, finished_at, result_json FROM d3_study_tests WHERE status = 'fertig' AND kind IN ('einstufung1h','einstufung') ORDER BY finished_at DESC LIMIT 1");
+        $open = Db::one("SELECT id, kind FROM d3_study_tests WHERE status <> 'fertig' AND kind IN ('einstufung1h','einstufung') ORDER BY id DESC LIMIT 1");
+        $r = $done ? json_decode((string)$done['result_json'], true) : null;
+        return [
+            'done' => (bool)$done,
+            'test_id' => $done ? (int)$done['id'] : null,
+            'kind' => $done['kind'] ?? null,
+            'finished_at' => $done['finished_at'] ?? null,
+            'pct' => $r ? (int)round($r['correct'] / max(1, $r['total']) * 100) : null,
+            'strengths' => $r['strengths'] ?? [], 'weaknesses' => $r['weaknesses'] ?? [],
+            'open_id' => $open ? (int)$open['id'] : null,
+            'preview' => $done ? null : self::preview('einstufung1h'),
+        ];
+    }
+
+    /** Nach der Einstufung plant der Coach die Lernwoche aus den Ergebnissen (Schwächen zuerst) */
+    private static function afterPlacement(): void
+    {
+        try {
+            $mon = (new DateTimeImmutable('monday this week'))->format('Y-m-d');
+            $has = (int)Db::value("SELECT COUNT(*) FROM d3_study_blocks WHERE day >= ? AND day <= ? AND kind NOT IN ('test','minimum','zusatz')", [today(), (new DateTimeImmutable($mon))->modify('+6 days')->format('Y-m-d')]);
+            if (!$has && Study::profile()['onboarding_done']) StudyPlan::generateWeek($mon, null, true);
+            Notify::add('study', 'Einstufung ausgewertet', 'Dein Lernplan richtet sich jetzt nach deinen Ergebnissen.', '#/lernen', false);
+        } catch (Throwable $e) {
+            app_log('Lernplan nach Einstufung: ' . $e->getMessage());
+        }
     }
 
     public static function cancel(int $id): void

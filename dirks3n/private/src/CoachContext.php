@@ -119,6 +119,7 @@ final class CoachContext
         return [
             'test_date' => Study::profile()['test_date'], 'forecast' => "{$f['low']}–{$f['high']} von {$f['total']}", 'target' => $f['target'], 'status' => $f['status'],
             'week_min' => ['planned' => $plan, 'done' => $done],
+            'einstufung_fertig' => StudyTest::placementDone(), // ohne Einstufung: keine Lernblöcke planen, auf den Test hinweisen
             'open_blocks_7d' => (int)Db::value("SELECT COUNT(*) FROM d3_study_blocks WHERE day BETWEEN ? AND ? AND status = 'geplant'", [today(), now()->modify('+7 days')->format('Y-m-d')]),
             'backlog' => (int)Db::value("SELECT COUNT(*) FROM d3_study_blocks WHERE day < ? AND day >= ? AND status = 'geplant'", [today(), now()->modify('-7 days')->format('Y-m-d')]),
         ];

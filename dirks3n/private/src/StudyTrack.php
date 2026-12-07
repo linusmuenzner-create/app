@@ -29,6 +29,54 @@ final class StudyTrack
         return ['ok' => true, 'today_minutes' => self::minutesOn(today())];
     }
 
+    /**
+     * Ruhige Spielelemente fürs Lernen: Lerntage in Folge (freie Tage ohne Plan brechen nichts),
+     * Wochenring (gelernt / geplant), Level aus Lernminuten + richtigen Testaufgaben, Meilensteine.
+     */
+    public static function game(): array
+    {
+        if (!Aggregator::hasTable('d3_study_daily')) return [];
+        $rows = [];
+        foreach (Db::all('SELECT day, minutes, plan_minutes FROM d3_study_daily WHERE day >= ?', [now()->modify('-400 days')->format('Y-m-d')]) as $r) $rows[$r['day']] = $r;
+        $rows[today()] = ['day' => today(), 'minutes' => self::minutesOn(today()), 'plan_minutes' => $rows[today()]['plan_minutes'] ?? 0];
+        $streak = 0;
+        $d = now();
+        if ((float)$rows[today()]['minutes'] < 15) $d = $d->modify('-1 day');
+        for ($i = 0; $i < 400; $i++, $d = $d->modify('-1 day')) {
+            $r = $rows[$d->format('Y-m-d')] ?? null;
+            if ($r && (float)$r['minutes'] >= 15) { $streak++; continue; }
+            if (!$r || (float)$r['plan_minutes'] <= 0) { if ($i > 30 && !$r) break; continue; } // frei → bricht nicht
+            break;
+        }
+        $mon = new DateTimeImmutable('monday this week');
+        $wkDone = 0.0;
+        for ($i = 0; $i < 7; $i++) { $k = $mon->modify("+$i days")->format('Y-m-d'); $wkDone += (float)($rows[$k]['minutes'] ?? 0); }
+        $wkPlan = (int)Db::value("SELECT COALESCE(SUM(minutes),0) FROM d3_study_blocks WHERE day >= ? AND day <= ? AND status <> 'ausgelassen'", [$mon->format('Y-m-d'), $mon->modify('+6 days')->format('Y-m-d')]);
+        $totalMin = (float)Db::value('SELECT COALESCE(SUM(minutes),0) FROM d3_study_daily');
+        $correct = 0; $tests = 0;
+        foreach (Db::all("SELECT result_json FROM d3_study_tests WHERE status = 'fertig'") as $t) { $r = json_decode((string)$t['result_json'], true); $correct += (int)($r['correct'] ?? 0); $tests++; }
+        $xp = (int)round($totalMin + 2 * $correct);
+        $need = fn(int $n) => 300 * $n * ($n - 1);
+        $lvl = 1;
+        while ($need($lvl + 1) <= $xp && $lvl < 99) $lvl++;
+        $hours = $totalMin / 60;
+        $ms = [];
+        foreach ([[10, 'Stunden gelernt', $hours], [25, 'Stunden gelernt', $hours], [50, 'Stunden gelernt', $hours], [100, 'Stunden gelernt', $hours], [200, 'Stunden gelernt', $hours],
+                  [1, 'Test geschafft', $tests], [5, 'Tests geschafft', $tests], [10, 'Tests geschafft', $tests], [500, 'richtige Aufgaben', $correct], [1000, 'richtige Aufgaben', $correct]] as [$goal, $label, $v]) {
+            $ms[] = ['goal' => $goal, 'label' => $label, 'value' => round($v, 1), 'reached' => $v >= $goal];
+        }
+        $next = array_values(array_filter($ms, fn($m) => !$m['reached']));
+        usort($next, fn($a, $b) => ($b['value'] / $b['goal']) <=> ($a['value'] / $a['goal']));
+        return [
+            'streak' => $streak,
+            'week' => ['minutes' => (int)round($wkDone), 'planned' => $wkPlan, 'pct' => $wkPlan > 0 ? (int)min(100, round($wkDone / $wkPlan * 100)) : 0],
+            'level' => ['level' => $lvl, 'xp' => $xp, 'missing' => $need($lvl + 1) - $xp, 'pct' => (int)round(($xp - $need($lvl)) / max(1, $need($lvl + 1) - $need($lvl)) * 100)],
+            'hours' => round($hours, 1), 'tests' => $tests, 'correct' => $correct,
+            'reached' => array_values(array_filter($ms, fn($m) => $m['reached'])),
+            'next' => array_slice($next, 0, 2),
+        ];
+    }
+
     public static function minutesOn(string $day): float
     {
         if (!Aggregator::hasTable('d3_study_sessions')) return 0.0;

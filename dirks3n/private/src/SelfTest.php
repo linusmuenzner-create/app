@@ -234,6 +234,17 @@ final class SelfTest
             }
         }
 
+        // 16) Lernen: ohne Einstufung kein Lernplan; kurze Einstufung hat alle 7 Untertests und ca. 1 h
+        if (Aggregator::hasTable('d3_study_tests')) {
+            $blocked = false;
+            if (!StudyTest::placementDone()) {
+                try { StudyPlan::generateWeek((new DateTimeImmutable('monday this week'))->format('Y-m-d')); } catch (InvalidArgumentException $e) { $blocked = true; }
+            }
+            $plan = StudyTest::PLANS['einstufung1h'];
+            $min = array_sum(array_map(fn($k, $n) => $k === 'fl' ? 13 : $n * Study::SUBTESTS[$k][3] / Study::SUBTESTS[$k][2], array_keys($plan), $plan));
+            self::check('Lernen: Lernplan erst nach der Einstufung, Einstufung ca. 1 h (7 Untertests)', (StudyTest::placementDone() || $blocked) && count($plan) === 7 && $min >= 50 && $min <= 70, round($min) . ' min');
+        }
+
         // 15) Training-Tab: Ringe, Level, Challenge
         $wk = TrainingHub::week((new DateTimeImmutable('monday this week'))->format('Y-m-d'));
         $lv = TrainingHub::level(['minutes' => 600, 'mobility' => 0, 'prs' => 0]);

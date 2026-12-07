@@ -175,3 +175,10 @@ Empfehlung: beide Einweg-Wege kombinieren. Importierte Termine werden nicht zur�
   Der Coach bekommt nur den 7-Tage-Schnitt (Zahlen).
 - Datenbank-Update 4: Tabellen `d3_nutrition` und `d3_train_templates` (vorher automatische Sicherung).
 
+## Lernen-Tab (Update 5)
+- **StudyTest.php** – neue Testart `einstufung1h` (8 NW, 3 MNG, 3 QFP, 20 FL, 3 TV, 3 DT, 3 APS ≈ 60 min).
+  `placementDone()` = kurze oder lange Einstufung abgeschlossen. Danach plant `StudyPlan::generateWeek` automatisch.
+- **StudyPlan / WeekPlan / Cron** – planen keine Lernblöcke, solange die Einstufung fehlt.
+- **StudyTrack::game()** – Lerntage in Folge, Wochenminuten gegen Plan, Level, Meilensteine.
+- API `study_gate` – kleine Abfrage, ob Onboarding und Einstufung erledigt sind (sperrt die übrigen Seiten).
+

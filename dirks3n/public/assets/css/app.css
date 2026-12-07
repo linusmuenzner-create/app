@@ -813,3 +813,13 @@ input.switch:checked::after { transform: translateX(20px); }
 @media (prefers-reduced-motion: reduce) { .rings .rv, .pbar i, .nbar-track i { animation: none; } }
 .ms-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; } .ms-top > :last-child { white-space: nowrap; }
 .wday > .grow, .trow > .grow { flex: 1; min-width: 0; }
+
+/* ===== Lernen: Einstufung + Dranbleiben ===== */
+.lg-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+.lg-row > div { display: grid; gap: 2px; }
+.lg-row b { font-size: 22px; font-weight: 700; } .lg-row b small { font-size: 13px; color: var(--text-muted); font-weight: 500; }
+.lg-row span { font-size: 12px; color: var(--text-muted); }
+.learn-game .pbar i { background: var(--c-learn); }
+.learn-game .pbar.ok i { background: var(--good); }
+.card.locked { opacity: .75; }
+.card.locked .chip .ico { color: var(--text-muted); }

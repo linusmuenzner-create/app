@@ -86,6 +86,7 @@ final class StudyPlan
         Study::ensureTables();
         $prof = Study::profile();
         if (!$prof['onboarding_done']) throw new InvalidArgumentException('Bitte zuerst das Lern-Onboarding abschließen.');
+        if (!StudyTest::placementDone()) throw new InvalidArgumentException('Erst den Einstufungstest machen (ca. 1 h) – danach plant der Coach deine Lernwoche nach deinen Ergebnissen.');
         $m = new DateTimeImmutable($monday);
         $mondayStr = $m->format('Y-m-d');
         $sun = $m->modify('+6 days')->format('Y-m-d');
@@ -471,9 +472,9 @@ TXT;
         $sat = $m->modify('+5 days')->format('Y-m-d');
         $weekIdx = (int)floor(($m->getTimestamp() - $start->getTimestamp()) / (7 * 86400));
         $left = (int)ceil(($test->getTimestamp() - $m->getTimestamp()) / (7 * 86400));
-        $hasEinstufung = (int)Db::value("SELECT COUNT(*) FROM d3_study_tests WHERE kind = 'einstufung'") > 0;
+        $hasEinstufung = (int)Db::value("SELECT COUNT(*) FROM d3_study_tests WHERE kind IN ('einstufung1h','einstufung')") > 0;
         $plan = [];
-        if (!$hasEinstufung) $plan[] = ['einstufung', max(today(), $m->modify('+1 day')->format('Y-m-d'))];
+        if (!$hasEinstufung) $plan[] = ['einstufung1h', max(today(), $m->modify('+1 day')->format('Y-m-d'))];
         if ($left >= 1 && $left <= 3) $plan[] = ['simulation', $sat];
         elseif ($weekIdx >= 1 && $weekIdx % 2 === 1) $plan[] = ['kurz', $sat];
         foreach ($plan as [$kind, $day]) {
@@ -484,7 +485,7 @@ TXT;
                 [$day, $kind === 'kurz' ? '10:00:00' : '09:00:00', $min + ($kind === 'simulation' ? 60 : 0), StudyTest::NAMES[$kind],
                  $kind === 'simulation' ? 'Kompletter Durchlauf unter echten Bedingungen: 298 min netto + 60 min Pause, keine Hilfsmittel, Handy weg.'
                     : 'Unter Zeitdruck bei der Quelle lösen, Antworten im Antwortbogen eintragen. Die App nennt dir die genauen Aufgaben.',
-                 $kind === 'einstufung' ? 'Standortbestimmung zum Start' : ($kind === 'kurz' ? 'Kurztest alle 2 Wochen' : 'Probedurchlauf im Endspurt')]);
+                 str_starts_with($kind, 'einstufung') ? 'Standortbestimmung zum Start' : ($kind === 'kurz' ? 'Kurztest alle 2 Wochen' : 'Probedurchlauf im Endspurt')]);
             self::syncCalendar((int)Db::pdo()->lastInsertId());
         }
     }

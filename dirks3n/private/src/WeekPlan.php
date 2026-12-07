@@ -103,7 +103,9 @@ final class WeekPlan
         $hours = max(0, min(60, $hours));
         Db::run('UPDATE d3_week_plans SET study_hours = ? WHERE week_start = ?', [$hours, $monday]);
         $warnings = [];
-        if ($plan['study_active'] && $hours > 0) {
+        if ($plan['study_active'] && $hours > 0 && !StudyTest::placementDone()) {
+            $warnings[] = 'Lernblöcke kommen erst nach dem Einstufungstest (ca. 1 h, im Lernen-Tab).';
+        } elseif ($plan['study_active'] && $hours > 0) {
             StudyPlan::$extraBusy = array_map(fn($e) => $e['all_day'] ? ["{$e['day']} 00:00:00", "{$e['day']} 00:00:01"]
                 : ["{$e['day']} {$e['from']}:00", "{$e['day']} " . ($e['to'] ?: date('H:i', strtotime("{$e['day']} {$e['from']}") + 90 * 60)) . ':00'], $plan['events']);
             try {
@@ -198,7 +200,7 @@ final class WeekPlan
                 $log[] = 'Sonntags-Erinnerung gesendet';
             }
         }
-        if ($wd === 1 && $h >= 5 && Study::profile()['onboarding_done']) {
+        if ($wd === 1 && $h >= 5 && Study::profile()['onboarding_done'] && StudyTest::placementDone()) {
             $mon = today();
             if (!(int)Db::value("SELECT COUNT(*) FROM d3_study_blocks WHERE day >= ? AND day <= ? AND kind NOT IN ('test','minimum','zusatz')", [$mon, (new DateTimeImmutable($mon))->modify('+6 days')->format('Y-m-d')])) {
                 $wp = Db::one('SELECT status FROM d3_week_plans WHERE week_start = ?', [$mon]);
