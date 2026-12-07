@@ -257,6 +257,30 @@ Statistik-Tab, oben „Überblick · Körper · Training · Lernen · Ernährung
 6. **Tagesdetails** zeigen jetzt auch Lernminuten und Gegessenes (kcal, Eiweiß).
 7. Fortschrittsbalken in Training und Ernährung sind jetzt sichtbar (die Farbe fehlte vorher).
 
+## 23. Zielabfrage und Einstufungstest 90 min – Update 7
+
+**Automatisch:** Selbsttest → **51/51** (neu: Aufgabenbank 48 + Reserve, Antwort/Sicherheit/Markierung/Zeit gespeichert,
+Gruppen laufen nach Absturz automatisch weiter, zu späte Antwort abgelehnt, offline rechtzeitig gegebene angenommen,
+Auswertung mit Bandbreite, Fehler-Speicher, 80 % = 125 Punkte). Läuft gerade ein echter Test, werden diese Prüfungen übersprungen.
+
+**Zielabfrage (Lernen-Tab):**
+1. Ziel-Schieber auf 80 % → es steht „125 von 156 Punkten“. Abstand zur Prognose ändert sich beim Schieben sofort.
+2. „Was sind Rohpunkte?“ aufklappen → Erklärung und Link zur offiziellen Seite.
+3. Prognose-Karte → „Ziel ändern“ → ändern → speichern → Prognose-Karte zeigt das neue Ziel.
+
+**Einstufungstest (nicht mit dem echten Durchgang testen – der verbraucht die Aufgaben):**
+Alles unten ist in der Entwicklungsumgebung im iPhone-Format durchgespielt (hell und dunkel):
+1. Einführung → „Test vorbereiten“ → Themenliste → „kenne ich“ tauscht gegen Reserve (Zähler „Reserve übrig“ sinkt).
+2. Start → Timer 30:00, Punkte-Leiste oben, Antwort antippen (lila), Sicherheit, Markieren (oranger Punkt).
+3. **Absturz:** Seite neu laden → gleiche Aufgabe, Antworten und Markierungen noch da, Restzeit stimmt.
+4. **Zeitablauf:** Startzeit in der Datenbank um 46 min zurückgesetzt → App springt direkt in QFP mit ca. 14 min.
+5. **Netz weg:** Flugmodus → Hinweis „Keine Verbindung“, Antworten weiter möglich → Netz an → Hinweis weg, alles gespeichert.
+6. Gruppe abgeben → nächste Gruppe startet sofort. Nach der letzten → Ergebnis erscheint automatisch.
+7. Ergebnis: Gesamt, ohne Raten, Bereich, Hochrechnung, Netzdiagramm, Zeit, Fächer, Fehlertypen, alle Aufgaben mit Lösung.
+8. „Ergebnis kopieren“ → Text in der Zwischenablage. „Als Datei speichern“ → JSON.
+9. Lernen → Fehler-Log → „Aufgabe nochmal lösen“ → Aufgabe mit Richtig/Falsch und Lösungsweg.
+10. Alle 54 Aufgaben einzeln geöffnet: keine Fehler, nichts ragt seitlich heraus (Tabellen und Diagramme passen aufs iPhone).
+
 ## Wenn etwas nicht klappt
 - Fehlertexte stehen in `private/logs/app.log` und `private/logs/php-error.log` (per FTP herunterladen).
 - Schick mir die letzten Zeilen (ohne Passwörter/Tokens/Schlüssel).

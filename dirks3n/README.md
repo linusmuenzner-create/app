@@ -68,5 +68,8 @@ dirks3n/
 
 ## Installation / Update
 
+**Update 7 (Einstufungstest 90 min):** Anleitung, Changelog und Checkliste in `docs/UPDATE7.md`.
+
+
 Diese Version ist eine **Neuinstallation der Datenbank** (alle `d3_`-Tabellen löschen, `schema.sql` ausführen).
 Schritt für Schritt: **docs/ANLEITUNG.md**, danach **docs/TESTEN.md**.

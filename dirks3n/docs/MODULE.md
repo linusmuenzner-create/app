@@ -195,3 +195,15 @@ Empfehlung: beide Einweg-Wege kombinieren. Importierte Termine werden nicht zur�
 - API `stats` liefert zusätzlich `overview`; `day_detail` liefert zusätzlich `study_min` und `nutrition`.
 - `public/assets/js/statistik.js`: Abschnitte über `#/statistik/<abschnitt>` (koerper, training, lernen, ernaehrung).
 
+## Einstufungstest 90 min (Update 7)
+- **private/data/einstufung90.php** – 54 eigene Aufgaben (48 + 6 Reserve) mit Lösung, Lösungsweg, „Warum falsch“, Thema, Schwierigkeit.
+  Tabellen und Diagramme als HTML/SVG (keine Bilder, passt aufs iPhone).
+- **PlacementTest.php** – Aufgabenbank einlesen (`sync`), Durchgang anlegen, starten (mit Sicherung), Antworten speichern,
+  Gruppen-Zeit auf dem Server (abgelaufene Gruppen enden automatisch, die nächste startet), Auswertung
+  (Ratekorrektur, 80-%-Bandbreite, Hochrechnung auf 156, Fehlertypen, Zusammenfassung), Export, Fehler-Speicher.
+  Braucht keine KI.
+- **einstufung.js** – Oberfläche: Einführung, Themenliste, Test (eine Aufgabe pro Bildschirm, Warteschlange für Offline-Antworten),
+  Ergebnis, Aufgabe wiederholen.
+- Tabellen: `d3_pt_tasks`, `d3_pt_runs`, `d3_pt_answers` (Datenbank-Version 5).
+- **Study.php** – Ziel in Prozent (`target_pct` → `target_correct`), Tages-Höchstzeit, Fahrtzeit, feste Zeiten.
+
