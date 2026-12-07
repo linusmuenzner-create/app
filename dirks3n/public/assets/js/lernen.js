@@ -34,7 +34,7 @@
     $app.innerHTML = topbar() + '<div class="skeleton" style="height:70px;background:none"></div><div class="skeleton"></div>';
     const d = await api('study');
     FORMAT = d.format;
-    if (!d.profile.onboarding_done) return renderOnboarding();
+    if (!d.profile.onboarding_done || (d.profile.goal_version || 0) < 7) return renderOnboarding();
     const f = d.forecast;
     const a = AMPEL[f.status];
     const c = C();
@@ -53,8 +53,9 @@
       ${gameCard(d.game)}
       <a class="card fade-in hero" href="#/lernen/prognose" style="display:block;color:inherit;font-weight:inherit">
         <div class="card-head"><div class="card-title">${ico('target', 'sm')}Prognose am Testtag</div><span class="status ${a[1]}">${ico(a[2], 'sm')}${a[0]}</span></div>
+        <button class="btn sm ghost" id="goalEdit" style="margin:-4px 0 6px">${ico('edit', 'sm')}Ziel ändern</button>
         <div class="big num" style="font-size:34px;font-weight:700">${f.low}–${f.high}<small class="muted" style="font-size:14px;font-weight:500"> von ${f.total} richtig</small></div>
-        <div class="small secondary">wahrscheinlich ca. ${f.mid}${f.target ? ` · dein Ziel: ${f.target}` : ''}</div>
+        <div class="small secondary">wahrscheinlich ca. ${f.mid}${f.target ? ` · dein Ziel: ${f.target} (${d.profile.target_pct ?? Math.round(f.target / 1.56)} %)` : ''}</div>
         ${f.target ? `<div style="position:relative;height:10px;border-radius:5px;background:var(--surface-3);margin:12px 0 4px">
           <i style="position:absolute;left:${f.low / f.total * 100}%;width:${(f.high - f.low) / f.total * 100}%;top:0;bottom:0;border-radius:5px;background:var(--${a[1] === 'none' ? 'ok' : a[1]})"></i>
           <i style="position:absolute;left:${f.target / f.total * 100}%;top:-4px;bottom:-4px;width:3px;border-radius:2px;background:var(--text-primary)"></i></div>` : ''}
@@ -82,6 +83,7 @@
       <a class="btn ghost block" href="#/wochenplanung">${ico('calendar', 'sm')}Woche planen (Sonntags-Planung)</a>`;
 
     bindBlocks($app, () => renderLearn([]));
+    const ge = document.getElementById('goalEdit'); if (ge) ge.onclick = (e) => { e.preventDefault(); e.stopPropagation(); goalSheet(() => renderLearn([])); };
     const g = document.getElementById('genWeek');
     if (g) g.onclick = async () => { const done = spin(g, 'Plane …'); try { await post('study_generate', { day: today() }); toast('Lernwoche geplant'); renderLearn([]); } catch (e) { toast(e.message, 6000); done(); } };
     if (d.history.length >= 2) {
@@ -201,22 +203,58 @@
   }
 
   // ------------------------------------------------------------------ Onboarding (Chat-Stil, ohne KI)
+  /** Rohpunkte vs. Standardwert – kurz und ehrlich erklärt */
+  function goalExplain() {
+    return `<details class="explain" open><summary>${ico('info', 'sm')}Prozent ist nicht gleich Testergebnis</summary>
+      <p>Dein Prozentziel zählt <b>Rohpunkte</b>: wie viele der 156 Aufgaben du richtig hast. Für die Studienplatzvergabe zählt aber dein
+      <b>Standardwert</b> – er vergleicht dich mit allen anderen am selben Termin. Dazu gibt es einen <b>Prozentrang</b> (wie viel Prozent gleich gut oder schlechter waren).</p>
+      <p>Eine offizielle Umrechnung von Rohpunkten in den Standardwert gibt es für den TMSnat erst nach dem ersten Termin. Dein Prozentziel ist also ein gutes Arbeitsziel, aber kein garantierter Standardwert.</p>
+      <p class="small muted">Offiziell: <a href="https://www.tmsnat.org" target="_blank" rel="noopener">tmsnat.org</a> · Beispiel einer Landesregel (nur der Standardwert zählt):
+      <a href="https://bravors.brandenburg.de/fm/76/GVBl_II_15_2026_Anlage%205.pdf" target="_blank" rel="noopener">Verordnung Brandenburg 2026, Anlage 5</a></p></details>`;
+  }
+
+  /** Prozentziel schnell ändern – zeigt sofort Punkte, Prognose und Abstand */
+  async function goalSheet(onDone) {
+    const d = await api('study');
+    const p = d.profile; const f = d.forecast;
+    const pct0 = p.target_pct ?? (p.target_correct ? Math.round(p.target_correct / 156 * 100) : 75);
+    const line = (pct) => {
+      const t = Math.round(156 * pct / 100);
+      if (!f) return `${t} von 156 Punkten`;
+      const gap = t - f.mid;
+      const st = f.low >= t ? ['auf Kurs', 'good'] : (f.mid >= t ? ['gefährdet', 'warning'] : ['außer Kurs', 'critical']);
+      return `<b>${t} von 156 Punkten</b><br>Prognose heute: ${f.low}–${f.high} (wahrscheinlich ${f.mid})<br>${gap > 0 ? `Abstand: noch <b>${gap} Punkte</b>` : `Du liegst <b>${-gap} Punkte</b> über dem Ziel`} · <span class="status ${st[1]}">${st[0]}</span>`;
+    };
+    sheet(`<h2>Dein Ziel</h2><form id="gsf"><div class="pct-pick"><input type="range" name="pct" min="30" max="100" value="${pct0}" id="gsR"><div class="pct-out"><b class="num" id="gsV">${pct0} %</b></div></div>
+      <p id="gsL" style="margin:8px 0 14px">${line(pct0)}</p>${goalExplain().replace(' open>', '>')}<button class="btn primary block" style="margin-top:12px">Ziel speichern</button></form>`, (el) => {
+      const r = el.querySelector('#gsR');
+      r.oninput = () => { el.querySelector('#gsV').textContent = r.value + ' %'; el.querySelector('#gsL').innerHTML = line(Number(r.value)); };
+      el.querySelector('#gsf').addEventListener('submit', async (e) => { e.preventDefault(); await post('study_profile', { target_pct: Number(r.value) }); closeSheet(); toast('Ziel gespeichert'); if (onDone) onDone(); });
+    });
+  }
+
   async function renderOnboarding() {
     $app.innerHTML = topbar() + '<div class="skeleton"></div>';
     const d = await api('study_profile');
     const p = d.profile;
     const nachbau = d.sources.filter((s) => s.label === 'nachbau').map((s) => s.name);
+    const pts = (pct) => Math.round(156 * pct / 100);
+    const pct0 = p.target_pct ?? (p.target_correct ? Math.round(p.target_correct / 156 * 100) : 75);
     const steps = [
-      { q: 'Wann ist dein Testtermin? Der erste TMSnat ist laut Planung am 8./9. Mai 2027 (danach Frühjahr und Herbst).',
-        f: `<input type="date" name="test_date" value="${esc(p.test_date)}" required>` },
-      { q: 'Was ist dein Ziel? Gib es als richtige Aufgaben von 156 an (offizielle Umrechnung in einen Testwert gibt es erst nach dem ersten Termin). Dazu Uni/Studiengang.',
-        f: `<div class="row"><label class="field"><span>Ziel (richtig von 156)</span><input type="number" name="target_correct" min="1" max="156" value="${p.target_correct ?? ''}" required></label></div>
-            <label class="field"><span>Uni / Studiengang</span><input name="uni" value="${esc(p.uni)}" placeholder="z. B. Humanmedizin Heidelberg"></label>
+      { q: 'Hallo! Bevor du den Einstufungstest machst, kurz zu deinem Ziel. Wann ist dein Testtermin, und wo möchtest du studieren? Der erste TMSnat ist für den 8./9. Mai 2027 geplant.',
+        f: `<label class="field"><span>Testtermin</span><input type="date" name="test_date" value="${esc(p.test_date)}" required></label>
+            <label class="field"><span>Studienort / Uni (optional)</span><input name="uni" value="${esc(p.uni)}" placeholder="z. B. Humanmedizin Heidelberg"></label>` },
+      { q: 'Wie viel Prozent der erreichbaren Punkte willst du holen? Jede der 156 gewerteten Aufgaben zählt 1 Punkt, falsche Antworten kosten nichts.',
+        f: `<div class="pct-pick"><input type="range" name="target_pct" min="30" max="100" step="1" value="${pct0}" id="pctR"><div class="pct-out"><b class="num" id="pctV">${pct0} %</b><span id="pctP">entspricht ${pts(pct0)} von 156 Punkten</span></div></div>
+            ${goalExplain()}
             <label class="field"><span>Wunsch-Ergebnis in eigenen Worten (optional)</span><input name="target_note" value="${esc(p.target_note)}"></label>` },
       { q: 'Ab wann lernst du intensiv?', f: `<input type="date" name="start_date" value="${esc(p.start_date)}" required>` },
-      { q: 'Wie viele Stunden pro Woche kannst du lernen, und wann passt es? Schlaf und Fußball/Training sind fest – Termine aus dem Kalender werden automatisch freigehalten.',
+      { q: 'Wie viel Zeit hast du zum Lernen? Und was ist fest (Schule, Arbeit, Fußball, Wege)? Termine aus dem Kalender werden automatisch freigehalten.',
         f: `<div class="row"><label class="field"><span>Stunden pro Woche</span><input type="number" name="weekly_hours" min="1" max="60" step="0.5" value="${p.weekly_hours}"></label>
-            <label class="field"><span>Max. Blocklänge (min)</span><input type="number" name="max_block_min" min="20" max="180" step="5" value="${p.max_block_min}"></label></div>
+            <label class="field"><span>Höchstens pro Tag (min)</span><input type="number" name="daily_max_min" min="15" max="600" step="15" value="${p.daily_max_min || 180}"></label></div>
+            <div class="row"><label class="field"><span>Max. Blocklänge (min)</span><input type="number" name="max_block_min" min="20" max="180" step="5" value="${p.max_block_min}"></label>
+            <label class="field"><span>Wegzeit pro Strecke (min)</span><input type="number" name="commute_min" min="0" max="180" step="5" value="${p.commute_min || 0}"></label></div>
+            <label class="field"><span>Feste Zeiten (Schule/Arbeit, Fußball …)</span><textarea name="fixed_note" placeholder="z. B. Mo–Fr Schule 8–15 Uhr, Di/Do Fußball 18–20 Uhr">${esc(p.fixed_note || '')}</textarea></label>
             <div class="small secondary" style="margin:4px 0 6px">Lernzeit-Fenster (Tag, von, bis)</div><div id="wins"></div>
             <button type="button" class="linkbtn" id="addWin">${ico('plus', 'sm')}Fenster hinzufügen</button>
             <p class="small muted">Leer lassen = Standard (werktags 15:30–18 und 19:30–21 Uhr, am Wochenende 9:30–12:30 und 14–17 Uhr).</p>` },
@@ -238,6 +276,10 @@
         </div><div id="obResult"></div>`;
       if (done) return finish();
       const form = document.getElementById('obf');
+      if (step === 1) {
+        const r = document.getElementById('pctR');
+        r.oninput = () => { document.getElementById('pctV').textContent = r.value + ' %'; document.getElementById('pctP').textContent = `entspricht ${pts(Number(r.value))} von 156 Punkten`; };
+      }
       if (step === 3) {
         const wins = document.getElementById('wins');
         const row = (w) => `<div class="row win" style="margin-bottom:6px"><select name="wd">${WD.map((n, i) => `<option value="${i + 1}" ${Number(w.weekday) === i + 1 ? 'selected' : ''}>${n}</option>`).join('')}</select>
@@ -252,16 +294,17 @@
         const fd = new FormData(form);
         const body = {};
         let summary = '';
-        if (step === 0) { body.test_date = fd.get('test_date'); summary = dayLabel(body.test_date, { day: 'numeric', month: 'long', year: 'numeric' }); }
-        if (step === 1) { Object.assign(body, { target_correct: fd.get('target_correct'), uni: fd.get('uni'), target_note: fd.get('target_note') }); summary = `${body.target_correct} von 156${body.uni ? ' · ' + body.uni : ''}`; }
+        if (step === 0) { body.test_date = fd.get('test_date'); body.uni = fd.get('uni'); summary = dayLabel(body.test_date, { day: 'numeric', month: 'long', year: 'numeric' }) + (body.uni ? ' · ' + body.uni : ''); }
+        if (step === 1) { Object.assign(body, { target_pct: Number(fd.get('target_pct')), target_note: fd.get('target_note') }); summary = `${body.target_pct} % = ${pts(body.target_pct)} von 156 Punkten`; }
         if (step === 2) { body.start_date = fd.get('start_date'); summary = 'ab ' + dayLabel(body.start_date, { day: 'numeric', month: 'long' }); }
         if (step === 3) {
           body.weekly_hours = fd.get('weekly_hours'); body.max_block_min = fd.get('max_block_min');
+          body.daily_max_min = fd.get('daily_max_min'); body.commute_min = fd.get('commute_min'); body.fixed_note = fd.get('fixed_note');
           body.windows = [...form.querySelectorAll('.win')].map((r) => ({ weekday: Number(r.querySelector('[name=wd]').value), from: r.querySelector('[name=from]').value, to: r.querySelector('[name=to]').value }));
           summary = `${body.weekly_hours} h/Woche · ${body.windows.length || 'Standard-'} Zeitfenster`;
         }
         if (step === 4) { body.materials = fd.getAll('mat'); summary = body.materials.length + ' Materialien'; }
-        if (step === 5) { body.confidence = {}; SUBS.forEach((k) => { body.confidence[k] = Number(fd.get('c_' + k)); }); body.history = fd.get('history'); body.onboarding_done = true; summary = SUBS.map((k) => short(k) + ' ' + body.confidence[k]).join(' · '); }
+        if (step === 5) { body.confidence = {}; SUBS.forEach((k) => { body.confidence[k] = Number(fd.get('c_' + k)); }); body.history = fd.get('history'); body.onboarding_done = true; body.goal_done = true; state.learnGate = null; summary = SUBS.map((k) => short(k) + ' ' + body.confidence[k]).join(' · '); }
         try { await post('study_profile', body); answers[step] = summary; step++; draw(); window.scrollTo(0, document.body.scrollHeight); } catch (ex) { toast(ex.message, 5000); }
       });
     };
@@ -275,9 +318,8 @@
         <p class="small secondary">Entfällt im TMSnat (nicht oder nur minimal einplanen): ${esc(cov.dropped_subtests.join(', '))}. Bücher dazu markiert die App als „entfällt“.</p>
         <p class="small muted">Format: ${esc(cov.format_source)}</p></section>
         <section class="card"><div class="card-title" style="margin-bottom:8px">Nächste Schritte</div>
-          <a class="btn primary block" href="#/lernen/quellen">1. Struktur deiner Materialien eintragen</a>
-          <a class="btn block" href="#/lernen/tests" style="margin-top:8px">2. Einstufungstest vorbereiten</a>
-          <a class="btn block" href="#/lernen/plan" style="margin-top:8px">3. Lernplan ansehen</a></section>`;
+          <a class="btn primary block" href="#/lernen">Weiter zum Einstufungstest</a>
+          <a class="btn block" href="#/lernen/quellen" style="margin-top:8px">Struktur deiner Materialien eintragen</a></section>`;
     };
     draw();
   }

@@ -562,7 +562,8 @@ try {
         case 'study_gate':
             Study::ensureTables();
             $pl = StudyTest::placement();
-            Http::json(['onboarding_done' => (bool)Study::profile()['onboarding_done'], 'placement' => $pl, 'format' => Study::SUBTESTS]);
+            $pf = Study::profile();
+            Http::json(['onboarding_done' => (bool)$pf['onboarding_done'] && (int)$pf['goal_version'] >= 7, 'placement' => $pl, 'format' => Study::SUBTESTS]);
 
         case 'study_profile':
             if ($method === 'POST') Study::saveProfile(Http::body());

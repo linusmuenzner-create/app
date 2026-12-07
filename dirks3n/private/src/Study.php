@@ -43,6 +43,12 @@ final class Study
         return self::SUBTESTS[$k][0] ?? ($k === 'alt' ? 'Entfällt im TMSnat' : 'Allgemein');
     }
 
+    /** Prozentziel → Punkte von 156 (jede Aufgabe 1 Punkt) */
+    public static function pctToPoints(float $pct): int
+    {
+        return (int)round(self::TOTAL_TASKS * $pct / 100);
+    }
+
     /** Sekunden pro Aufgabe im echten Test */
     public static function secPerTask(string $k): float
     {
@@ -73,6 +79,7 @@ final class Study
             'onboarding_done' => false, 'test_date' => '2027-05-08', 'target_correct' => null, 'target_note' => '', 'uni' => '',
             'start_date' => (new DateTimeImmutable('monday next week'))->format('Y-m-d'), 'weekly_hours' => 12,
             'windows' => [], 'materials' => [], 'confidence' => [], 'history' => '', 'max_block_min' => 90,
+            'target_pct' => null, 'daily_max_min' => 180, 'fixed_note' => '', 'commute_min' => 0, 'goal_version' => 0,
         ];
     }
 
@@ -82,7 +89,15 @@ final class Study
         foreach (['test_date', 'start_date'] as $k) {
             if (isset($in[$k]) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$in[$k])) $p[$k] = $in[$k];
         }
-        if (isset($in['target_correct'])) $p['target_correct'] = $in['target_correct'] === '' || $in['target_correct'] === null ? null : max(1, min(self::TOTAL_TASKS, (int)$in['target_correct']));
+        if (isset($in['target_pct']) && $in['target_pct'] !== '' && $in['target_pct'] !== null) {
+            $p['target_pct'] = max(10, min(100, (int)$in['target_pct']));
+            $p['target_correct'] = self::pctToPoints($p['target_pct']);
+        }
+        if (isset($in['daily_max_min'])) $p['daily_max_min'] = max(15, min(600, (int)$in['daily_max_min']));
+        if (isset($in['commute_min'])) $p['commute_min'] = max(0, min(180, (int)$in['commute_min']));
+        if (isset($in['fixed_note'])) $p['fixed_note'] = mb_substr(trim((string)$in['fixed_note']), 0, 600);
+        if (!empty($in['goal_done'])) $p['goal_version'] = 7;
+        if (isset($in['target_correct']) && !isset($in['target_pct'])) $p['target_correct'] = $in['target_correct'] === '' || $in['target_correct'] === null ? null : max(1, min(self::TOTAL_TASKS, (int)$in['target_correct']));
         foreach (['target_note' => 300, 'uni' => 120, 'history' => 600] as $k => $len) {
             if (isset($in[$k])) $p[$k] = mb_substr(trim((string)$in[$k]), 0, $len);
         }

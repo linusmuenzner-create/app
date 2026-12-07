@@ -907,3 +907,13 @@ body::before { content: ""; position: fixed; inset: 0 0 auto 0; height: 300px; p
 .nweek-bar i.ok { background: var(--area); }
 /* Ernährungskarte überall in Ernährungsfarbe */
 #nutriCard { --area: var(--c-food); --area-soft: color-mix(in srgb, var(--c-food) 14%, transparent); }
+/* Zielabfrage */
+.pct-pick { display: flex; align-items: center; gap: 14px; margin: 6px 0 10px; }
+.pct-pick input[type=range] { flex: 1; accent-color: var(--area); }
+.pct-out { display: flex; flex-direction: column; min-width: 92px; text-align: right; }
+.pct-out b { font-family: var(--font-display); font-size: 28px; font-weight: 600; color: var(--area); }
+.pct-out span { font-size: 12px; color: var(--text-secondary); }
+details.explain { background: var(--area-soft); border-radius: 14px; padding: 10px 12px; margin: 8px 0; font-size: 14px; }
+details.explain summary { display: flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; color: var(--area); }
+details.explain p { margin: 8px 0 0; }
+body:not([data-area=""]) .btn.primary { background: var(--area); border-color: var(--area); color: var(--bg); }
