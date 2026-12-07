@@ -389,7 +389,7 @@ TXT;
                 $it['last'] = $sug['last'];
             }
             if (!empty($it['sets']) && $min > 0) {
-                $it['detail'] = $it['sets'] . ' × ' . ($min === $max ? $min : "$min–$max")
+                $it['detail'] = $it['sets'] . ' × ' . ($min === $max ? $min : "{$min}–{$max}")
                     . (isset($it['weight']) && $it['weight'] > 0 ? ' · ' . str_replace('.', ',', (string)$it['weight']) . ' kg' : '')
                     . (!empty($it['rest_s']) ? ' · ' . self::restLabel((int)$it['rest_s']) . ' Pause' : '');
             }

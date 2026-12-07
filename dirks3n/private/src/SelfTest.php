@@ -273,6 +273,49 @@ final class SelfTest
         $ov = StatsOverview::build($st, $e, now()->modify('-27 days')->format('Y-m-d'), now()->modify('-14 days')->format('Y-m-d'), $days, [], []);
         self::check('Statistik: Überblick mit Kacheln, Zielen und 14 Tageswerten', count($ov['daily']) === 14 && count($ov['tiles']) >= 8 && count($ov['targets']) >= 3,
             count($ov['tiles']) . ' Kacheln, ' . count($ov['targets']) . ' Ziele');
+
+        // 19) Einstufungstest 90 min: Aufgabenbank, Ablauf, Zeit-Kaskade, Auswertung (nur wenn gerade kein echter Test läuft)
+        if (PlacementTest::available() && !PlacementTest::current()) {
+            PlacementTest::sync();
+            $cnt = (int)Db::one('SELECT COUNT(*) AS n FROM d3_pt_tasks WHERE active = 1')['n'];
+            $bank = Db::all('SELECT grp, SUM(reserve = 0) AS n FROM d3_pt_tasks WHERE active = 1 GROUP BY grp');
+            $byG = array_column($bank, 'n', 'grp');
+            $need = array_map(fn($g) => $g[2], PlacementTest::GROUPS);
+            $okBank = true;
+            foreach ($need as $g => $n) if ((int)($byG[$g] ?? 0) < $n) $okBank = false;
+            self::check('Einstufung: Aufgabenbank vollständig (48 + Reserve, 5 Gruppen)', $okBank && array_sum($need) === 48 && $cnt >= 48, "$cnt Aufgaben");
+
+            $s = PlacementTest::create();
+            $id = (int)$s['id'];
+            PlacementTest::start($id, false);
+            $s = PlacementTest::state($id);
+            $t0 = $s['tasks'][0];
+            PlacementTest::answer($id, (int)$t0['id'], ['answer' => 'A', 'confidence' => 'geraten', 'add_seconds' => 30]);
+            PlacementTest::answer($id, (int)$t0['id'], ['flagged' => true, 'add_seconds' => 5]);
+            $a = Db::one('SELECT answer, confidence, flagged, seconds FROM d3_pt_answers WHERE run_id = ? AND task_id = ?', [$id, (int)$t0['id']]);
+            self::check('Einstufung: Antwort, Sicherheit, Markierung und Zeit gespeichert', $a && $a['answer'] === 'A' && $a['confidence'] === 'geraten' && (int)$a['flagged'] === 1 && (int)$a['seconds'] === 35,
+                json_encode($a));
+
+            // Absturz/Zeitablauf simulieren: Start 46 min zurück → NW (30) und MNG (15) vorbei, QFP läuft
+            $r = Db::one('SELECT groups_json FROM d3_pt_runs WHERE id = ?', [$id]);
+            $g = json_decode($r['groups_json'], true);
+            $g[0]['started_at'] = now()->modify('-46 minutes')->format('Y-m-d H:i:s');
+            Db::run('UPDATE d3_pt_runs SET groups_json = ? WHERE id = ?', [json_encode($g), $id]);
+            $s = PlacementTest::state($id);
+            $rem = $s['current'] !== null ? (int)$s['groups'][$s['current']]['remaining_sec'] : -1;
+            self::check('Einstufung: nach Absturz laufen die Gruppen automatisch weiter (jetzt QFP, ca. 14 min übrig)', $s['current'] === 2 && $rem > 780 && $rem <= 840, "Gruppe {$s['current']}, $rem s");
+
+            for ($i = 0; $i < 3; $i++) PlacementTest::endGroup($id);
+            $res = PlacementTest::finish($id);
+            $tot = $res['result']['total'] ?? $res['total'] ?? [];
+            self::check('Einstufung: Auswertung mit Bandbreite und Hochrechnung', isset($tot['correct'], $tot['k_low'], $tot['k_high']) && $tot['k_low'] <= $tot['k_high'],
+                ($tot['correct'] ?? '?') . '/48');
+            [$lo, $hi] = PlacementTest::band(24, 48);
+            self::check('Einstufung: Bandbreite 24/48 plausibel (ca. 40–60 %)', $lo >= 38 && $lo <= 42 && $hi >= 58 && $hi <= 62, "{$lo}–{$hi} %");
+            $err = (int)(Db::one("SELECT COUNT(*) AS n FROM d3_study_errors WHERE note LIKE ?", ["pt:%:$id %"])['n'] ?? 0);
+            self::check('Einstufung: falsche/geratene Aufgaben landen im Fehler-Speicher', $err >= 1, "$err Einträge");
+        }
+        self::check('Ziel: 80 % ergeben 125 von 156 Punkten', Study::pctToPoints(80) === 125, (string)Study::pctToPoints(80));
     }
 
     private static function fails(array $b): string

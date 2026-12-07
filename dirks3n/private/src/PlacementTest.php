@@ -287,11 +287,11 @@ final class PlacementTest
     }
 
     /** Test starten: Sicherung, dann Gruppe 1 */
-    public static function start(int $id): array
+    public static function start(int $id, bool $backup = true): array
     {
         $r = self::run($id);
         if ($r['status'] !== 'bereit') return self::state($id);
-        try { Backup::create('vor-einstufung'); } catch (Throwable $e) { app_log('Sicherung vor Einstufung: ' . $e->getMessage()); }
+        if ($backup) try { Backup::create('vor-einstufung'); } catch (Throwable $e) { app_log('Sicherung vor Einstufung: ' . $e->getMessage()); }
         $r['groups'][0]['started_at'] = now()->format('Y-m-d H:i:s');
         self::saveGroups($id, $r['groups'], ['status' => 'laeuft', 'started_at' => now()->format('Y-m-d H:i:s')]);
         return self::state($id);
