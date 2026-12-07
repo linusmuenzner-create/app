@@ -207,3 +207,16 @@ Empfehlung: beide Einweg-Wege kombinieren. Importierte Termine werden nicht zur�
 - Tabellen: `d3_pt_tasks`, `d3_pt_runs`, `d3_pt_answers` (Datenbank-Version 5).
 - **Study.php** – Ziel in Prozent (`target_pct` → `target_correct`), Tages-Höchstzeit, Fahrtzeit, feste Zeiten.
 
+## Vereinsplan und Trainings von Hand (Update 8)
+- **private/data/vereinsplan_winter2026.php** – Pflicht-Plan Wintervorbereitung 2026/2027 (Einheiten, Ablauf, Wochenraster, Abgleich-Regeln).
+- **private/data/lyfta_routinen.php** – deine drei Lyfta-Routinen (die Lyfta-Schnittstelle liefert keine Routinen).
+- **ClubPlan.php** – Pläne prüfen/aktivieren (ersetzen/ergänzen, Archiv), Einheiten pro Tag, Tagesplan für den Coach (`planFor`),
+  Faustregeln fürs Verschieben (`check`, `options`, `move`), Wochen-Check per Cronjob (`rebalance`), Erfüllung (`overview`),
+  Abgleich mit Läufen (`matchRecent`, `checkRun`, `assign`), Import aus PDF/Fotos über Gemini (`importFiles`, `fromImport`).
+- **Workouts.php** – Trainings von Hand (`add`), deine Version über importierten Trainings (`update`, `reset`, `hide`, `delete`),
+  Doppelte (`duplicates`, `decidePair`, `split`), Coach-Vorschläge mit Bestätigung und Rückgängig (`propose`, `decideProposal`, `undoProposal`).
+  `apply` legt deine Version über die Rohdaten; `Aggregator::dedupedWorkouts` nutzt sie überall (Belastung, Statistik, Coach, Vereinsplan).
+- **Decision.php** – `computeClub`: Pflicht fest, Extras nur bei guten Werten; `dutyHealth` für Warnzeichen.
+- **verein.js** – Bereich Training → Verein (Woche, Einheit, Verschieben, Zuordnen, Vorschau, Import mit Korrektur, Archiv).
+- **workouts.js** – Formular „Training eintragen/bearbeiten“, Karte „Deine Daten“, Doppelte, Coach-Vorschlagskarte.
+- Tabellen: `d3_club_plans`, `d3_duty_units`, `d3_workout_pairs`, neue Spalten in `d3_workout_overrides` (Datenbank-Version 6).

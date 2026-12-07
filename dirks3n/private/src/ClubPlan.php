@@ -19,6 +19,7 @@ final class ClubPlan
 
     private static ?array $routines = null;
     /** Selbsttest: ältere Prüfungen laufen ohne Vereinsplan */
+    public static bool $testing = false; // Selbsttest: keine Sicherungsdatei anlegen
     public static bool $off = false;
 
     public static function available(): bool
@@ -109,6 +110,108 @@ final class ClubPlan
         ];
     }
 
+    // ------------------------------------------------------------------ Import aus PDF/Fotos (Gemini)
+
+    /**
+     * Neuer Vereinsplan aus PDF oder Fotos. Gemini bekommt nur die Seiten und eine Liste der erlaubten Werte –
+     * keine Gesundheitsdaten. Ergebnis ist nur eine Vorschau: nichts wird gespeichert, bis du bestätigst.
+     * Unklare, unleserliche oder geschwärzte Stellen markiert Gemini (unclear) – die zeigt die Vorschau als offene Frage.
+     * $files: [['mime' => 'image/jpeg'|'application/pdf', 'data' => base64], …]
+     */
+    public static function importFiles(array $files, string $hint = ''): array
+    {
+        if (!$files) throw new InvalidArgumentException('Bitte mindestens ein Foto oder eine PDF auswählen.');
+        if (count($files) > 8) throw new InvalidArgumentException('Höchstens 8 Seiten auf einmal.');
+        if (!Ai::photosAllowed('club_plan')) throw new InvalidArgumentException('Bitte zuerst freigeben, dass die Plan-Seiten an die KI gehen.');
+        if (!Ai::available()) throw new InvalidArgumentException(Ai::unavailableReason() ?: 'KI gerade nicht verfügbar.');
+        $parts = [];
+        $total = 0;
+        foreach ($files as $f) {
+            $mime = (string)($f['mime'] ?? '');
+            $data = (string)($f['data'] ?? '');
+            if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'], true)) throw new InvalidArgumentException('Nur Fotos (JPG/PNG) oder PDF.');
+            if ($mime === 'application/pdf' && Ai::provider() !== 'gemini') throw new InvalidArgumentException('PDF geht nur mit Gemini – bitte Fotos der Seiten nehmen.');
+            if (!preg_match('/^[A-Za-z0-9+\/=]+$/', $data)) throw new InvalidArgumentException('Datei beschädigt.');
+            $total += strlen($data);
+            $parts[] = ['type' => 'image', 'mime' => $mime, 'data' => $data];
+        }
+        if ($total > 14_000_000) throw new InvalidArgumentException('Zusammen zu groß (max. ca. 10 MB) – bitte weniger Seiten oder kleinere Fotos.');
+        $routines = implode(', ', array_map(fn($k, $r) => "$k = {$r['name']}", array_keys(self::routines()), self::routines()));
+        $sys = 'Du liest den Trainingsplan eines Fußballvereins aus Fotos oder einer PDF und überträgst ihn genau in das Schema. Deutsch. Erfinde nichts. '
+            . 'name: Titel des Plans; club: Verein; valid_from/valid_to: Zeitraum als YYYY-MM-DD (Jahr aus dem Plan, sonst ' . now()->format('Y') . '/' . now()->modify('+1 year')->format('Y') . ' passend wählen und in unclear vermerken). '
+            . 'units: jede Trainingseinheit einmal. key kurz in Kleinbuchstaben (z. B. lauf30, hsr, kraft_a). days: Wochentage 1=Mo … 7=So, an denen sie laut Plan stattfindet. '
+            . 'duty: true, wenn der Verein sie vorschreibt. kind: ' . implode('|', self::KINDS_ALLOWED) . '. intensity: leicht|mittel|hart. hard: true bei schnellen Läufen, Sprints, Intervallen. '
+            . "Krafteinheiten: routine nur setzen, wenn es klar zu einer dieser eigenen Routinen passt ($routines), sonst leer und die Übungen als blocks. "
+            . 'blocks: Ablauf in Reihenfolge (block: aufwaermen|hauptteil|uebung|abwaermen|info; minutes, sets, rest_s, distance_m, pace M:SS). Läufe mit Tempovorgabe: pace_from/pace_to und main_min (Dauer des Hauptteils). '
+            . 'Sprints/60 m: sprint_reps, sprint_distance_m, sprint_target_s. rest_days: Ruhetage. notes: wichtige Hinweise des Trainers wörtlich und kurz. '
+            . 'unclear: alles, was unleserlich, geschwärzt, abgeschnitten oder mehrdeutig ist, mit where (Einheit oder Stelle) und text (was genau unklar ist) – und den betroffenen Block mit unclear: true markieren. Lieber eine Frage zu viel als eine falsche Angabe.';
+        $str = ['type' => 'string'];
+        $int = ['type' => 'integer'];
+        $num = ['type' => 'number'];
+        $schema = ['type' => 'object', 'properties' => [
+            'name' => $str, 'club' => $str, 'valid_from' => $str, 'valid_to' => $str,
+            'rest_days' => ['type' => 'array', 'items' => $int], 'notes' => ['type' => 'array', 'items' => $str],
+            'unclear' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['where' => $str, 'text' => $str]]],
+            'units' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+                'key' => $str, 'title' => $str, 'duty' => ['type' => 'boolean'], 'kind' => ['type' => 'string', 'enum' => self::KINDS_ALLOWED],
+                'intensity' => ['type' => 'string', 'enum' => Decision::INTENSITIES], 'minutes' => $int, 'hard' => ['type' => 'boolean'], 'legs' => ['type' => 'boolean'],
+                'routine' => $str, 'days' => ['type' => 'array', 'items' => $int], 'pace_from' => $str, 'pace_to' => $str, 'main_min' => $int,
+                'sprint_reps' => $int, 'sprint_distance_m' => $int, 'sprint_target_s' => $num,
+                'blocks' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+                    'block' => ['type' => 'string', 'enum' => Decision::BLOCKS], 'name' => $str, 'detail' => $str, 'minutes' => $num, 'sets' => $int, 'rest_s' => $int,
+                    'distance_m' => $int, 'pace' => $str, 'unclear' => ['type' => 'boolean']], 'required' => ['block', 'name']]],
+            ], 'required' => ['key', 'title', 'kind', 'days']]],
+        ], 'required' => ['name', 'valid_from', 'valid_to', 'units']];
+        $parts[] = ['type' => 'text', 'text' => 'Bitte den Plan übertragen.' . ($hint !== '' ? ' Hinweis von mir: ' . mb_substr($hint, 0, 300) : '')];
+        $r = Ai::structured('club_plan', $sys, $parts, $schema, 8000);
+        if (!($r['ok'] ?? false)) throw new InvalidArgumentException('Plan konnte nicht gelesen werden: ' . ($r['error'] ?? 'unbekannt'));
+        $plan = self::fromImport((array)$r['data']);
+        $plan['source'] = 'Import aus ' . count($files) . ' Datei(en) am ' . now()->format('d.m.Y');
+        app_log('Vereinsplan-Import gelesen: ' . $plan['name'] . ', ' . count($plan['units']) . ' Einheiten, ' . count($plan['unclear']) . ' unklare Stellen');
+        return $plan;
+    }
+
+    /** Antwort der KI in das Plan-Format bringen (Wochenraster aus days, Abgleich-Regeln aus Pace/Sprints) */
+    public static function fromImport(array $d): array
+    {
+        $units = [];
+        $week = array_fill(1, 7, []);
+        $unclear = array_map(fn($u) => ['where' => (string)($u['where'] ?? ''), 'text' => (string)($u['text'] ?? ''), 'resolved' => false], (array)($d['unclear'] ?? []));
+        foreach ((array)($d['units'] ?? []) as $u) {
+            $key = preg_replace('/[^a-z0-9_]/', '', strtolower((string)($u['key'] ?? ''))) ?: 'e' . (count($units) + 1);
+            while (isset($units[$key])) $key .= '2';
+            $kind = (string)($u['kind'] ?? 'Lauf');
+            $blocks = [];
+            foreach ((array)($u['blocks'] ?? []) as $b) {
+                $x = array_filter(['block' => $b['block'] ?? 'info', 'name' => $b['name'] ?? '', 'detail' => $b['detail'] ?? '', 'minutes' => $b['minutes'] ?? null, 'sets' => $b['sets'] ?? null,
+                    'rest_s' => $b['rest_s'] ?? null, 'distance_m' => $b['distance_m'] ?? null, 'pace' => $b['pace'] ?? null, 'unclear' => !empty($b['unclear']) ?: null], fn($v) => $v !== null && $v !== '' && $v !== 0);
+                $blocks[] = $x;
+            }
+            $routine = isset(self::routines()[(string)($u['routine'] ?? '')]) ? (string)$u['routine'] : null;
+            $match = null;
+            if (in_array($kind, ['Lauf'], true) && preg_match('/^\d{1,2}:\d{2}$/', (string)($u['pace_from'] ?? '')) && preg_match('/^\d{1,2}:\d{2}$/', (string)($u['pace_to'] ?? ''))) {
+                $match = ['type' => 'run', 'main_min' => max(5, (int)($u['main_min'] ?? 30)), 'pace' => [$u['pace_from'], $u['pace_to']], 'gps_ok' => true];
+            } elseif ((int)($u['sprint_reps'] ?? 0) > 0) {
+                $match = ['type' => 'sprint', 'gps_ok' => false, 'reps' => (int)$u['sprint_reps'], 'target_s' => (float)($u['sprint_target_s'] ?? 0) ?: null, 'distance_m' => (int)($u['sprint_distance_m'] ?? 0) ?: null];
+            } elseif ($kind === 'Lauf') {
+                $match = ['type' => 'run', 'main_min' => max(5, (int)($u['main_min'] ?? $u['minutes'] ?? 30)), 'pace' => ['3:30', '7:30'], 'gps_ok' => true];
+            }
+            if (!$routine && !$blocks) {
+                $blocks[] = ['block' => 'info', 'name' => (string)($u['title'] ?? $key), 'detail' => 'Ablauf im Plan nicht lesbar', 'unclear' => true];
+                $unclear[] = ['where' => (string)($u['title'] ?? $key), 'text' => 'Kein Ablauf erkannt – bitte ergänzen oder Einheit prüfen.', 'resolved' => false];
+            }
+            $units[$key] = array_filter(['title' => $u['title'] ?? $key, 'duty' => $u['duty'] ?? true, 'kind' => $kind, 'intensity' => $u['intensity'] ?? 'mittel',
+                'minutes' => $u['minutes'] ?? 0, 'hard' => $u['hard'] ?? false, 'legs' => $u['legs'] ?? null, 'routine' => $routine, 'blocks' => $blocks, 'match' => $match], fn($v) => $v !== null);
+            foreach (array_unique(array_map('intval', (array)($u['days'] ?? []))) as $wd) if ($wd >= 1 && $wd <= 7) $week[$wd][] = $key;
+        }
+        $from = (string)($d['valid_from'] ?? '');
+        $to = (string)($d['valid_to'] ?? '');
+        if (!self::isDay($from)) { $from = self::monday(now()->modify('+1 day')->format('Y-m-d')); $unclear[] = ['where' => 'Zeitraum', 'text' => 'Startdatum nicht erkannt – bitte prüfen.', 'resolved' => false]; }
+        if (!self::isDay($to) || $to < $from) { $to = (new DateTimeImmutable($from))->modify('+27 day')->format('Y-m-d'); $unclear[] = ['where' => 'Zeitraum', 'text' => 'Enddatum nicht erkannt – bitte prüfen.', 'resolved' => false]; }
+        return self::normalize(['name' => (string)($d['name'] ?? '') ?: 'Neuer Vereinsplan', 'club' => (string)($d['club'] ?? ''), 'valid_from' => $from, 'valid_to' => $to,
+            'week' => $week, 'rest_days' => (array)($d['rest_days'] ?? []), 'units' => $units, 'notes' => (array)($d['notes'] ?? []), 'unclear' => $unclear]);
+    }
+
     /** Vorschau zum Prüfen vor dem Speichern: Wochen mit Datum, Einheiten mit Ablauf, offene Fragen */
     public static function preview(array $p): array
     {
@@ -141,7 +244,7 @@ final class ClubPlan
         if ($from > $p['valid_to']) throw new InvalidArgumentException('Das Startdatum liegt nach dem Planende.');
         $open = array_values(array_filter($p['unclear'], fn($u) => !$u['resolved']));
         if ($open) throw new InvalidArgumentException('Bitte erst die unklaren Stellen klären (' . count($open) . ').');
-        try { Backup::create('vor-vereinsplan'); } catch (Throwable $e) { app_log('Sicherung vor Vereinsplan: ' . $e->getMessage()); }
+        if (!self::$testing) try { Backup::create('vor-vereinsplan'); } catch (Throwable $e) { app_log('Sicherung vor Vereinsplan: ' . $e->getMessage()); }
         Db::begin();
         try {
             if ($mode === 'ersetzen') {

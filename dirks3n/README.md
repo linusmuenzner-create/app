@@ -70,6 +70,8 @@ dirks3n/
 
 **Update 7 (Einstufungstest 90 min):** Anleitung, Changelog und Checkliste in `docs/UPDATE7.md`.
 
+**Update 8 (Pflicht-Vereinsplan, Lyfta-Routinen, Trainings von Hand):** Anleitung, Changelog und Testschritte in `docs/UPDATE8.md`.
+
 
 Diese Version ist eine **Neuinstallation der Datenbank** (alle `d3_`-Tabellen löschen, `schema.sql` ausführen).
 Schritt für Schritt: **docs/ANLEITUNG.md**, danach **docs/TESTEN.md**.

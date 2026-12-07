@@ -53,6 +53,8 @@
   // ------------------------------------------------------------------ Hauptansicht
   async function renderVerein(args) {
     if (args[0] === 'vorschau') return renderPreview();
+    if (args[0] === 'import') return renderImport();
+    if (args[0] === 'import-vorschau') return state.vpImport ? renderPreview(state.vpImport, 'Importierter Plan') : renderImport();
     if (args[0] === 'plan' && args[1]) return renderArchive(Number(args[1]));
     skel();
     const d = await api('club', { params: state.vpMonday ? { monday: state.vpMonday } : {} });
@@ -100,7 +102,7 @@
       ${routinesHtml(d.routines)}
 
       <section class="card fade-in">
-        <div class="card-head"><div class="card-title">${ico('book', 'sm')}Pläne</div><a class="btn sm ghost" href="#/training/verein/vorschau">${ico('plus', 'sm')}Neuer Plan</a></div>
+        <div class="card-head"><div class="card-title">${ico('book', 'sm')}Pläne</div><a class="btn sm ghost" href="#/training/verein/import">${ico('upload', 'sm')}Plan importieren</a></div>
         <ul class="list">${d.plans.map((p) => `<li><a class="grow" href="#/training/verein/plan/${p.id}" style="color:inherit"><b>${esc(p.name)}</b><div class="small muted">${esc(dshort(p.valid_from))} – ${esc(dshort(p.valid_to))} · ${p.status === 'aktiv' ? 'aktiv' : 'Archiv'} · Pflicht ${p.duty_done}/${p.duty}</div></a>${ico('next', 'sm chev')}</li>`).join('')}</ul>
       </section>`;
 
@@ -201,7 +203,8 @@
       <section class="card hero fade-in"><div class="card-title" style="margin-bottom:8px">${ico('shield', 'sm')}Pflicht-Plan vom Verein</div>
         <p style="margin:0 0 12px">Hier legst du den Vorbereitungsplan deines Vereins an. Der Coach baut die Pflicht-Einheiten fest ein und plant alles andere darum herum.</p>
         ${d.next ? `<p class="small secondary">Nächster Plan: ${esc(d.next.name)} ab ${esc(dshort(d.next.valid_from))}.</p>` : ''}
-        <a class="btn primary block" href="#/training/verein/vorschau">${ico('list', 'sm')}${esc(d.builtin)} ansehen</a></section>
+        <a class="btn primary block" href="#/training/verein/vorschau">${ico('list', 'sm')}${esc(d.builtin)} ansehen</a>
+        <a class="btn block" href="#/training/verein/import" style="margin-top:8px">${ico('upload', 'sm')}Neuen Plan importieren (PDF/Fotos)</a></section>
       ${d.plans.length ? `<section class="card"><div class="card-title">Archiv</div><ul class="list">${d.plans.map((p) => `<li><a class="grow" href="#/training/verein/plan/${p.id}" style="color:inherit"><b>${esc(p.name)}</b><div class="small muted">${esc(dshort(p.valid_from))} – ${esc(dshort(p.valid_to))} · Pflicht ${p.duty_done}/${p.duty}</div></a></li>`).join('')}</ul></section>` : ''}`;
   }
 
@@ -221,6 +224,7 @@
         ${(p.unclear || []).length ? `<div class="card-title" style="margin:12px 0 4px">Unklare Stellen</div>${p.unclear.map((x) => `<div class="small ${x.resolved ? 'muted' : ''}" style="${x.resolved ? '' : 'color:var(--warning)'}">${ico(x.resolved ? 'check' : 'warn', 'sm')}<b>${esc(x.where)}:</b> ${esc(x.text)}${x.resolved ? ' (geklärt)' : ''}</div>`).join('')}` : ''}
         <p class="small muted" style="margin:8px 0 0">Quelle: ${esc(p.source)}</p>
       </section>
+      ${planData ? editorHtml(p) : ''}
       ${routinesHtml(Object.values(pv.routines))}
       <section class="card fade-in">
         <div class="card-title" style="margin-bottom:8px">Speichern</div>
@@ -230,12 +234,106 @@
         <p class="small muted" style="margin:0 0 10px">Ersetzen: Offene Einheiten des alten Plans ab diesem Tag entfallen, alles Erledigte bleibt im Archiv.</p>
         <button class="btn primary block" id="vpSave" ${pv.open_questions.length ? 'disabled' : ''}>${ico('check', 'sm')}Speichern und aktivieren</button>
       </section>`;
+    if (planData) bindEditor(p, title);
     let mode = 'ersetzen';
     $app.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { mode = b.dataset.mode; $app.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }));
     document.getElementById('vpSave').onclick = async (e) => {
       const done = spin(e.currentTarget, 'Speichere …');
-      try { const r = await post('club_activate', { plan: planData || undefined, from: document.getElementById('vpFrom').value, mode }); toast(`Plan aktiv – ${r.units} Einheiten im Kalender`, 5000); state.vpMonday = null; location.hash = '#/training/verein'; }
+      try { const r = await post('club_activate', { plan: planData ? p : undefined, from: document.getElementById('vpFrom').value, mode }); toast(`Plan aktiv – ${r.units} Einheiten im Kalender`, 5000); state.vpMonday = null; state.vpImport = null; location.hash = '#/training/verein'; }
       catch (ex) { toast(ex.message, 6000); done(); }
+    };
+  }
+
+  // ------------------------------------------------------------------ Import aus PDF/Fotos
+  function fileToB64(file) {
+    if (file.type === 'application/pdf') return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res({ mime: 'application/pdf', data: String(r.result).split(',')[1] }); r.onerror = rej; r.readAsDataURL(file); });
+    return new Promise((res, rej) => {
+      const img = new Image(); const url = URL.createObjectURL(file);
+      img.onload = () => { const max = 2000; const k = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res({ mime: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.85).split(',')[1] }); };
+      img.onerror = () => rej(new Error('Bild konnte nicht gelesen werden')); img.src = url;
+    });
+  }
+
+  function renderImport() {
+    $app.innerHTML = `${head('Plan importieren', 'Vereinsplan')}
+      <section class="card fade-in">
+        <p style="margin:0 0 10px">Fotografiere die Seiten des neuen Plans oder wähle die PDF. Die KI überträgt ihn, du prüfst alles in der Vorschau und korrigierst, bevor etwas gespeichert wird.</p>
+        <p class="small secondary" style="margin:0 0 12px">An Gemini gehen nur die Plan-Seiten und dein Hinweis – keine Gesundheitsdaten, kein Name. Unleserliche oder geschwärzte Stellen werden markiert und als Frage gezeigt.</p>
+        <label class="btn block" style="margin-bottom:10px">${ico('camera', 'sm')}Fotos oder PDF wählen<input type="file" id="vpFiles" accept="image/*,application/pdf" multiple hidden></label>
+        <div id="vpList" class="small secondary" style="margin-bottom:10px">Noch nichts ausgewählt (bis 8 Seiten).</div>
+        <label class="field"><span>Hinweis (optional)</span><input id="vpHint" maxlength="300" placeholder="z. B. „gilt ab 29.12., Seite 2 ist die Kraft-Seite“"></label>
+        <label class="check-row" style="display:flex;gap:8px;align-items:flex-start;margin:4px 0 12px"><input type="checkbox" id="vpConsent" style="width:auto;margin-top:3px"><span class="small">Ich bin einverstanden, dass diese Plan-Seiten zum Auslesen an Gemini gehen.</span></label>
+        <button class="btn primary block" id="vpRead" disabled>${ico('next', 'sm')}Plan auslesen</button>
+        <div id="vpSt" class="small muted" style="margin-top:10px"></div>
+      </section>`;
+    let files = [];
+    const inp = document.getElementById('vpFiles'); const btn = document.getElementById('vpRead'); const cons = document.getElementById('vpConsent');
+    const upd = () => { btn.disabled = !files.length || !cons.checked; };
+    inp.addEventListener('change', () => { files = [...inp.files].slice(0, 8); document.getElementById('vpList').textContent = files.length ? files.map((f) => f.name).join(', ') : 'Noch nichts ausgewählt.'; upd(); });
+    cons.addEventListener('change', upd);
+    btn.onclick = async () => {
+      const st = document.getElementById('vpSt');
+      const done = spin(btn, 'Lese den Plan …');
+      try {
+        st.textContent = 'Bereite die Seiten vor …';
+        const payload = await Promise.all(files.map(fileToB64));
+        st.textContent = 'Gemini liest den Plan – das dauert bis zu einer Minute.';
+        const r = await post('club_import', { files: payload, hint: document.getElementById('vpHint').value, consent: true });
+        state.vpImport = r.plan;
+        location.hash = '#/training/verein/import-vorschau';
+      } catch (e) { st.innerHTML = `<span style="color:var(--critical)">${esc(e.message)}</span>`; done(); }
+    };
+  }
+
+  /** Korrigieren: Name, Zeitraum, Einheiten (Titel, Pflicht, Tage, Dauer, Ablauf), unklare Stellen klären */
+  function editorHtml(p) {
+    const wdays = [1, 2, 3, 4, 5, 6, 7];
+    const daysOf = (k) => wdays.filter((d) => (p.week[d] || []).includes(k));
+    return `<section class="card fade-in vp-edit"><div class="card-title" style="margin-bottom:8px">${ico('edit', 'sm')}Korrigieren</div>
+      <label class="field"><span>Name</span><input id="peName" value="${esc(p.name)}"></label>
+      <div class="wo-grid"><label class="field"><span>Gültig von</span><input type="date" id="peFrom" value="${p.valid_from}"></label><label class="field"><span>bis</span><input type="date" id="peTo" value="${p.valid_to}"></label></div>
+      <div class="small secondary" style="margin:0 0 4px">Ruhetage</div><div class="vp-wds" data-rest>${wdays.map((d) => `<label><input type="checkbox" value="${d}" ${p.rest_days.includes(d) ? 'checked' : ''}>${WD[d]}</label>`).join('')}</div>
+      ${Object.entries(p.units).map(([k, u]) => `<div class="vp-eunit" data-k="${esc(k)}">
+        <div class="wo-grid"><label class="field"><span>Einheit</span><input class="t" value="${esc(u.title)}"></label><label class="field"><span>Dauer (min)</span><input class="m" inputmode="numeric" value="${u.minutes}"></label></div>
+        <div class="vp-wds" data-days>${wdays.map((d) => `<label><input type="checkbox" value="${d}" ${daysOf(k).includes(d) ? 'checked' : ''}>${WD[d]}</label>`).join('')}</div>
+        <label class="check-row small" style="display:flex;gap:8px;margin:6px 0"><input type="checkbox" class="duty" style="width:auto" ${u.duty ? 'checked' : ''}>Pflicht</label>
+        ${(u.blocks || []).map((b, i) => `<div class="vp-eblock${b.unclear ? ' unclear' : ''}" data-b="${i}"><input class="bn" value="${esc(b.name)}" aria-label="Name"><input class="bd" value="${esc(b.detail || '')}" placeholder="Detail" aria-label="Detail"></div>`).join('')}
+        <button class="linkbtn danger small" data-del="${esc(k)}" type="button">Einheit entfernen</button></div>`).join('')}
+      ${(p.unclear || []).length ? `<div class="card-title" style="margin:10px 0 4px">Unklare Stellen klären</div>${p.unclear.map((x, i) => `<div class="vp-eq" data-q="${i}"><div class="small"><b>${esc(x.where)}:</b> ${esc(x.text)}</div>
+        <input class="qa" placeholder="Deine Klärung (optional, kommt in die Hinweise)"><label class="check-row small" style="display:flex;gap:8px;margin:4px 0 8px"><input type="checkbox" class="qr" style="width:auto" ${x.resolved ? 'checked' : ''}>geklärt</label></div>`).join('')}` : ''}
+      <button class="btn block" id="peApply">${ico('refresh', 'sm')}Änderungen in die Vorschau übernehmen</button></section>`;
+  }
+
+  function bindEditor(p, title) {
+    const root = $app.querySelector('.vp-edit');
+    const removed = new Set();
+    root.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => { removed.add(b.dataset.del); b.closest('.vp-eunit').remove(); }));
+    root.querySelector('#peApply').onclick = () => {
+      const np = JSON.parse(JSON.stringify(p));
+      np.name = root.querySelector('#peName').value.trim() || np.name;
+      np.valid_from = root.querySelector('#peFrom').value || np.valid_from;
+      np.valid_to = root.querySelector('#peTo').value || np.valid_to;
+      np.rest_days = [...root.querySelectorAll('[data-rest] input:checked')].map((i) => Number(i.value));
+      np.week = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [] };
+      removed.forEach((k) => delete np.units[k]);
+      root.querySelectorAll('.vp-eunit').forEach((el) => {
+        const k = el.dataset.k; const u = np.units[k]; if (!u) return;
+        u.title = el.querySelector('.t').value.trim() || u.title;
+        u.minutes = Number(el.querySelector('.m').value) || u.minutes;
+        u.duty = el.querySelector('.duty').checked;
+        el.querySelectorAll('[data-b]').forEach((bb) => { const b = u.blocks[Number(bb.dataset.b)]; if (!b) return; const nn = bb.querySelector('.bn').value.trim(); const nd = bb.querySelector('.bd').value.trim();
+          if (nn !== b.name || nd !== (b.detail || '')) delete b.unclear; b.name = nn || b.name; b.detail = nd; });
+        el.querySelectorAll('[data-days] input:checked').forEach((i) => np.week[Number(i.value)].push(k));
+      });
+      root.querySelectorAll('[data-q]').forEach((el) => {
+        const q = np.unclear[Number(el.dataset.q)]; const a = el.querySelector('.qa').value.trim();
+        q.resolved = el.querySelector('.qr').checked || a !== '';
+        if (a) np.notes.push(`${q.where}: ${a}`);
+      });
+      state.vpImport = np;
+      renderPreview(np, title);
+      window.scrollTo(0, 0);
     };
   }
 

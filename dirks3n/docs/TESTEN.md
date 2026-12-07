@@ -281,6 +281,24 @@ Alles unten ist in der Entwicklungsumgebung im iPhone-Format durchgespielt (hell
 9. Lernen → Fehler-Log → „Aufgabe nochmal lösen“ → Aufgabe mit Richtig/Falsch und Lösungsweg.
 10. Alle 54 Aufgaben einzeln geöffnet: keine Fehler, nichts ragt seitlich heraus (Tabellen und Diagramme passen aufs iPhone).
 
+## 24. Vereinsplan, Abgleich, Trainings von Hand – Update 8
+
+**Automatisch:** Selbsttest → **64/64** (neu: Plan anlegen und aktivieren, Pflicht als Tagesplan, Verschieben nach Faustregeln,
+Planwechsel mit Archiv, Plan-Import mit unklaren Stellen, Lauf-Abgleich Dauer/Pace, Bearbeiten ohne Überschreiben durch Sync,
+Belastung aus deiner Version, Doppelte erkennen/bestätigen, Ausblenden, Coach-Vorschlag erst nach Bestätigung mit Rückgängig).
+Der Test legt einen Plan in der Zukunft an und setzt danach alles zurück – dein echter Plan bleibt unberührt.
+
+**Von Hand (Schritt-für-Schritt in `docs/UPDATE8.md`, Abschnitt 3):**
+1. Training → Verein: Woche, Ampel, Countdown, Pflicht-Schild. Einheit antippen → Ablauf, Verschieben (rote/gelbe Hinweise), leichtere Variante.
+2. Kalender: „Pflicht · …“ nicht löschbar, Verschieben geht über den Vereinsplan.
+3. Nach einem Lauf: „Passendes Training gefunden“ → Prüfungen ansehen → Erledigt. „Nicht dieses Training“ testen.
+4. Verlauf → Eintragen (Lauf, HSR mit 6 Zeiten). Fitbit-Training bearbeiten → „bearbeitet“ → Original wiederherstellen.
+5. Mögliche Doppelte → „Zwei Trainings“ / „Dasselbe“. Ausblenden → „Ausgeblendete“ → Einblenden.
+6. Coach: „Ich bin heute 20 Minuten gelaufen“ → Speichern → Rückgängig.
+7. Plan importieren mit einem Foto → Vorschau → unklare Stelle klären → Speichern erst danach möglich.
+
+Getestet in der Entwicklungsumgebung (Chromium, 390 × 844, dunkel; KI simuliert) – nicht auf einem echten iPhone.
+
 ## Wenn etwas nicht klappt
 - Fehlertexte stehen in `private/logs/app.log` und `private/logs/php-error.log` (per FTP herunterladen).
 - Schick mir die letzten Zeilen (ohne Passwörter/Tokens/Schlüssel).

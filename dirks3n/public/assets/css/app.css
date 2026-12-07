@@ -1052,3 +1052,14 @@ button.chip { font: inherit; cursor: pointer; }
 .wo-pair { border-top: 1px solid var(--border); padding: 10px 0 4px; display: grid; gap: 6px; }
 .wo-pair:first-of-type { border-top: 0; }
 .wo-prop table.data td { padding: 4px 6px; }
+.vp-wds { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 6px; }
+.vp-wds label { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; padding: 4px 7px; border-radius: 9px; background: var(--surface-2); }
+.vp-wds input { width: auto; margin: 0; }
+.vp-eunit { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 10px; }
+.vp-eblock { display: grid; grid-template-columns: 1fr 1.4fr; gap: 6px; margin-bottom: 6px; }
+.vp-eblock input { padding: 8px 10px; font-size: 15px; }
+.vp-eblock.unclear input { border-color: var(--warning); }
+.vp-edit input[type=date] { min-width: 0; width: 100%; padding: 10px 8px; font-size: 15px; }
+.wo-grid > * { min-width: 0; }
+.vp-wds { flex-wrap: nowrap; justify-content: space-between; }
+.vp-wds label { padding: 4px 5px; font-size: 12.5px; gap: 2px; }

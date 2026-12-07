@@ -1,4 +1,36 @@
-# dirks3n – Fortschritt (Update 7, Phase 1)
+# dirks3n – Fortschritt (Update 8)
+
+Stand: Mo, 07.12.2026, abends. Der Einstufungstest am Mi, 09.12.2026 (Update 7) hat Vorrang und ist fertig (siehe unten).
+
+## Entscheidungen (deine Antworten)
+- Pflicht-Plan gilt 07.12.–28.12. inklusive. Sonntag Ruhetag.
+- Läufe: Di 30 min in 4:20–4:50, Fr 45 min in 5:00–5:15 (Hauptteil, mit Ein-/Auslaufen). Do: Sprints + 6 × 60 m, Sprints nur Do.
+- Ein Sprint = 10–20 m Beschleunigung, direkt weiter 40–60 m maximal schnell.
+- Keine Plyometrie, kein Rumpf-Workout (KSC Stabi), keine Mannschaftstrainings/Spiele bis 28.12. (Winterpause).
+- Kraft = deine Lyfta-Routinen: Mo Arme/Schultern, Mi Brust/Rücken, Sa Beine. Wadenheben-Wiederholungen aus Lyfta.
+- Strava wie bisher über Apple Health. Lyfta-Schnittstelle hat keine Routinen → in der App hinterlegt und mit Lyfta-Verlauf verglichen.
+- Abgleich ist immer ein Vorschlag; erledigt erst nach deiner Bestätigung. 60 m/Sprints: Zeiten von Hand.
+- Hochladen: so schnell wie möglich.
+
+## Schritte
+| Nr | Schritt | Status |
+| --- | --- | --- |
+| a | Einstufungstest (Update 7) | fertig |
+| b | Plan-Verwaltung, Pflicht-Plan, Kalender/Startseite | fertig |
+| c | Lyfta-Routinen, Coach plant um die Pflicht, Verschieben nach Faustregeln, Gesundheitswarnung | fertig |
+| d | Erfüllung (Woche, Ampel, Countdown) und Abgleich mit Läufen | fertig |
+| e | Trainings von Hand, Bearbeiten mit Original, Doppelte, Coach-Chat mit Bestätigung | fertig |
+| f | Plan-Import PDF/Fotos mit Vorschau und Korrektur | fertig |
+| – | Selbsttest 64/64, Browser-Test iPhone-Format, Doku, komplette ZIP | fertig |
+
+## Bekannte Grenzen
+- Pace-Prüfung braucht km-Abschnitte; sonst nur grob.
+- Plan-Import nur mit Gemini getestet gegen eine Simulation – beim echten Plan die Vorschau genau prüfen.
+- Nicht auf einem echten iPhone getestet.
+
+---
+
+# Update 7, Phase 1 (Einstufungstest)
 
 Stand: Mo, 07.12.2026, abends. Ziel: Einstufungstest am **Mi, 09.12.2026**.
 

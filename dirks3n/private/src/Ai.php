@@ -13,7 +13,7 @@ final class Ai
     public const PROVIDERS = ['gemini' => 'Google Gemini', 'claude' => 'Anthropic Claude'];
 
     /** Zwecke, bei denen Fotos verschickt werden dürfen – jeweils mit eigenem Schalter */
-    public const PHOTO_PURPOSES = ['body_photo' => 'Körperfotos', 'food_photo' => 'Essensfotos', 'toc_photo' => 'Inhaltsverzeichnis-Fotos (nur Kapitelnamen)'];
+    public const PHOTO_PURPOSES = ['body_photo' => 'Körperfotos', 'food_photo' => 'Essensfotos', 'toc_photo' => 'Inhaltsverzeichnis-Fotos (nur Kapitelnamen)', 'club_plan' => 'Vereins-Trainingspläne (PDF/Fotos)'];
 
     public static function provider(): string
     {

@@ -602,6 +602,11 @@ try {
         case 'club_activate':
             $b = $post();
             Http::json(ClubPlan::activate(isset($b['plan']) && is_array($b['plan']) ? $b['plan'] : ClubPlan::builtin(), (string)($b['from'] ?? '') ?: null, ($b['mode'] ?? '') === 'ergaenzen' ? 'ergaenzen' : 'ersetzen'));
+        case 'club_import':
+            $b = $post();
+            if (!empty($b['consent'])) Ai::setPhotoConsent('club_plan', true);
+            $plan = ClubPlan::importFiles(array_slice((array)($b['files'] ?? []), 0, 8), (string)($b['hint'] ?? ''));
+            Http::json(['plan' => $plan, 'preview' => ClubPlan::preview($plan)]);
         case 'club_plan':
             Http::json(ClubPlan::plan((int)($_GET['id'] ?? 0)) + ['units' => ClubPlan::planUnits((int)($_GET['id'] ?? 0))]);
         case 'club_options':

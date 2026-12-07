@@ -323,6 +323,100 @@ final class SelfTest
             self::check('Einstufung: falsche/geratene Aufgaben landen im Fehler-Speicher', $err >= 1, "$err Einträge");
         }
         self::check('Ziel: 80 % ergeben 125 von 156 Punkten', Study::pctToPoints(80) === 125, (string)Study::pctToPoints(80));
+        self::club();
+    }
+
+    /** 20) Update 8: Vereinsplan, Abgleich, Verschieben, Trainings von Hand, Bearbeiten, Doppelte */
+    private static function club(): void
+    {
+        ClubPlan::$off = false;
+        if (!ClubPlan::available() || !Workouts::available()) { ClubPlan::$off = true; self::check('Vereinsplan: Tabellen vorhanden', false, 'Migration 6 fehlt'); return; }
+        ClubPlan::$testing = true;
+        try {
+            // Plan anlegen (in der Zukunft, ergänzt den echten Plan nur innerhalb des Tests)
+            $mon = now()->modify('monday next week')->modify('+14 days')->format('Y-m-d');
+            $p = ClubPlan::builtin();
+            $p['name'] = 'Selbsttest-Plan';
+            $p['valid_from'] = $mon;
+            $p['valid_to'] = (new DateTimeImmutable($mon))->modify('+13 days')->format('Y-m-d');
+            $pv = ClubPlan::preview($p);
+            $r = ClubPlan::activate($p, null, 'ergaenzen');
+            $duty = (int)Db::value('SELECT SUM(duty) FROM d3_duty_units WHERE plan_id = ?', [$r['id']]);
+            self::check('Vereinsplan: anlegen und aktivieren (Einheiten im Plan, Pflicht wie in der Vorschau)', $r['units'] > 0 && $duty === $pv['duty_count'], "{$r['units']} Einheiten, Pflicht $duty/{$pv['duty_count']}");
+            $thu = (new DateTimeImmutable($mon))->modify('+3 days')->format('Y-m-d');
+            $hsr = Db::value("SELECT id FROM d3_duty_units WHERE plan_id = ? AND unit_key = 'hsr' AND day = ?", [$r['id'], $thu]);
+            $dec = $hsr ? Plan::sessions($thu) : [];
+            self::check('Vereinsplan: Pflicht-Einheit steht am Donnerstag als Tagesplan', (bool)array_filter($dec, fn($s) => !empty($s['plan']['plan_unit']['duty'])), count($dec) . ' Einheit(en)');
+            // Verschieben nach Faustregeln
+            $u = ClubPlan::unit((int)$hsr);
+            $sat = (new DateTimeImmutable($mon))->modify('+5 days')->format('Y-m-d');
+            $nextWeek = (new DateTimeImmutable($mon))->modify('+8 days')->format('Y-m-d');
+            $cSat = ClubPlan::check($u, $sat);
+            $cNext = ClubPlan::check($u, $nextWeek);
+            self::check('Vereinsplan: schneller Lauf nicht neben Beintraining, nur innerhalb der Woche', !$cSat['ok'] && !$cNext['ok'], implode(' / ', array_merge($cSat['errors'], $cNext['errors'])));
+            $okDay = null;
+            foreach (ClubPlan::options((int)$hsr) as $o) if ($o['ok'] && $o['day'] !== $thu) { $okDay = $o['day']; break; }
+            if ($okDay) {
+                $m = ClubPlan::move((int)$hsr, $okDay, 'user', 'Selbsttest');
+                self::check('Vereinsplan: Verschieben auf erlaubten Tag', ClubPlan::unit((int)$hsr)['day'] === $okDay, "$thu → $okDay");
+            } else {
+                self::check('Vereinsplan: Verschieben auf erlaubten Tag', false, 'kein erlaubter Tag gefunden');
+            }
+            // Plan wechseln: zweiter Plan ersetzt ab Woche 2, Woche 1 bleibt im Archiv
+            $p2 = $p;
+            $p2['name'] = 'Selbsttest-Plan 2';
+            $w2 = (new DateTimeImmutable($mon))->modify('+7 days')->format('Y-m-d');
+            $r2 = ClubPlan::activate($p2, $w2, 'ersetzen');
+            $old = Db::one('SELECT valid_to FROM d3_club_plans WHERE id = ?', [$r['id']]);
+            $leftOld = (int)Db::value('SELECT COUNT(*) FROM d3_duty_units WHERE plan_id = ? AND day >= ?', [$r['id'], $w2]);
+            $keptOld = (int)Db::value('SELECT COUNT(*) FROM d3_duty_units WHERE plan_id = ? AND day < ?', [$r['id'], $w2]);
+            self::check('Vereinsplan: Planwechsel – alter Plan endet am Vortag, Woche 1 bleibt im Archiv', $old['valid_to'] < $w2 && $leftOld === 0 && $keptOld > 0 && $r2['from'] === $w2, "alt bis {$old['valid_to']}, $keptOld Einheiten behalten");
+            // Import-Antwort → Plan (unklare Stellen blockieren das Speichern)
+            $imp = ClubPlan::fromImport(['name' => 'Import-Test', 'valid_from' => $mon, 'valid_to' => $p['valid_to'], 'rest_days' => [7], 'unclear' => [['where' => 'Tempolauf', 'text' => 'Pace geschwärzt']],
+                'units' => [['key' => 'dl', 'title' => 'Dauerlauf', 'kind' => 'Lauf', 'days' => [2], 'pace_from' => '5:00', 'pace_to' => '5:20', 'main_min' => 40, 'blocks' => [['block' => 'hauptteil', 'name' => 'Dauerlauf', 'minutes' => 40]]]]]);
+            $blocked = false;
+            try { ClubPlan::activate($imp, null, 'ergaenzen'); } catch (InvalidArgumentException $e) { $blocked = true; }
+            self::check('Plan-Import: Wochenraster und Abgleich erkannt, unklare Stellen blockieren das Speichern', $imp['week'][2] === ['dl'] && ($imp['units']['dl']['match']['type'] ?? '') === 'run' && $blocked);
+            // Abgleich Lauf: Dauer und Pace im Hauptteil (erster/letzter km zählen nicht)
+            $sp = fn(array $ps) => json_encode(['splits' => array_map(fn($x) => ['km' => 1, 'pace_s' => $x, 'sec' => $x], $ps)]);
+            $good = ClubPlan::checkRun(['source' => 'google', 'activity' => 'Laufen', 'duration_min' => 45, 'distance_km' => 9, 'details_json' => $sp([330, 290, 280, 285, 278, 282, 288, 279, 340])], ['pace' => ['4:20', '4:50'], 'main_min' => 30]);
+            $slow = ClubPlan::checkRun(['source' => 'google', 'activity' => 'Laufen', 'duration_min' => 35, 'distance_km' => 6, 'details_json' => $sp([330, 310, 312, 305, 315, 340])], ['pace' => ['4:20', '4:50'], 'main_min' => 30]);
+            self::check('Abgleich: 30 min in 4:20–4:50 erkannt, zu langsamer Lauf nicht', $good['ok'] && !$slow['ok']);
+        } catch (Throwable $e) {
+            self::check('Vereinsplan: unerwarteter Fehler', false, $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
+        } finally {
+            ClubPlan::$off = true;
+            ClubPlan::$testing = false;
+        }
+        // Trainings von Hand, Bearbeiten ohne Überschreiben durch Sync, Doppelte
+        try {
+            $day = now()->modify('-2 days')->format('Y-m-d');
+            Db::run("INSERT INTO d3_workouts (source, activity, category, start_at, end_at, duration_min, distance_km, load_score) VALUES ('google','Selbsttest Lauf','cardio',?,?,40,7.5,40)", ["$day 03:00:00", "$day 03:40:00"]);
+            $g = (int)Db::pdo()->lastInsertId();
+            Workouts::update($g, ['duration_min' => 55]);
+            Db::run("INSERT INTO d3_workouts (source, activity, category, start_at, end_at, duration_min, distance_km, load_score) VALUES ('google','Selbsttest Lauf','cardio',?,?,41,7.6,41)
+                     ON DUPLICATE KEY UPDATE duration_min = VALUES(duration_min)", ["$day 03:00:00", "$day 03:40:00"]);
+            $w = Workouts::get($g);
+            self::check('Bearbeiten: eigene Version bleibt nach Synchronisation, Original wird aktualisiert', $w['edited'] && $w['duration_min'] == 55 && $w['original']['duration_min'] == 41);
+            $list = fn() => array_values(array_filter(Aggregator::dedupedWorkouts("$day 00:00:00", "$day 23:59:59"), fn($x) => str_starts_with((string)$x['activity'], 'Selbsttest') || ((string)$x['source'] === 'manual' && str_starts_with((string)$x['start_at'], "$day 03"))));
+            $l = $list();
+            self::check('Bearbeiten: Belastung aus deiner Version (55 min)', count($l) === 1 && (float)$l[0]['load_score'] == 55.0, (string)($l[0]['load_score'] ?? '-'));
+            $m = Workouts::add(['type' => 'lauf', 'start' => "$day 03:05", 'duration_min' => 50]);
+            self::check('Von Hand: Doppelte zur gleichen Zeit erkannt und nur einmal gezählt', count($list()) === 1 && (bool)array_filter(Workouts::duplicates(5), fn($x) => in_array($m['id'], [$x['a']['id'], $x['b']['id']], true)));
+            Workouts::decidePair($g, $m['id'], false);
+            self::check('Doppelte: als zwei Trainings bestätigt → beide zählen', count($list()) === 2);
+            Workouts::hide($g);
+            self::check('Ausblenden: zählt nicht mehr, bleibt gespeichert', count($list()) === 1 && (bool)Db::value('SELECT id FROM d3_workouts WHERE id = ?', [$g]));
+            $prop = Workouts::propose(['workout_type' => 'lauf', 'start' => "$day 04:30", 'duration_min' => 30]);
+            $before = (int)Db::value("SELECT COUNT(*) FROM d3_workouts WHERE source = 'manual'");
+            $prop = Workouts::decideProposal($prop['token'], true);
+            $after = (int)Db::value("SELECT COUNT(*) FROM d3_workouts WHERE source = 'manual'");
+            Workouts::undoProposal($prop['token']);
+            $undone = (int)Db::value("SELECT COUNT(*) FROM d3_workouts WHERE source = 'manual'");
+            self::check('Coach-Chat: erst nach Bestätigung gespeichert, Rückgängig entfernt es', $after === $before + 1 && $undone === $before);
+        } catch (Throwable $e) {
+            self::check('Trainings von Hand: unerwarteter Fehler', false, $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
+        }
     }
 
     private static function fails(array $b): string
