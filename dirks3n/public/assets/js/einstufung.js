@@ -4,6 +4,7 @@
   const D = window.D3;
   const { $app, $tabbar, state, esc, fmt, toast, api, post, spin, ico, topbar, sheet, closeSheet, C, keepAwake, mmss } = D;
   const LS = 'd3-pt-queue';
+  const POS = 'd3-pt-pos';
   const CONF = [['sicher', 'sicher'], ['eher', 'eher sicher'], ['geraten', 'geraten']];
   const ERR = { wissen: 'Wissenslücke', rechnen: 'Rechenfehler', verstaendnis: 'Falsch verstanden', zeit: 'Zeit', fluechtigkeit: 'Flüchtigkeit', taktik: 'Falsche Strategie' };
 
@@ -113,7 +114,10 @@
     keepAwake(true);
     const warn = (e) => { e.preventDefault(); e.returnValue = ''; };
     window.addEventListener('beforeunload', warn);
-    D.onLeave(() => { clearInterval(ticker); clearInterval(heartbeat); sendTime(); keepAwake(false); window.removeEventListener('beforeunload', warn); $tabbar.hidden = false; });
+    const onVis = () => { if (!document.hidden && location.hash.startsWith('#/einstufung')) { flush(); refreshQuiet(); } };
+    D.onLeave(() => { clearInterval(ticker); clearInterval(heartbeat); sendTime(); keepAwake(false); window.removeEventListener('beforeunload', warn); document.removeEventListener('visibilitychange', onVis); $tabbar.hidden = false; });
+    // Router ignoriert Hash-Wechsel bei versteckter Tableiste – deshalb vorher einblenden
+    const toResult = (id) => { clearInterval(ticker); clearInterval(heartbeat); window.removeEventListener('beforeunload', warn); $tabbar.hidden = false; location.hash = '#/einstufung/ergebnis/' + id; };
 
     const cur = () => (s.tasks || [])[idx];
     function takeTime() {
@@ -136,12 +140,14 @@
     }
 
     function setup() {
-      if (s.status === 'fertig') { location.hash = '#/einstufung/ergebnis/' + s.id; return; }
+      if (s.status === 'fertig') return toResult(s.id);
       if (s.current === null) return renderEnd();
       const g = s.groups[s.current];
       if (lastGroup !== s.current) {
         if (lastGroup !== null) toast(`Neue Gruppe: ${g.short} – ${g.minutes} min`, 4000);
+        const first = lastGroup === null;
         lastGroup = s.current; idx = 0;
+        if (first) { try { const m = JSON.parse(sessionStorage.getItem(POS) || 'null'); if (m && m.id === s.id && m.g === s.current) idx = Math.min(m.i, (s.tasks || []).length - 1); } catch (e) { /* egal */ } }
         (s.tasks || []).forEach((t) => { local[t.id] = { answer: t.answer?.answer ?? null, confidence: t.answer?.confidence ?? null, flagged: !!t.answer?.flagged }; });
       }
       deadline = Date.now() + g.remaining_sec * 1000;
@@ -154,6 +160,7 @@
       const t = cur();
       const a = local[t.id] || {};
       const n = s.tasks.length;
+      try { sessionStorage.setItem(POS, JSON.stringify({ id: s.id, g: s.current, i: idx })); } catch (e) { /* egal */ }
       $app.innerHTML = `
         <div class="pt-top">
           <div class="pt-top-row"><span class="pt-grp">${esc(g.short)} · Gruppe ${s.current + 1}/${s.groups.length}</span>
@@ -238,7 +245,7 @@
       const fin = async () => {
         await flush();
         if (queue.load().length) { setNet(false); return; }
-        try { const r = await post('pt_finish', { id: s.id }); location.hash = '#/einstufung/ergebnis/' + r.id; }
+        try { const r = await post('pt_finish', { id: s.id }); toResult(r.id); }
         catch (e) { toast(e.message, 6000); }
       };
       document.getElementById('ptFin').onclick = fin;
@@ -254,7 +261,7 @@
         deadline = Date.now() + n.groups[n.current].remaining_sec * 1000;
       } catch (e) { setNet(false); }
     }
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && location.hash.startsWith('#/einstufung')) { flush(); refreshQuiet(); } });
+    document.addEventListener('visibilitychange', onVis);
     flush();
     setup();
   }
@@ -280,8 +287,8 @@
         <div class="card-head"><div class="card-title">${ico('target', 'sm')}Gesamt</div><span class="status ${amp[1]}">${ico(amp[2], 'sm')}${amp[0]}</span></div>
         <div class="pt-big"><b class="num">${t.correct}</b><span>von ${t.n} richtig · ${t.pct} %</span></div>
         <div class="mini-grid" style="margin-top:10px">
-          <div><b>${t.knowledge_pct} %</b><span>Wissen (ohne Glück)</span></div>
-          <div><b>${t.k_low}–${t.k_high} %</b><span>wahrscheinlich</span></div>
+          <div><b>${t.knowledge_pct} %</b><span>ohne Raten</span></div>
+          <div><b>${t.k_low}–${t.k_high} %</b><span>Bereich</span></div>
           <div><b>${t.guessed}</b><span>geraten</span></div></div>
         <div class="pt-proj">
           <div class="small secondary">Hochgerechnet auf den TMSnat: <b>${p.points} von 156</b> (Bandbreite ${p.low}–${p.high})${p.target != null ? ` · dein Ziel: <b>${p.target}</b> (${p.target_pct} %)` : ''}</div>

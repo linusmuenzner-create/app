@@ -993,6 +993,7 @@ body:not([data-area=""]) .btn.primary { background: var(--area); border-color: v
 .pt-scale .mid { width: 3px; margin-left: -1px; background: var(--area); top: -3px; bottom: -3px; border-radius: 2px; }
 .pt-scale .goal { width: 3px; margin-left: -1px; background: var(--text-primary); top: -5px; bottom: -5px; border-radius: 2px; }
 .pt-sum { margin: 0 0 8px; line-height: 1.5; }
+.pt-rev.bad, .pt-rev.ok { color: inherit; }
 .pt-rev { border-top: 1px solid var(--border); padding: 10px 0; }
 .pt-rev summary { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; list-style: none; }
 .pt-rev summary::-webkit-details-marker { display: none; }
