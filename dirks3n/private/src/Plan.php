@@ -130,8 +130,9 @@ final class Plan
             if (!$time) { $placed[$s['slot']] = null; continue; }
             $start = new DateTimeImmutable("$day $time:00");
             $title = $p['kind'] . ($p['focus'] !== '' ? ' · ' . $p['focus'] : '');
-            Db::run("INSERT INTO d3_calendar_events (origin, uid, title, location, start_at, end_at, all_day, category, notes) VALUES ('plan', ?, ?, '', ?, ?, 0, 'sport', ?)",
+            Db::run("INSERT INTO d3_calendar_events (origin, uid, title, location, start_at, end_at, all_day, category, notes) VALUES ('plan', ?, ?, '', ?, ?, 0, ?, ?)",
                 [$s['uid'], mb_substr($title, 0, 250), $start->format('Y-m-d H:i:s'), $start->modify("+$min minutes")->format('Y-m-d H:i:s'),
+                 in_array($p['kind'], ['Yoga/Mobilität'], true) ? 'yoga' : 'sport',
                  mb_substr($p['intensity'] . ($p['reasoning'] !== '' ? ' – ' . $p['reasoning'] : ''), 0, 500)]);
             DayPlanner::clearCache();
             $placed[$s['slot']] = $time;

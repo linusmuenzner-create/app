@@ -152,6 +152,31 @@ try {
             $monday = (new DateTimeImmutable(validDay($_GET['day'] ?? today())))->modify('monday this week')->format('Y-m-d');
             Http::json(Calendar::week($monday));
 
+        case 'calendar_range':
+            $from = validDay($_GET['from'] ?? today());
+            $to = validDay($_GET['to'] ?? $from);
+            if ($to < $from) [$from, $to] = [$to, $from];
+            if ((new DateTimeImmutable($to))->diff(new DateTimeImmutable($from))->days > 400) Http::error('Zeitraum zu groß');
+            Http::json(Calendar::range($from, $to) + ($_GET['pending'] ?? '' ? ['pending' => Coach::pendingChanges()] : []));
+
+        case 'event_move':
+            $b = $post();
+            $ok = fn($v) => preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/', (string)$v) === 1;
+            if (!$ok($b['start'] ?? '') || !$ok($b['end'] ?? '') || !$ok($b['occ_start'] ?? '')) Http::error('Zeit fehlt');
+            Http::json(Calendar::move((int)($b['id'] ?? 0), str_replace('T', ' ', (string)$b['occ_start']), str_replace('T', ' ', (string)$b['start']),
+                str_replace('T', ' ', (string)$b['end']), ($b['scope'] ?? 'one') === 'all' ? 'all' : 'one') + ['pending' => Coach::pendingChanges()]);
+
+        case 'ical_feed':
+            // Abo für Apple Kalender ein/aus; neuer Schlüssel = alter Link ungültig
+            if ($method === 'POST') {
+                $b = Http::body();
+                Settings::set('ical_feed_key', !empty($b['on']) ? bin2hex(random_bytes(24)) : '');
+            }
+            $k = (string)Settings::get('ical_feed_key', '');
+            $base = rtrim((string)cfg('base_url'), '/');
+            Http::json(['on' => $k !== '', 'url' => $k !== '' ? preg_replace('#^https?://#', 'webcal://', $base) . '/kalender.ics.php?k=' . $k : null,
+                'import_urls' => count(Settings::calendarUrls())]);
+
         case 'event_save':
             $b = $post();
             Http::json(['event' => Calendar::save($b), 'pending' => Coach::pendingChanges()]);

@@ -14,7 +14,22 @@ final class Calendar
         'termin' => 'Termin',
         'other' => 'Sonstiges',
         'lernen' => 'Lernen',
+        'yoga' => 'Yoga / Mobility',
     ];
+
+    /** Ebenen (ein-/ausblendbar) – Farben im Design (--c-…) */
+    public const LAYERS = ['termin' => 'Termine', 'training' => 'Training', 'yoga' => 'Yoga', 'lernen' => 'Lernen', 'football' => 'Fußball', 'extern' => 'Extern'];
+    public const REPEATS = ['' => 'Nie', 'daily' => 'Täglich', 'weekly' => 'Wöchentlich', 'biweekly' => 'Alle 2 Wochen', 'monthly' => 'Monatlich', 'yearly' => 'Jährlich'];
+
+    public static function layerOf(array $e): string
+    {
+        if ($e['origin'] === 'ics' && !in_array($e['category'], ['football_match', 'football_training'], true)) return 'extern';
+        return match ($e['category']) {
+            'football_match', 'football_training' => 'football',
+            'sport' => 'training', 'yoga' => 'yoga', 'lernen' => 'lernen',
+            default => 'termin',
+        };
+    }
 
     public const SEASONS = ['saison' => 'Saison läuft', 'winterpause' => 'Winterpause', 'sommerpause' => 'Sommerpause', 'keine' => 'Spiele gerade nicht'];
     public const WEEKDAYS = [1 => 'Montag', 2 => 'Dienstag', 3 => 'Mittwoch', 4 => 'Donnerstag', 5 => 'Freitag', 6 => 'Samstag', 7 => 'Sonntag'];
@@ -53,12 +68,23 @@ final class Calendar
         foreach (Db::all('SELECT * FROM d3_calendar_events WHERE repeat_weekly = 1 AND start_at < ? AND (repeat_until IS NULL OR repeat_until >= ?)', [$to, substr($from, 0, 10)]) as $e) {
             $start = new DateTimeImmutable($e['start_at']);
             $len = strtotime($e['end_at']) - strtotime($e['start_at']);
-            // erste Wiederholung im Zeitraum finden
-            $diffDays = (int)floor(($fromD->getTimestamp() - $start->getTimestamp()) / 86400);
-            $weeks = max(0, intdiv(max(0, $diffDays), 7) - 1);
-            $occ = $start->modify("+$weeks weeks");
+            $rule = (string)($e['repeat_rule'] ?? '') ?: 'weekly';
             $exceptions = (array)json_decode((string)Settings::get('cal_skip_' . $e['id'], '[]'), true);
-            for ($i = 0; $i < 60 && $occ < $toD; $i++, $occ = $occ->modify('+1 week')) {
+            // erste mögliche Wiederholung kurz vor dem Zeitraum (schnell springen statt alle durchzählen)
+            $occ = $start;
+            $gapDays = (int)floor(($fromD->getTimestamp() - $start->getTimestamp()) / 86400);
+            if ($gapDays > 2) {
+                $occ = match ($rule) {
+                    'daily' => $start->modify('+' . ($gapDays - 1) . ' days'),
+                    'weekly' => $start->modify('+' . max(0, intdiv($gapDays, 7) - 1) . ' weeks'),
+                    'biweekly' => $start->modify('+' . (max(0, intdiv($gapDays, 14) - 1) * 2) . ' weeks'),
+                    'monthly' => $start->modify('+' . max(0, intdiv($gapDays, 31) - 1) . ' months'),
+                    'yearly' => $start->modify('+' . max(0, intdiv($gapDays, 366) - 1) . ' years'),
+                    default => $start,
+                };
+            }
+            $step = ['daily' => '+1 day', 'weekly' => '+1 week', 'biweekly' => '+2 weeks', 'monthly' => '+1 month', 'yearly' => '+1 year'][$rule] ?? '+1 week';
+            for ($i = 0; $i < 400 && $occ < $toD; $i++, $occ = $occ->modify($step)) {
                 if ($e['repeat_until'] && $occ->format('Y-m-d') > $e['repeat_until']) break;
                 $end = $occ->modify("+$len seconds");
                 if ($end <= $fromD) continue;
@@ -87,7 +113,11 @@ final class Calendar
             'start_at' => $e['start_at'], 'end_at' => $e['end_at'], 'all_day' => (int)$e['all_day'],
             'category' => isset(self::CATEGORIES[$cat]) ? $cat : 'termin', 'notes' => (string)($e['notes'] ?? ''),
             'repeat_weekly' => (int)($e['repeat_weekly'] ?? 0), 'repeat_until' => $e['repeat_until'] ?? null,
+            'repeat_rule' => (int)($e['repeat_weekly'] ?? 0) ? ((string)($e['repeat_rule'] ?? '') ?: 'weekly') : '',
+            'reminder_min' => isset($e['reminder_min']) && $e['reminder_min'] !== null ? (int)$e['reminder_min'] : null,
+            'travel_min' => (int)($e['travel_min'] ?? 0),
             'editable' => !in_array($e['origin'], ['ics', 'study', 'plan'], true),
+            'movable' => $e['origin'] !== 'ics',
         ];
     }
 
@@ -111,17 +141,27 @@ final class Calendar
         if ($end <= $start) $end = $end->modify('+1 day');
         $cat = isset(self::CATEGORIES[$in['category'] ?? '']) ? $in['category'] : 'termin';
         $title = trim(mb_substr((string)($in['title'] ?? ''), 0, 200)) ?: self::CATEGORIES[$cat];
-        $repeat = !empty($in['repeat_weekly']) ? 1 : 0;
+        // Wiederholung: neue Regel (repeat_rule) oder alte Angabe repeat_weekly
+        $rule = (string)($in['repeat_rule'] ?? (!empty($in['repeat_weekly']) ? 'weekly' : ''));
+        if (!isset(self::REPEATS[$rule])) $rule = '';
+        $repeat = $rule !== '' ? 1 : 0;
         $until = $repeat && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($in['repeat_until'] ?? '')) ? $in['repeat_until'] : null;
+        $rem = isset($in['reminder_min']) && $in['reminder_min'] !== '' && $in['reminder_min'] !== null ? max(0, min(10080, (int)$in['reminder_min'])) : null;
+        $travel = max(0, min(240, (int)($in['travel_min'] ?? 0)));
+        // Endet-Datum (mehrtägige Termine)
+        if (!empty($in['end_day']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$in['end_day']) && $in['end_day'] > $day) {
+            $end = new DateTimeImmutable($in['end_day'] . ' ' . $to . ':00');
+        }
         $vals = [$title, mb_substr(trim((string)($in['location'] ?? '')), 0, 200), $start->format('Y-m-d H:i:s'), $end->format('Y-m-d H:i:s'),
-            $allDay ? 1 : 0, $cat, mb_substr(trim((string)($in['notes'] ?? '')), 0, 500), $repeat, $until];
+            $allDay ? 1 : 0, $cat, mb_substr(trim((string)($in['notes'] ?? '')), 0, 500), $repeat, $rule, $until, $rem, $travel];
         if ($id > 0) {
             $row = Db::one('SELECT * FROM d3_calendar_events WHERE id = ?', [$id]);
-            if (!$row || $row['origin'] === 'ics') throw new InvalidArgumentException('Importierte Termine bitte im Ursprungskalender ändern');
-            Db::run('UPDATE d3_calendar_events SET title=?, location=?, start_at=?, end_at=?, all_day=?, category=?, notes=?, repeat_weekly=?, repeat_until=? WHERE id = ?', array_merge($vals, [$id]));
+            if (!$row || in_array($row['origin'], ['ics', 'plan', 'study'], true)) throw new InvalidArgumentException('Dieser Termin wird automatisch verwaltet (Import, Training oder Lernplan) und lässt sich hier nicht bearbeiten.');
+            Db::run('UPDATE d3_calendar_events SET title=?, location=?, start_at=?, end_at=?, all_day=?, category=?, notes=?, repeat_weekly=?, repeat_rule=?, repeat_until=?, reminder_min=?, travel_min=? WHERE id = ?', array_merge($vals, [$id]));
+            Settings::set('cal_reminded', array_values(array_filter((array)Settings::get('cal_reminded', []), fn($k) => !str_starts_with((string)$k, $id . '|'))));
         } else {
-            Db::run('INSERT INTO d3_calendar_events (origin, uid, title, location, start_at, end_at, all_day, category, notes, repeat_weekly, repeat_until)
-                     VALUES (?,?,?,?,?,?,?,?,?,?,?)', array_merge([$origin === 'coach' ? 'coach' : 'app', (string)($in['uid'] ?? bin2hex(random_bytes(8)))], $vals));
+            Db::run('INSERT INTO d3_calendar_events (origin, uid, title, location, start_at, end_at, all_day, category, notes, repeat_weekly, repeat_rule, repeat_until, reminder_min, travel_min)
+                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)', array_merge([$origin === 'coach' ? 'coach' : 'app', (string)($in['uid'] ?? bin2hex(random_bytes(8)))], $vals));
             $id = (int)Db::pdo()->lastInsertId();
         }
         self::afterChange($start->format('Y-m-d'), $cat);
@@ -167,6 +207,126 @@ final class Calendar
                 }
             }
         }
+    }
+
+    // ------------------------------------------------------------------ Ansichten Tag/Woche/Monat/Jahr/Liste
+
+    /**
+     * Alle Einträge im Zeitraum (Termine, Training, Lernen, Yoga, Fußball, Import) mit Ebene und Konflikten.
+     * Konflikt = zwei Einträge mit Uhrzeit überschneiden sich (Wegzeit vorher zählt mit).
+     */
+    public static function range(string $fromDay, string $toDay): array
+    {
+        $to = (new DateTimeImmutable($toDay))->modify('+1 day')->format('Y-m-d 00:00:00');
+        $events = self::between("$fromDay 00:00:00", $to);
+        foreach ($events as $i => &$e) {
+            $e['layer'] = self::layerOf($e);
+            $e['key'] = $e['id'] . '@' . $e['start_at'];
+            $e['conflicts'] = [];
+        }
+        unset($e);
+        // Überschneidungen (nur Einträge mit Uhrzeit)
+        $timed = array_keys(array_filter($events, fn($e) => !$e['all_day']));
+        $n = count($timed);
+        for ($a = 0; $a < $n; $a++) {
+            $x = $events[$timed[$a]];
+            $xs = strtotime($x['start_at']) - $x['travel_min'] * 60;
+            $xe = strtotime($x['end_at']);
+            for ($b = $a + 1; $b < $n; $b++) {
+                $y = $events[$timed[$b]];
+                $ys = strtotime($y['start_at']) - $y['travel_min'] * 60;
+                if ($ys >= $xe) continue;
+                if (strtotime($y['end_at']) <= $xs) continue;
+                if ($x['layer'] === 'extern' && $y['layer'] === 'extern') continue; // zwei importierte Termine: nicht unser Problem
+                $events[$timed[$a]]['conflicts'][] = $y['title'];
+                $events[$timed[$b]]['conflicts'][] = $x['title'];
+            }
+        }
+        $days = [];
+        for ($d = new DateTimeImmutable($fromDay); $d->format('Y-m-d') <= $toDay; $d = $d->modify('+1 day')) {
+            $k = $d->format('Y-m-d');
+            $fb = self::footballContext($k)['phase'] ?? '';
+            if ($fb !== '') $days[$k] = ['football' => $fb];
+        }
+        return ['from' => $fromDay, 'to' => $toDay, 'events' => array_values($events), 'days' => $days,
+            'layers' => self::LAYERS, 'categories' => self::CATEGORIES, 'repeats' => self::REPEATS];
+    }
+
+    /**
+     * Eintrag verschieben oder Länge ändern (Ziehen im Kalender).
+     * Training → Planänderung mit Rückgängig, Lernblock → Lernplan, Serie → nur dieser oder alle.
+     */
+    public static function move(int $id, string $occStart, string $newStart, string $newEnd, string $scope = 'one'): array
+    {
+        $row = Db::one('SELECT * FROM d3_calendar_events WHERE id = ?', [$id]);
+        if (!$row) throw new InvalidArgumentException('Termin nicht gefunden');
+        if ($row['origin'] === 'ics') throw new InvalidArgumentException('Importierte Termine bitte im Ursprungskalender ändern');
+        $ns = new DateTimeImmutable($newStart);
+        $ne = new DateTimeImmutable($newEnd);
+        if ($ne <= $ns) $ne = $ns->modify('+15 minutes');
+        $day = $ns->format('Y-m-d');
+        if ($day < today()) throw new InvalidArgumentException('In die Vergangenheit lässt sich nichts verschieben.');
+
+        if ($row['origin'] === 'plan') {
+            if (!preg_match('/^plan-(\d{4}-\d{2}-\d{2})-(\d+)$/', (string)$row['uid'], $m)) throw new InvalidArgumentException('Trainingseinheit nicht erkannt');
+            $nr = 0;
+            foreach (Plan::sessions($m[1]) as $sx) if ((int)$sx['slot'] === (int)$m[2]) $nr = (int)$sx['nr'];
+            if (!$nr) throw new InvalidArgumentException('Trainingseinheit nicht gefunden');
+            $ops = $day === $m[1]
+                ? [['type' => 'set_time', 'day' => $m[1], 'session' => $nr, 'time' => $ns->format('H:i')]]
+                : [['type' => 'move_session', 'day' => $m[1], 'session' => $nr, 'to_day' => $day, 'time' => $ns->format('H:i')]];
+            $res = PlanOps::run($ops, 'user', 'Im Kalender verschoben');
+            return ['kind' => 'plan', 'change' => $res];
+        }
+        if ($row['origin'] === 'study') {
+            if (!preg_match('/^study-(\d+)$/', (string)$row['uid'], $m)) throw new InvalidArgumentException('Lernblock nicht erkannt');
+            StudyPlan::moveBlock((int)$m[1], $day, $ns->format('H:i'), 'Im Kalender verschoben');
+            if (class_exists('CoachContext')) CoachContext::invalidate();
+            return ['kind' => 'study'];
+        }
+        if ((int)$row['repeat_weekly'] === 1 && $scope === 'one') {
+            // nur dieser Termin: Ausnahme in der Serie + Einzeltermin
+            $occDay = substr($occStart, 0, 10);
+            $skip = (array)json_decode((string)Settings::get('cal_skip_' . $id, '[]'), true);
+            $skip[] = $occDay;
+            Settings::set('cal_skip_' . $id, json_encode(array_values(array_unique($skip))));
+            Db::run('INSERT INTO d3_calendar_events (origin, uid, title, location, start_at, end_at, all_day, category, notes, repeat_weekly, repeat_rule, reminder_min, travel_min)
+                     VALUES (?,?,?,?,?,?,0,?,?,0,\'\',?,?)', [$row['origin'], bin2hex(random_bytes(8)), $row['title'], $row['location'], $ns->format('Y-m-d H:i:s'), $ne->format('Y-m-d H:i:s'),
+                $row['category'], $row['notes'], $row['reminder_min'] ?? null, (int)($row['travel_min'] ?? 0)]);
+        } elseif ((int)$row['repeat_weekly'] === 1) {
+            // ganze Serie um dieselbe Zeitspanne verschieben
+            $delta = $ns->getTimestamp() - strtotime($occStart);
+            $len = $ne->getTimestamp() - $ns->getTimestamp();
+            $s0 = (new DateTimeImmutable($row['start_at']))->modify(($delta >= 0 ? '+' : '') . $delta . ' seconds');
+            Db::run('UPDATE d3_calendar_events SET start_at = ?, end_at = ? WHERE id = ?', [$s0->format('Y-m-d H:i:s'), $s0->modify("+$len seconds")->format('Y-m-d H:i:s'), $id]);
+        } else {
+            Db::run('UPDATE d3_calendar_events SET start_at = ?, end_at = ?, all_day = 0 WHERE id = ?', [$ns->format('Y-m-d H:i:s'), $ne->format('Y-m-d H:i:s'), $id]);
+        }
+        self::afterChange(substr($occStart, 0, 10), (string)$row['category']);
+        if ($day !== substr($occStart, 0, 10)) self::afterChange($day, (string)$row['category']);
+        return ['kind' => 'event'];
+    }
+
+    /** Erinnerungen, die jetzt fällig sind (Cron alle 5 Minuten) – jede nur einmal */
+    public static function sendReminders(): int
+    {
+        if (!Migrate::hasColumn('d3_calendar_events', 'reminder_min')) return 0;
+        $sent = (array)Settings::get('cal_reminded', []);
+        $now = time();
+        $n = 0;
+        foreach (self::between(now()->format('Y-m-d H:i:s'), now()->modify('+2 days')->format('Y-m-d H:i:s')) as $e) {
+            if ($e['reminder_min'] === null || $e['all_day']) continue;
+            $at = strtotime($e['start_at']) - ($e['reminder_min'] + $e['travel_min']) * 60;
+            $key = $e['id'] . '|' . $e['start_at'];
+            if ($at > $now || $at < $now - 3600 || in_array($key, $sent, true)) continue;
+            $when = $e['reminder_min'] === 0 ? 'jetzt' : 'um ' . substr($e['start_at'], 11, 5) . ' Uhr';
+            $body = $e['title'] . ' ' . $when . ($e['travel_min'] ? ' – ' . $e['travel_min'] . ' min Weg einplanen' : '') . ($e['location'] !== '' ? ' · ' . $e['location'] : '');
+            Notify::add('reminder', 'Termin: ' . $e['title'], $body, '#/kalender', true);
+            $sent[] = $key;
+            $n++;
+        }
+        Settings::set('cal_reminded', array_slice($sent, -200));
+        return $n;
     }
 
     // ------------------------------------------------------------------ Fußball

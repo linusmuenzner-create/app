@@ -167,6 +167,31 @@ laufen danach im Hintergrund weiter). Wenn etwas nicht klappt: Punkt notieren un
 **Sicherungen:** Profil → „Jetzt sichern“ legt eine Datenbank-Sicherung an („Laden“ lädt sie als .sql.gz herunter).
 Vor jedem Datenbank-Umbau macht dirks3n das automatisch (Ordner `private/backups/`, nicht aus dem Internet erreichbar).
 
+## 18. Kalender wie Apple – Update 5, Schritt 4
+
+**Automatisch:** Profil → „Selbsttest starten“ → jetzt **34/34**. Neu geprüft: Serie „alle 2 Wochen“, Überschneidung
+inklusive Wegzeit, „nur diesen Termin“ einer Serie verschieben.
+
+**Von Hand (am iPhone):**
+1. Tab **Kalender** → oben „Tag · Woche · Monat · Jahr · Liste“. Wischen nach links/rechts blättert, „Heute“ springt zurück.
+   In Tag/Woche zeigt eine rote Linie die aktuelle Uhrzeit.
+2. **Neuer Termin:** auf eine freie Stelle im Raster tippen (oder lange drücken) → Formular mit Titel, Ort, Ganztägig,
+   Beginn/Ende, Wiederholen, Wegzeit, Erinnerung, Kalender, Notiz. Speichern → Termin steht im Raster.
+   Mit Wegzeit siehst du einen schraffierten Streifen davor.
+3. **Verschieben:** Termin ca. eine halbe Sekunde gedrückt halten, dann ziehen (in der Woche auch auf einen anderen Tag).
+   **Länge ändern:** am kleinen Strich unten am Termin ziehen. Bei Serien fragt die App „Nur diesen / Alle“.
+4. **Training/Lernblöcke** lassen sich genauso ziehen. Training wird dabei als Planänderung gespeichert
+   (mit Rückgängig im Coach), Lernblöcke wandern im Lernplan mit. Vergangenes lässt sich nicht verschieben.
+5. **Ebenen:** die farbigen Knöpfe (Termine, Training, Yoga, Lernen, Fußball, Importiert) blenden Ebenen aus/ein.
+6. **Überschneidungen:** roter Hinweis „… Überschneidung ab heute“ → öffnet die Liste. Überlappende Termine stehen im
+   Raster nebeneinander.
+7. **Erinnerung:** Termin mit „15 min vorher“ anlegen → zur Zeit kommt eine Mitteilung (läuft über den Cron alle 5 min,
+   kann also bis zu 5 min später kommen).
+8. **Coach-Vorschläge:** der grüne Streifen „Ein Vorschlag vom Coach – ansehen“ öffnet die Karten zum Übernehmen/Ablehnen.
+9. **Zahnrad-Symbol** (Tacho oben rechts): Fußball-Rhythmus, Apple-Kalender neu laden, Woche planen,
+   **dirks3n im iPhone-Kalender abonnieren** (Schalter an → Link kopieren → iPhone: Einstellungen → Kalender → Accounts →
+   Account hinzufügen → Andere → Kalenderabo hinzufügen → Link einfügen).
+
 ## Wenn etwas nicht klappt
 - Fehlertexte stehen in `private/logs/app.log` und `private/logs/php-error.log` (per FTP herunterladen).
 - Schick mir die letzten Zeilen (ohne Passwörter/Tokens/Schlüssel).

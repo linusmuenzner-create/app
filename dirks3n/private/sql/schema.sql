@@ -107,8 +107,11 @@ CREATE TABLE IF NOT EXISTS d3_calendar_events (
   all_day    TINYINT(1)   NOT NULL DEFAULT 0,
   category   VARCHAR(20)  NOT NULL DEFAULT 'termin', -- termin | football_training | football_match | sport | other
   notes      VARCHAR(500) NOT NULL DEFAULT '',
-  repeat_weekly TINYINT(1) NOT NULL DEFAULT 0,       -- wöchentlich wiederholen (z. B. Mannschaftstraining)
+  repeat_weekly TINYINT(1) NOT NULL DEFAULT 0,       -- 1 = wiederholt sich (Regel in repeat_rule)
+  repeat_rule   VARCHAR(10) NOT NULL DEFAULT '',     -- daily | weekly | biweekly | monthly | yearly
   repeat_until  DATE      NULL,
+  reminder_min  INT       NULL,                      -- Erinnerung x Minuten vorher (NULL = keine)
+  travel_min    INT       NOT NULL DEFAULT 0,        -- Wegzeit vorher (Minuten)
   created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_event (origin, uid, start_at),

@@ -8,7 +8,7 @@ declare(strict_types=1);
  */
 final class Migrate
 {
-    public const LATEST = 2;
+    public const LATEST = 3;
     private static bool $checked = false;
 
     public static function run(): array
@@ -71,6 +71,12 @@ final class Migrate
                         }
                     }
                 }
+                break;
+            case 3: // Update 5: Kalender wie Apple – Wiederholungsregel, Erinnerung, Wegzeit
+                self::addColumn('d3_calendar_events', 'repeat_rule', "VARCHAR(10) NOT NULL DEFAULT '' AFTER repeat_weekly");
+                self::addColumn('d3_calendar_events', 'reminder_min', "INT NULL");
+                self::addColumn('d3_calendar_events', 'travel_min', "INT NOT NULL DEFAULT 0");
+                Db::run("UPDATE d3_calendar_events SET repeat_rule = 'weekly' WHERE repeat_weekly = 1 AND repeat_rule = ''");
                 break;
         }
     }

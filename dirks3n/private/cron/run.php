@@ -161,6 +161,11 @@ function d3_run_cron(string $job): string
         $sent = Habits::sendReminders();
         if ($n || $sent || $job === 'habits') $log[] = "Gewohnheiten: $n automatisch erledigt, $sent Erinnerungen";
     }
+    // 6b) Termin-Erinnerungen (Kalender)
+    try {
+        $rem = Calendar::sendReminders();
+        if ($rem) $log[] = "Termin-Erinnerungen: $rem";
+    } catch (Throwable $e) { app_log('Termin-Erinnerungen: ' . $e->getMessage()); }
 
     // 7) Monatsbericht – am 1. ab 7 Uhr für den Vormonat (1 KI-Aufruf pro Monat)
     if (Habits::available() && ($job === 'report' || ($all && (int)now()->format('j') <= 3 && $hour >= 7))) {

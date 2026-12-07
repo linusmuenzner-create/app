@@ -190,6 +190,23 @@ final class SelfTest
         $alt = Exercises::alternatives('Bench Press', ['Squat'], 3);
         $pats = array_unique(array_column($alt, 'pattern'));
         self::check('Alternativen: 2–3 Übungen mit gleichem Bewegungsmuster', count($alt) >= 2 && count($pats) === 1, implode(', ', array_column($alt, 'name')));
+
+        // 12) Kalender: Wiederholung, Überschneidung mit Wegzeit, Serie verschieben
+        $base = (new DateTimeImmutable('today'))->modify('+400 days')->format('Y-m-d');
+        $ser = Calendar::save(['title' => 'Selbsttest Serie', 'day' => $base, 'from' => '10:00', 'to' => '11:00', 'repeat_rule' => 'biweekly']);
+        $in4w = (new DateTimeImmutable($base))->modify('+28 days')->format('Y-m-d');
+        $occ = array_filter(Calendar::range($base, $in4w)['events'], fn($e) => $e['id'] === $ser['id']);
+        self::check('Kalender: Serie alle 2 Wochen erscheint 3-mal in 4 Wochen', count($occ) === 3, count($occ) . ' Termine');
+        Calendar::save(['title' => 'Selbsttest Arzt', 'day' => $base, 'from' => '11:10', 'to' => '11:40', 'travel_min' => 20]);
+        $r = Calendar::range($base, $base)['events'];
+        $hit = array_filter($r, fn($e) => $e['title'] === 'Selbsttest Arzt' && in_array('Selbsttest Serie', $e['conflicts'], true));
+        self::check('Kalender: Wegzeit zählt bei Überschneidungen mit', count($hit) === 1);
+        $second = (new DateTimeImmutable($base))->modify('+14 days')->format('Y-m-d');
+        Calendar::move((int)$ser['id'], "$second 10:00:00", "$second 15:00:00", "$second 16:00:00", 'one');
+        $after = Calendar::range($base, $in4w)['events'];
+        $starts = array_map(fn($e) => substr($e['start_at'], 0, 16), array_filter($after, fn($e) => $e['title'] === 'Selbsttest Serie'));
+        sort($starts);
+        self::check('Kalender: nur ein Termin der Serie verschoben, Rest bleibt', $starts === ["$base 10:00", "$second 15:00", "$in4w 10:00"], implode(', ', $starts));
     }
 
     private static function fails(array $b): string

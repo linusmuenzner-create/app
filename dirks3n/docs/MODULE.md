@@ -146,3 +146,21 @@ Oben rechts: Glocke = Mitteilungen, Person = Profil.
 - **Backup.php / Migrate.php** – vor jedem Datenbank-Umbau automatische Sicherung; Umbauten sind nummeriert
   (`schema_version`) und laufen genau einmal.
 - **SelfTest.php** + `private/tests/run.php` – automatischer Test aller Änderungsarten (Profil → Selbsttest).
+
+## Kalender (Update 5)
+- **Calendar.php** – Ansichten holen sich alles über `calendar_range` (Termine inkl. Wiederholungen, Ebene, Überschneidungen
+  mit Wegzeit, Fußball-Phasen). Wiederholung: täglich, wöchentlich, alle 2 Wochen, monatlich, jährlich, optional „bis“.
+  `move` verschiebt: eigener Termin direkt (Serie: nur dieser oder alle), Training über PlanOps (rückgängig machbar),
+  Lernblock über den Lernplan. `sendReminders` schickt Erinnerungen (Cron).
+- **kalender.js** – Tag/Woche (Zeitraster, 15-Minuten-Raster, Ziehen/Länge ändern), Monat, Jahr, Liste.
+- **public/kalender.ics.php** – Export-Abo (nur lesen), geschützt durch einen langen Zufallsschlüssel im Link.
+  Schalter aus = Schlüssel gelöscht = Link sofort ungültig.
+
+### Apple-Kalender: Import oder Abo – Vor- und Nachteile
+| Weg | Vorteile | Nachteile |
+|---|---|---|
+| **Apple → dirks3n** (iCloud-Link „Öffentlicher Kalender“, so wie bisher) | Coach sieht Schule/Termine und plant drumherum; kein Passwort nötig | Link ist öffentlich lesbar, wer ihn kennt, sieht die Termine; Apple aktualisiert verzögert (bis ca. 1 h); nur lesen |
+| **dirks3n → Apple** (Abo des Export-Links, neu) | Training, Lernen, Yoga direkt im iPhone-Kalender und auf der Uhr; nichts muss doppelt gepflegt werden | iPhone holt Änderungen nur alle 15–60 min; im iPhone nicht bearbeitbar; Link geheim halten (Schalter aus = sofort ungültig) |
+| **Echte Zwei-Wege-Synchronisation (CalDAV)** | Änderungen in beide Richtungen | braucht Apple-ID-App-Passwort auf dem Server, viel fehleranfälliger – **bewusst nicht gebaut** |
+
+Empfehlung: beide Einweg-Wege kombinieren. Importierte Termine werden nicht zurück exportiert (keine Doppelungen).

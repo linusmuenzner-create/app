@@ -68,6 +68,8 @@ final class DayPlanner
     public static function travel(array $e): array
     {
         $cat = $e['category'] ?? 'termin';
+        $t = (int)($e['travel_min'] ?? 0);
+        if ($t > 0) return [$t, max(self::GAP, $t)]; // selbst eingetragene Wegzeit (hin + zurück)
         if (in_array($cat, ['football_match', 'football_training'], true)) return [35, 30]; // Anfahrt + Umziehen, Rückweg + Duschen
         if (in_array($e['origin'] ?? '', ['study', 'plan'], true)) return [0, self::GAP];  // zu Hause
         if (trim((string)($e['location'] ?? '')) !== '') return [25, 25];
