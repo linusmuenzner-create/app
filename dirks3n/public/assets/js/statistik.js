@@ -78,6 +78,7 @@
   }
 
   // ------------------------------------------------------------------ Überblick
+  const SEC_COLOR = { koerper: '--c-stats', training: '--c-train', lernen: '--c-learn', ernaehrung: '--c-food' };
   const tileVal = (t, v) => (v == null ? '–' : (t.fmt === 'hm' ? hm(v) : fmt(v, t.dec ?? 0)));
   function delta(t) {
     if (t.v == null || t.p == null || (t.p === 0 && t.v === 0)) return '<span class="ov-d muted">kein Vergleich</span>';
@@ -89,7 +90,7 @@
   function tilesHtml(ov, sec) {
     const list = ov.tiles.filter((t) => !sec || t.sec === sec);
     if (!list.length) return '';
-    return `<div class="ov-tiles fade-in">${list.map((t, i) => `<button class="ov-tile" ${!sec ? `data-sec="${t.sec}"` : ''} style="animation-delay:${i * 35}ms">
+    return `<div class="ov-tiles fade-in">${list.map((t, i) => `<button class="ov-tile" ${!sec ? `data-sec="${t.sec}"` : ''} style="animation-delay:${i * 35}ms;--tc:var(${SEC_COLOR[t.sec] || '--area'})">
       <span class="ov-l">${ico(t.icon, 'sm')}${esc(t.label)}</span><b class="num">${tileVal(t, t.v)}</b><span class="ov-u">${esc(t.unit)}</span>${delta(t)}</button>`).join('')}</div>`;
   }
   function daySummary(ov) {
@@ -155,7 +156,7 @@
     const c = C(); const o = D.baseOptions();
     o.onClick = (evt, els, ch) => { const p = ch.getElementsAtEventForMode(evt, 'index', { intersect: false }, false); if (p.length) location.hash = '#/tag/' + ov.daily[p[0].index].day; };
     o.plugins.tooltip.callbacks = { label: (ctx) => `${ctx.parsed.y} min` };
-    D.chart(el, { type: 'bar', data: { labels: ov.daily.map((d) => shortLabel(d.day)), datasets: [{ data: ov.daily.map((d) => d.study), backgroundColor: c.s1, borderRadius: 5, maxBarThickness: 18 }] }, options: o });
+    D.chart(el, { type: 'bar', data: { labels: ov.daily.map((d) => shortLabel(d.day)), datasets: [{ data: ov.daily.map((d) => d.study), backgroundColor: c.learn, borderRadius: 5, maxBarThickness: 18 }] }, options: o });
   }
 
   // ------------------------------------------------------------------ Ernährung
@@ -181,8 +182,8 @@
         { data: ov.daily.map((d) => d[key]), backgroundColor: key === 'kcal' ? col : ov.daily.map((d) => (d[key] != null && d[key] >= goal * 0.9 ? col : alpha(col, 0.45))), borderRadius: 5, maxBarThickness: 18, order: 2 },
         { type: 'line', data: ov.daily.map(() => goal), borderColor: c.s4, borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0, order: 1 }] }, options: o });
     };
-    mk('ch-fk', 'kcal', t.kcal, c.s2, 'kcal');
-    mk('ch-fp', 'protein', t.protein, c.s1, 'g');
+    mk('ch-fk', 'kcal', t.kcal, c.food, 'kcal');
+    mk('ch-fp', 'protein', t.protein, c.train, 'g');
   }
 
   function cardHtml(cd, s, g, c) {

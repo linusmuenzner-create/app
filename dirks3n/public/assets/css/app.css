@@ -863,3 +863,47 @@ input.switch:checked::after { transform: translateX(20px); }
 /* Akzentfarbe für Fortschrittsbalken (war vorher nicht gesetzt → Balken unsichtbar) */
 :root { --accent: var(--lime); --accent-ink: var(--bg, #0b0f14); }
 .ov-sum .mini-grid b { overflow: hidden; text-overflow: ellipsis; }
+
+/* ========== Bereichsfarben (Update 7): jeder Bereich hat seine eigene Akzentfarbe ========== */
+:root {
+  --c-train: #4fd69c; --c-learn: #a48bff; --c-yoga: #4cc9e0; --c-cal: #f2b84b; --c-stats: #6aa6ff; --c-food: #ff8a6b; --c-coach: #86d4b4;
+}
+:root[data-theme="light"] {
+  --c-train: #1f9d6a; --c-learn: #6d4fe0; --c-yoga: #1592ab; --c-cal: #c98a12; --c-stats: #2f6fd6; --c-food: #e0603e; --c-coach: #2f8f6b;
+}
+body { --area: var(--accent-dot); }
+body[data-area="train"] { --area: var(--c-train); }
+body[data-area="learn"] { --area: var(--c-learn); }
+body[data-area="yoga"] { --area: var(--c-yoga); }
+body[data-area="cal"] { --area: var(--c-cal); }
+body[data-area="stats"] { --area: var(--c-stats); }
+body[data-area="food"] { --area: var(--c-food); }
+body { --area-soft: color-mix(in srgb, var(--area) 14%, transparent); --area-line: color-mix(in srgb, var(--area) 35%, transparent); }
+/* dezenter Farbschein oben auf der Seite */
+body::before { content: ""; position: fixed; inset: 0 0 auto 0; height: 300px; pointer-events: none; z-index: 0;
+  background: radial-gradient(120% 100% at 15% 0%, color-mix(in srgb, var(--area) 16%, transparent), transparent 70%); transition: background .4s; }
+#app { position: relative; z-index: 1; }
+.card-title .ico, .ov-l .ico { color: var(--area); }
+.subnav a.on { background: var(--area-soft); color: var(--area); }
+.pbar i, .nbar-track i { background: var(--area); }
+.pbar.ok i { background: var(--good); }
+.header .eyebrow { color: color-mix(in srgb, var(--area) 70%, var(--text-secondary)); }
+.card { position: relative; }
+.ov-tile { background: linear-gradient(160deg, color-mix(in srgb, var(--tc, var(--area)) 10%, var(--surface-1)), var(--surface-1) 60%); }
+.ov-tile .ov-l .ico { color: var(--tc, var(--area)); }
+.hm-cell.l1 { background: color-mix(in srgb, var(--area) 25%, var(--surface-2)); }
+.hm-cell.l2 { background: color-mix(in srgb, var(--area) 50%, var(--surface-2)); }
+.hm-cell.l3 { background: color-mix(in srgb, var(--area) 75%, var(--surface-2)); }
+.hm-cell.l4 { background: var(--area); }
+/* Tabbar: aktiver Tab in seiner Bereichsfarbe */
+.tabbar a[data-tab="training"].active { color: var(--c-train); }
+.tabbar a[data-tab="lernen"].active { color: var(--c-learn); }
+.tabbar a[data-tab="kalender"].active { color: var(--c-cal); }
+.tabbar a[data-tab="statistik"].active { color: var(--c-stats); }
+/* Bereichs-Abzeichen: kleiner farbiger Kreis hinter Icons */
+.list .badge-ico { background: var(--area-soft); color: var(--area); }
+.btn.primary.area { background: var(--area); border-color: var(--area); color: var(--bg); }
+.nweek-bar i { background: color-mix(in srgb, var(--area) 45%, var(--surface-2)); }
+.nweek-bar i.ok { background: var(--area); }
+/* Ernährungskarte überall in Ernährungsfarbe */
+#nutriCard { --area: var(--c-food); --area-soft: color-mix(in srgb, var(--c-food) 14%, transparent); }

@@ -172,7 +172,7 @@
     return {
       s1: css('--series-1'), s2: css('--series-2'), s3: css('--series-3'), s4: css('--series-4'), s1soft: css('--series-1-soft'),
       text: css('--text-secondary'), muted: css('--text-muted'), grid: css('--grid'), surface: css('--surface-1'),
-      good: css('--good'), ok: css('--ok'), warning: css('--warning'), critical: css('--critical'), lime: css('--accent-dot'), cyan: css('--series-1'), learn: css('--c-learn'), yoga: css('--c-yoga'), football: css('--c-football'),
+      good: css('--good'), ok: css('--ok'), warning: css('--warning'), critical: css('--critical'), lime: css('--accent-dot'), cyan: css('--series-1'), learn: css('--c-learn'), yoga: css('--c-yoga'), train: css('--c-train'), food: css('--c-food'), stats: css('--c-stats'), cal: css('--c-cal'), area: getComputedStyle(document.body).getPropertyValue('--area').trim() || css('--accent-dot'), football: css('--c-football'),
       inverse: css('--inverse-bg'), inverseText: css('--inverse-text'),
     };
   }
@@ -415,6 +415,8 @@
     if (route._cleanup) { try { route._cleanup(); } catch (e) { /* egal */ } route._cleanup = null; }
     $tabbar.hidden = false;
     const tab = TAB_OF[parts[0]] || '';
+    const AREA = { training: 'train', yoga: 'yoga', lernen: 'learn', kalender: 'cal', wochenplanung: 'cal', statistik: 'stats', tag: 'stats', essen: 'food', ernaehrung: 'food' };
+    document.body.dataset.area = AREA[parts[0]] || '';
     $tabbar.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
     window.scrollTo(0, 0);
     const fn = routes[parts[0]] || routes.heute;
