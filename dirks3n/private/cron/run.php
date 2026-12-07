@@ -130,7 +130,7 @@ function d3_run_cron(string $job): string
                             $key = 'study-' . $b['id'];
                             if (!Db::value('SELECT sent_key FROM d3_push_sent WHERE sent_key = ?', [$key])) {
                                 Db::run('INSERT IGNORE INTO d3_push_sent (sent_key) VALUES (?)', [$key]);
-                                WebPush::sendAll('📚 ' . $b['title'], mb_substr($b['instruction'], 0, 120), '#/lernen', $key);
+                                WebPush::sendAll($b['title'], mb_substr($b['instruction'], 0, 120), '#/lernen', $key);
                             }
                         }
                     }

@@ -7,6 +7,20 @@ declare(strict_types=1);
  */
 final class Habits
 {
+    /** Linien-Icons für Gewohnheiten (statt Emojis) */
+    public const ICONS = ['habit', 'drop', 'lotus', 'stretch', 'book', 'moon', 'leaf', 'walk', 'run', 'dumbbell', 'snow', 'sun', 'phone', 'tooth', 'pill', 'edit', 'heart', 'clock'];
+    private const LEGACY = ['✅' => 'habit', '💧' => 'drop', '🧘' => 'lotus', '🤸' => 'stretch', '📖' => 'book', '😴' => 'moon', '🥗' => 'leaf', '🚶' => 'walk',
+        '🏃' => 'run', '💪' => 'dumbbell', '🧊' => 'snow', '☀' => 'sun', '📵' => 'phone', '🦷' => 'tooth', '💊' => 'pill', '✍' => 'edit'];
+
+    /** Icon-Name prüfen; alte Emojis werden auf das passende Icon abgebildet */
+    public static function iconOf(string $v): string
+    {
+        $v = trim($v);
+        if (in_array($v, self::ICONS, true)) return $v;
+        foreach (self::LEGACY as $e => $icon) if ($v !== '' && str_starts_with($v, $e)) return $icon;
+        return 'habit';
+    }
+
     public const PARTS = ['morning' => 'Morgens', 'midday' => 'Mittags', 'evening' => 'Abends', 'anytime' => 'Jederzeit'];
     public const PART_TIMES = ['morning' => '08:00', 'midday' => '12:30', 'evening' => '19:30', 'anytime' => '18:00'];
     public const AUTO = [
@@ -17,7 +31,15 @@ final class Habits
         'sleep' => ['Genug geschlafen', 7.5, 'h'],
         'study' => ['Gelernt (TMSnat)', 20, 'min'],
     ];
-    public const COLORS = ['#7cc000', '#1f7fd1', '#7b61e8', '#d9621f', '#d22d6b', '#0e9f8f', '#c99400', '#5b6472'];
+    /** Ruhige Farben (Stil B); alte, kräftige Farben werden beim Anzeigen auf die neuen abgebildet */
+    public const COLORS = ['#6fbf9f', '#7aa7e0', '#a395ea', '#d6a372', '#d98a9a', '#5fb3b3', '#c9a75a', '#8a97a6'];
+    private const OLD_COLORS = ['#7cc000', '#1f7fd1', '#7b61e8', '#d9621f', '#d22d6b', '#0e9f8f', '#c99400', '#5b6472'];
+
+    public static function colorOf(string $c): string
+    {
+        $i = array_search(strtolower($c), self::OLD_COLORS, true);
+        return $i !== false ? self::COLORS[$i] : $c;
+    }
 
     public static function available(): bool
     {
@@ -35,7 +57,7 @@ final class Habits
     private static function present(array $h): array
     {
         return [
-            'id' => (int)$h['id'], 'name' => $h['name'], 'emoji' => $h['emoji'], 'color' => $h['color'],
+            'id' => (int)$h['id'], 'name' => $h['name'], 'emoji' => self::iconOf((string)$h['emoji']), 'icon' => self::iconOf((string)$h['emoji']), 'color' => self::colorOf((string)$h['color']),
             'schedule_type' => $h['schedule_type'], 'weekdays' => array_map('intval', array_filter(explode(',', (string)$h['weekdays']))),
             'times_per_week' => (int)$h['times_per_week'], 'part_of_day' => $h['part_of_day'],
             'time_of_day' => $h['time_of_day'] ? substr($h['time_of_day'], 0, 5) : null, 'reminder' => (bool)$h['reminder'],
@@ -61,7 +83,7 @@ final class Habits
         $auto = isset(self::AUTO[$in['auto_source'] ?? '']) ? (string)$in['auto_source'] : '';
         $thr = $auto !== '' ? ((isset($in['auto_threshold']) && $in['auto_threshold'] !== '' && (float)$in['auto_threshold'] > 0) ? (float)$in['auto_threshold'] : (float)self::AUTO[$auto][1]) : null;
         $color = preg_match('/^#[0-9a-fA-F]{6}$/', (string)($in['color'] ?? '')) ? $in['color'] : self::COLORS[0];
-        $emoji = mb_substr(trim((string)($in['emoji'] ?? '')), 0, 4) ?: '✅';
+        $emoji = self::iconOf((string)($in['icon'] ?? $in['emoji'] ?? '')); // Feld heißt aus Kompatibilität noch "emoji", enthält aber einen Icon-Namen
         $vals = [$name, $emoji, $color, $type, implode(',', $wd ?: [1, 2, 3, 4, 5, 6, 7]), $type === 'per_week' ? $tpw : 0, $part, $time,
             !empty($in['reminder']) ? 1 : 0, $target, mb_substr(trim((string)($in['target_unit'] ?? '')), 0, 20), $auto, $thr];
         if ($id > 0) {
@@ -331,7 +353,7 @@ final class Habits
                 $longest = null;
             }
             if ($due <= 0 && !$done) continue;
-            $rows[] = ['id' => $h['id'], 'name' => $h['name'], 'emoji' => $h['emoji'], 'color' => $h['color'], 'due' => $due, 'done' => $hit,
+            $rows[] = ['id' => $h['id'], 'name' => $h['name'], 'emoji' => self::iconOf((string)$h['emoji']), 'icon' => self::iconOf((string)$h['emoji']), 'color' => self::colorOf((string)$h['color']), 'due' => $due, 'done' => $hit,
                 'rate' => $due ? (int)round($hit / $due * 100) : null, 'longest_streak' => $longest];
         }
         usort($rows, fn($a, $b) => ($b['rate'] ?? -1) <=> ($a['rate'] ?? -1));
@@ -372,7 +394,7 @@ final class Habits
                 [['type' => 'text', 'text' => json_encode($payload, JSON_UNESCAPED_UNICODE)]],
                 ['type' => 'object', 'properties' => ['summary' => ['type' => 'string'], 'tips' => ['type' => 'array', 'items' => ['type' => 'string']]], 'required' => ['summary', 'tips'], 'additionalProperties' => false], 1500);
             if ($res['ok']) {
-                $summary = trim((string)$res['data']['summary']) . "\n" . implode("\n", array_map(fn($t) => '• ' . trim((string)$t), array_slice((array)$res['data']['tips'], 0, 4)));
+                $summary = trim((string)$res['data']['summary']) . "\n" . implode("\n", array_map(fn($t) => '– ' . trim((string)$t), array_slice((array)$res['data']['tips'], 0, 4)));
             }
         }
         Db::run('INSERT INTO d3_habit_reports (month, stats_json, summary) VALUES (?,?,?) ON DUPLICATE KEY UPDATE stats_json = VALUES(stats_json), summary = VALUES(summary), created_at = NOW()',
@@ -432,7 +454,7 @@ final class Habits
             if (Db::value('SELECT sent_key FROM d3_push_sent WHERE sent_key = ?', [$key])) continue;
             Db::run('INSERT IGNORE INTO d3_push_sent (sent_key) VALUES (?)', [$key]);
             $body = $h['target_value'] ? 'Ziel: ' . rtrim(rtrim(number_format($h['target_value'], 1, ',', ''), '0'), ',') . ' ' . $h['target_unit'] : 'Zeit für deine Gewohnheit.';
-            WebPush::sendAll($h['emoji'] . ' ' . $h['name'], $body, '#/heute', 'habit-' . $h['id']);
+            WebPush::sendAll($h['name'], $body, '#/heute', 'habit-' . $h['id']);
             $sent++;
         }
         unset($nowHm);

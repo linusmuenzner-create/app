@@ -5,7 +5,7 @@ Dauer: ca. 45 Minuten. Du brauchst:
 - ein FTP-Programm, z. B. **FileZilla** (kostenlos: <https://filezilla-project.org>)
 - einen Texteditor (Windows: Notepad++ · Mac: TextEdit im Modus „Reiner Text“ oder VS Code)
 
-> 💡 Begriffe: **KAS** = Verwaltungsoberfläche von ALL-INKL. **FTP** = Dateien vom
+> Tipp: Begriffe: **KAS** = Verwaltungsoberfläche von ALL-INKL. **FTP** = Dateien vom
 > Computer auf den Server kopieren. **Datenbank** = Speicher für deine Messwerte.
 
 Die Menüpunkte im KAS können je nach Tarif etwas anders heißen. Wenn du einen Punkt nicht
@@ -34,7 +34,7 @@ Notiere sie kurz (z. B. in deinem Passwort-Manager). Sie kommen gleich in die Ko
 4. In der Liste bei der neuen Datenbank auf **phpMyAdmin** klicken und mit Datenbankname + Passwort anmelden.
 5. Links die Datenbank anklicken → oben Reiter **SQL**.
 6. Die Datei `private/sql/schema.sql` in deinem Editor öffnen, **alles** kopieren, in das SQL-Feld einfügen → **OK**.
-7. Links sollten jetzt **44 Tabellen** erscheinen, die mit `d3_` beginnen. ✅
+7. Links sollten jetzt **44 Tabellen** erscheinen, die mit `d3_` beginnen.
    (Neuinstallation: Es gibt keine einzelnen Update-Dateien mehr – `schema.sql` enthält alles.)
    **Update von einer älteren Version:** Die 13 neuen Tabellen fürs Lernen, die Wochenplanung und die
    Bewertungs-Versionen legt die App beim ersten Aufruf **selbst an** – du musst nichts in phpMyAdmin tun.
@@ -87,7 +87,7 @@ Notiere sie kurz (z. B. in deinem Passwort-Manager). Sie kommen gleich in die Ko
    └── private/    (Konfiguration, Logik, Logs – NICHT sichtbar)
 ```
 
-> ⚠️ Versteckte Dateien mitkopieren: `public/.htaccess`, `public/.user.ini`, `private/.htaccess`.
+> Achtung: Versteckte Dateien mitkopieren: `public/.htaccess`, `public/.user.ini`, `private/.htaccess`.
 > In FileZilla: Menü **Server → Anzeige versteckter Dateien erzwingen**.
 
 ---
@@ -109,7 +109,7 @@ Notiere sie kurz (z. B. in deinem Passwort-Manager). Sie kommen gleich in die Ko
 2. **SSL-Schutz** aktivieren → **Let's Encrypt** wählen (kostenlos) → speichern.
 3. Falls angeboten: **„SSL erzwingen“ / HTTPS-Weiterleitung** und **HSTS** aktivieren.
    (Die App leitet zusätzlich selbst auf HTTPS um.)
-4. Test: <https://dirks3n.munzner.net> öffnen → Schloss-Symbol im Browser. ✅
+4. Test: <https://dirks3n.munzner.net> öffnen → Schloss-Symbol im Browser.
 
 ---
 
@@ -118,8 +118,8 @@ Notiere sie kurz (z. B. in deinem Passwort-Manager). Sie kommen gleich in die Ko
 1. <https://dirks3n.munzner.net/setup.php> öffnen.
 2. **Einrichtungs-Schlüssel** = Geheimnis Nr. 1, Benutzername und ein **starkes Passwort (mind. 12 Zeichen)** eingeben.
 3. „Benutzer anlegen“. Danach ist `setup.php` automatisch gesperrt.
-4. <https://dirks3n.munzner.net> öffnen und anmelden. ✅
-5. Unter **Profil → Server** prüfen: PHP-Version ✓, Max. Laufzeit 60 s ✓, HTTPS aktiv ✓.
+4. <https://dirks3n.munzner.net> öffnen und anmelden.
+5. Unter **Profil → Server** prüfen: PHP-Version OK, Max. Laufzeit 60 s OK, HTTPS aktiv OK.
 
 > Wenn „Max. Laufzeit“ nicht 60 s zeigt: Die Datei `public/.user.ini` wirkt erst nach ca. 5 Minuten.
 > Bleibt es dabei, kannst du den Wert im KAS bei den **PHP-Einstellungen** der Subdomain setzen
@@ -157,7 +157,7 @@ Kalender (stündlich), Tagesplan, Gewohnheits-Erinnerungen, Monatsbericht (am 1.
 2. Titel `dirks3n`, URL: `https://dirks3n.munzner.net/cron.php?key=GEHEIMNIS-NR-3`
 3. Ausführung: **Alle 5 Minuten**.
 4. Unter „Erweitert“: Timeout **30 Sekunden**, Benachrichtigungen nur **bei Fehlschlag**.
-5. Speichern → „Test-Lauf“ → Antwort enthält Zeilen wie „Fitbit (schnell): …“. ✅
+5. Speichern → „Test-Lauf“ → Antwort enthält Zeilen wie „Fitbit (schnell): …“.
 
 **Alternative ALL-INKL-KAS:** Tools → Cronjobs → gleiche URL. Je nach Tarif geht dort oft nur
 stündlich – das funktioniert auch, die Daten sind dann eben nur stündlich aktuell
@@ -172,7 +172,7 @@ stündlich – das funktioniert auch, die Daten sind dann eben nur stündlich ak
 **iPhone/iCloud-Kalender:**
 1. iPhone → App **Kalender** → unten **Kalender** → beim gewünschten Kalender auf **(i)**.
 2. **Öffentlicher Kalender** einschalten → **Link teilen…** → **Kopieren**.
-3. ⚠️ Jeder, der diesen Link kennt, kann die Termine sehen. Gib ihn nirgendwo anders ein.
+3. Achtung: Jeder, der diesen Link kennt, kann die Termine sehen. Gib ihn nirgendwo anders ein.
 
 **Google Kalender:**
 1. Am Computer <https://calendar.google.com> → Zahnrad → **Einstellungen** → links deinen Kalender.

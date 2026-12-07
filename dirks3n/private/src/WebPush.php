@@ -73,6 +73,7 @@ final class WebPush
     public static function sendAll(string $title, string $body, string $url = '#/heute', string $tag = ''): int
     {
         if (!self::supported() || !Aggregator::hasTable('d3_push_subscriptions')) return 0;
+        $title = trim(Ai::stripEmoji($title)); $body = trim(Ai::stripEmoji($body)); // keine Emojis in Mitteilungen
         $payload = json_encode(['title' => $title, 'body' => $body, 'url' => $url, 'tag' => $tag], JSON_UNESCAPED_UNICODE);
         $ok = 0;
         foreach (Db::all('SELECT * FROM d3_push_subscriptions') as $s) {

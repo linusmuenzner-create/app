@@ -11,7 +11,7 @@ laufen danach im Hintergrund weiter). Wenn etwas nicht klappt: Punkt notieren un
 - [ ] `/private/config.php` → **nicht erreichbar** (403/404).
 - [ ] `/cron.php` ohne `?key=` → „Falscher Schlüssel“.
 - [ ] `/google-webhook.php` im Browser → „POST erwartet“ (kein Inhalt sichtbar).
-- [ ] Profil → Server & Abruf: PHP ✓, Laufzeit ✓, HTTPS ✓.
+- [ ] Profil → Server & Abruf: PHP OK, Laufzeit OK, HTTPS OK.
 
 ## 2. Aussehen, Tabs, Logo
 - [ ] Unten 5 Tabs: Heute · Training · Yoga · Kalender · Statistik. Oben rechts Glocke, Sprechblase, Person.
@@ -52,7 +52,7 @@ laufen danach im Hintergrund weiter). Wenn etwas nicht klappt: Punkt notieren un
 - [ ] 4 Wochen / 3 Monate / Jahr umschalten; Diagramm „Minuten pro Woche“ nach Art.
 - [ ] „Belastung akut/chronisch“ zeigt Verhältnis und Einschätzung.
 - [ ] Ein Training antippen → Puls je Minute, Pulszonen, Sätze mit 1RM, „Plan vs. gemacht“.
-- [ ] Eine Übung antippen → Verlauf (1RM, schwerster Satz, Volumen); 👍/👎 setzen.
+- [ ] Eine Übung antippen → Verlauf (1RM, schwerster Satz, Volumen); „mag ich“/„lieber nicht“ setzen.
 - [ ] Ein Lauf (Strava-App → Apple Health → Kurzbefehl) erscheint mit km, Pace und Puls.
 - [ ] Einen Lauf **auf der Charge 6 starten** (Übung „Laufen“) → nach dem Sync: Training → Lauf antippen →
       Karte „Kilometer-Splits“ mit Pace je km, Kadenz, Höhenmetern. Läuft Strava parallel, steht der Lauf nur einmal da.
@@ -68,12 +68,12 @@ laufen danach im Hintergrund weiter). Wenn etwas nicht klappt: Punkt notieren un
 - [ ] Lauf-Plan: Tempos stimmen mit deinen Zonen überein (locker = Zone „Locker“, Intervalle = Zone „Intervall“).
 
 ## 8. Fußball, Kalender, Coach
-- [ ] Heute → „Spielst du Fußball?“ → Trainingstage + Spieltag eintragen → stehen jede Woche im Kalender (↻).
+- [ ] Heute → „Spielst du Fußball?“ → Trainingstage + Spieltag eintragen → stehen jede Woche im Kalender (wiederholt sich).
 - [ ] Kalender: Tag mit Spiel zeigt **MD**, Tag davor **MD-1**, danach **MD+1**.
 - [ ] „+ Termin“ → Fußballspiel morgen eintragen → Hinweis „Coach hat einen Vorschlag“ (falls der Plan anders wird)
       → im Kalender/auf Heute: Grund, alt → neu, **Übernehmen** / **Ablehnen**.
 - [ ] Serien-Termin antippen → „Nur am … entfernen“ entfernt genau diesen einen Termin.
-- [ ] Coach-Chat (💬): „Samstag 15 Uhr Spiel, Donnerstag 19 Uhr Training“ → beide Termine eingetragen, im Chat bestätigt.
+- [ ] Coach-Chat : „Samstag 15 Uhr Spiel, Donnerstag 19 Uhr Training“ → beide Termine eingetragen, im Chat bestätigt.
 - [ ] Coach-Chat: „Heute lieber Laufen statt Kraft“ → Plan wird **sofort** geändert, Kalender zeigt „Deine Änderung: … → …“.
 - [ ] Sonntag: Heute zeigt „Woche planen“ → öffnet den Coach mit vorbereitetem Text.
 
@@ -83,11 +83,11 @@ laufen danach im Hintergrund weiter). Wenn etwas nicht klappt: Punkt notieren un
 - [ ] **Einheit starten** (Ton an!) → Ansage der Pose, 10 s Vorbereitung, Signalton, Countdown mit Ring.
 - [ ] Seitige Posen: erst rechte, dann linke Seite (Figur gespiegelt).
 - [ ] Pause / Zurück / Überspringen funktionieren; Bildschirm bleibt an.
-- [ ] Nach dem Ende: „Geschafft!“ mit Serie; Training-Tab zeigt „Yoga · …“; Heute-Karte „Heute erledigt ✓“.
+- [ ] Nach dem Ende: „Geschafft!“ mit Serie; Training-Tab zeigt „Yoga · …“; Heute-Karte „Heute erledigt OK“.
 - [ ] Beweglichkeitstest eintragen (z. B. Sitz-Reichweite) → zweiter Wert → Diagramm erscheint.
 
 ## 10. Gewohnheiten
-- [ ] Profil → „Gewohnheiten verwalten“ → **Neu**: z. B. „Wasser“ 💧, täglich, Ziel 3 Liter, Erinnerung 09:00.
+- [ ] Profil → „Gewohnheiten verwalten“ → **Neu**: z. B. „Wasser“, täglich, Ziel 3 Liter, Erinnerung 09:00.
 - [ ] Weitere: „Dehnen“ an Mo/Mi/Fr morgens; „Lesen“ 3× pro Woche; „Yoga“ automatisch (Yoga gemacht).
 - [ ] Heute zeigt die Liste nach Tageszeit, „x von y erledigt“; ein Tipp hakt ab, nochmal tippen hebt auf.
 - [ ] Zähler +/− bei „Wasser“; bei 3 Liter wird es automatisch erledigt.
@@ -98,7 +98,7 @@ laufen danach im Hintergrund weiter). Wenn etwas nicht klappt: Punkt notieren un
 
 ## 11. Mitteilungen (Push)
 - [ ] App vom **Home-Bildschirm** öffnen → Profil → **Mitteilungen aktivieren** → erlauben.
-- [ ] „Test senden“ → Mitteilung „Mitteilungen funktionieren 🎉“ erscheint (auch bei geschlossener App).
+- [ ] „Test senden“ → Mitteilung „Mitteilungen funktionieren“ erscheint (auch bei geschlossener App).
 - [ ] Gewohnheit mit Erinnerung auf in 5 Minuten stellen → Push kommt (innerhalb von 5–10 Minuten).
 - [ ] Mitteilung antippen → App öffnet die passende Seite.
 
@@ -114,7 +114,7 @@ laufen danach im Hintergrund weiter). Wenn etwas nicht klappt: Punkt notieren un
 
 ## 14. Lernen (TMSnat) – Update 4
 - [ ] Unten gibt es 6 Tabs; „Lernen“ öffnet beim ersten Mal die Einrichtung (6 Fragen im Chat-Stil).
-- [ ] Nach der Einrichtung: Tabelle „Passung deiner Materialien“ (✓ / nur Nachbau / Lücke, „entfällt“-Untertests genannt).
+- [ ] Nach der Einrichtung: Tabelle „Passung deiner Materialien“ (OK / nur Nachbau / Lücke, „entfällt“-Untertests genannt).
 - [ ] Quellen & Material: Bei „Offizielle Lernplattform 2“ → „Liste einfügen“ → z. B. `Beispiele TV | TV | 18` → erscheint mit „18 Aufg.“.
 - [ ] Überall stehen die Labels **Original** (grün) bzw. **Nachbau** (orange).
 - [ ] Tests → Einstufung → Vorschau nennt pro Untertest Quelle + Aufgabennummern → „Test anlegen“.
@@ -125,13 +125,13 @@ laufen danach im Hintergrund weiter). Wenn etwas nicht klappt: Punkt notieren un
 - [ ] Block: „Starten“ → Lerntimer (Pause zählt nicht) → „Beenden“ → Ergebnis eintragen → Toast; nach demselben Fehlergrund 2× kommt ein Extra-Block.
 - [ ] „Verschieben“ → Block wandert auf den gewählten Tag (auch im Kalender).
 - [ ] Heute fällig: Fehler „Gekonnt/Nochmal“, Kapitel mit Sicherheit 1–5.
-- [ ] Auswertung Woche/Monat: Lernzeit vs. Plan, je Untertest, Schlaf ↔ Trefferquote.
+- [ ] Auswertung Woche/Monat: Lernzeit vs. Plan, je Untertest, Schlaf und Trefferquote.
 - [ ] Coach: „Verschieb den Lernblock von Freitag auf Samstag“ → Vorschlag mit Alt/Neu → bestätigen.
 
 ## 15. Sonntags-Planung
 - [ ] Sonntag: Banner „Woche planen“ auf der Startseite (und Push ab 17 Uhr).
-- [ ] Termine frei eintippen → „Termine erkennen“ → Liste; Unklares wird nachgefragt; ✕ entfernt, „Termin ergänzen“ fügt hinzu.
-- [ ] Stunden eingeben → „Wochenplan erstellen“ → Vorschau pro Tag (📅 Termine, 📚 Lernen, 🏃 Trainingsrichtung, 🧘 Yoga).
+- [ ] Termine frei eintippen → „Termine erkennen“ → Liste; Unklares wird nachgefragt; „x“ entfernt, „Termin ergänzen“ fügt hinzu.
+- [ ] Stunden eingeben → „Wochenplan erstellen“ → Vorschau pro Tag (Termine, Lernen, Trainingsrichtung, Yoga).
 - [ ] Vor „Bestätigen“ steht noch nichts Neues im Kalender; danach schon.
 
 ## 16. Bewertung neu & Startseite nach dem Training

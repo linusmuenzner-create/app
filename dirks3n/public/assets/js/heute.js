@@ -240,7 +240,7 @@
     const planned = s.blocks.reduce((x, b) => x + b.minutes, 0);
     return `<a class="card fade-in" href="#/lernen" style="display:block;color:inherit;font-weight:inherit">
       <div class="card-head"><div class="card-title">${ico('flag', 'sm')}Lernen heute</div><span class="status ${A[1]}" style="font-size:13px">${A[0]} · ${s.low}–${s.high}</span></div>
-      ${s.blocks.length ? `<div class="small secondary">${fmt(s.minutes)} / ${fmt(planned)} min · ${open.length ? `nächster Block: <b>${esc(open[0].time || '')} ${esc(open[0].kind_name)} · ${esc(open[0].short || '')}</b>` : 'alle Blöcke erledigt ✓'}</div>` : '<div class="small secondary">Heute keine Lernblöcke geplant.</div>'}
+      ${s.blocks.length ? `<div class="small secondary">${fmt(s.minutes)} / ${fmt(planned)} min · ${open.length ? `nächster Block: <b>${esc(open[0].time || '')} ${esc(open[0].kind_name)} · ${esc(open[0].short || '')}</b>` : 'alle Blöcke erledigt'}</div>` : '<div class="small secondary">Heute keine Lernblöcke geplant.</div>'}
       ${s.due ? `<div class="small" style="margin-top:4px">${s.due} Wiederholung${s.due === 1 ? '' : 'en'} fällig</div>` : ''}
       ${s.next_test ? `<div class="small muted" style="margin-top:4px">Nächster Test: ${esc(s.next_test.title)} am ${esc(dayLabel(s.next_test.day, { weekday: 'short', day: 'numeric', month: 'numeric' }))}</div>` : ''}
     </a>`;
@@ -254,7 +254,7 @@
     return `<a class="card fade-in" href="#/yoga" style="display:flex;gap:14px;align-items:center;color:inherit;font-weight:inherit">
       <div class="kind-ico easy">${ico('lotus')}</div>
       <div style="flex:1;min-width:0"><div class="small muted">Yoga & Mobility</div>
-        <div style="font-weight:700;font-size:17px">${done ? 'Heute erledigt ✓' : (y ? `${y.minutes} min · ${esc(focusName(y.focus))}` : '30 min · Fußballer-Mix')}</div>
+        <div style="font-weight:700;font-size:17px">${done ? 'Heute erledigt' : (y ? `${y.minutes} min · ${esc(focusName(y.focus))}` : '30 min · Fußballer-Mix')}</div>
         <div class="small secondary">${s.current ? `Serie: ${s.current} ${s.current === 1 ? 'Tag' : 'Tage'}` : 'Starte deine Serie'}${y && y.note ? ' · ' + esc(y.note) : ''}</div></div>
       ${ico('next', 'sm')}</a>`;
   }

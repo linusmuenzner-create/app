@@ -8,7 +8,7 @@ declare(strict_types=1);
  */
 final class Migrate
 {
-    public const LATEST = 1;
+    public const LATEST = 2;
     private static bool $checked = false;
 
     public static function run(): array
@@ -53,6 +53,24 @@ final class Migrate
                 self::addColumn('d3_plan_changes', 'verify_json', "TEXT NULL");
                 self::addColumn('d3_plan_changes', 'undone_at', "DATETIME NULL");
                 self::addIndex('d3_plan_changes', 'idx_batch', '(batch)');
+                break;
+            case 2: // Update 5: keine Emojis mehr – Gewohnheiten bekommen Linien-Icons, gespeicherte Texte werden bereinigt
+                if (Aggregator::hasTable('d3_habits')) {
+                    foreach (Db::all('SELECT id, emoji FROM d3_habits') as $h) {
+                        Db::run('UPDATE d3_habits SET emoji = ? WHERE id = ?', [Habits::iconOf((string)$h['emoji']), $h['id']]);
+                    }
+                    Db::run("ALTER TABLE d3_habits MODIFY emoji VARCHAR(16) NOT NULL DEFAULT 'habit'");
+                }
+                foreach ([['d3_calendar_events', ['title', 'notes']], ['d3_notifications', ['title', 'body']], ['d3_chat_messages', ['content']]] as [$t, $cols]) {
+                    if (!Aggregator::hasTable($t)) continue;
+                    foreach ($cols as $c) {
+                        if (!self::hasColumn($t, $c)) continue;
+                        foreach (Db::all("SELECT id, $c AS v FROM $t WHERE $c IS NOT NULL AND $c <> ''") as $r) {
+                            $clean = trim(Ai::stripEmoji((string)$r['v']));
+                            if ($clean !== (string)$r['v']) Db::run("UPDATE $t SET $c = ? WHERE id = ?", [$clean, $r['id']]);
+                        }
+                    }
+                }
                 break;
         }
     }

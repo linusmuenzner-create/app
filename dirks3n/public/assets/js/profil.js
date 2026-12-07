@@ -73,11 +73,11 @@
   }
 
   function themeCard() {
-    let t = 'auto';
-    try { t = localStorage.getItem('d3-theme') || 'auto'; } catch (e) { /* privat */ }
+    let t = 'dark';
+    try { t = localStorage.getItem('d3-theme') || 'dark'; } catch (e) { /* privat */ }
     return `<section class="card"><div class="card-head"><div class="card-title">${ico('sun', 'sm')}Darstellung</div></div>
-      <div class="segment" style="margin:0">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([k, l]) => `<button data-theme="${k}" aria-pressed="${t === k}">${l}</button>`).join('')}</div>
-      <p class="small muted" style="margin:8px 0 0">„Automatisch“ folgt der iPhone-Einstellung (Hell/Dunkel).</p>
+      <div class="segment" style="margin:0">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Wie iPhone']].map(([k, l]) => `<button data-theme="${k}" aria-pressed="${t === k}">${l}</button>`).join('')}</div>
+      <p class="small muted" style="margin:8px 0 0">Standard ist Dunkel. „Wie iPhone“ folgt der Einstellung deines iPhones.</p>
       <div class="card-title" style="margin:16px 0 8px">Trainingsbewertung anzeigen als</div>
       <div class="segment" style="margin:0">${[['100', '1–100'], ['10', '1–10']].map(([k, l]) => `<button data-scale="${k}" aria-pressed="${String(D.scale()) === k}">${l}</button>`).join('')}</div></section>`;
   }
@@ -144,12 +144,12 @@
       <section class="card">
         <div class="card-head"><div class="card-title">${ico('server', 'sm')}Server & Abruf</div></div>
         <dl class="kv" style="margin:0">
-          <dt>Cronjob zuletzt</dt><dd>${s.cron.last_run ? esc(relTime(s.cron.last_run)) : '⚠︎ noch nie'}</dd>
+          <dt>Cronjob zuletzt</dt><dd>${s.cron.last_run ? esc(relTime(s.cron.last_run)) : '<span class="bad">noch nie</span>'}</dd>
           <dt>Google-Webhook</dt><dd>${s.cron.webhook ? (s.cron.webhook_last ? 'zuletzt ' + esc(relTime(s.cron.webhook_last)) : 'eingerichtet, noch keine Meldung') : 'nicht eingerichtet (optional)'}</dd>
-          <dt>PHP</dt><dd>${esc(s.server.php)} ${versionOk(s.server.php) ? '✓' : '⚠︎ mind. 8.1'}</dd>
-          <dt>Max. Laufzeit</dt><dd>${esc(s.server.max_execution_time)} s ${s.server.max_execution_time === 0 || s.server.max_execution_time >= 60 ? '✓' : '⚠︎ 60 s empfohlen'}</dd>
+          <dt>PHP</dt><dd>${esc(s.server.php)} ${versionOk(s.server.php) ? ico('check', 'sm ok') : '<span class="bad">mind. 8.1 nötig</span>'}</dd>
+          <dt>Max. Laufzeit</dt><dd>${esc(s.server.max_execution_time)} s ${s.server.max_execution_time === 0 || s.server.max_execution_time >= 60 ? ico('check', 'sm ok') : '<span class="bad">60 s empfohlen</span>'}</dd>
           <dt>Speicher / Upload</dt><dd>${esc(s.server.memory_limit)} / ${esc(s.server.upload_max_filesize)}</dd>
-          <dt>HTTPS</dt><dd>${s.server.https ? 'aktiv ✓' : '⚠︎ nicht aktiv'}</dd>
+          <dt>HTTPS</dt><dd>${s.server.https ? 'aktiv' : '<span class="bad">nicht aktiv</span>'}</dd>
         </dl>
       </section>
       <section class="card" id="safetyBox"><div class="card-head"><div class="card-title">${ico('shield', 'sm')}Sicherung & Selbsttest</div></div><div class="skeleton" style="height:60px;margin:0"></div></section>

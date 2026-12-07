@@ -21,9 +21,10 @@
     p.steps.forEach((s) => { const last = items[items.length - 1]; if (last && last.key === s.key) last.sides++; else items.push({ key: s.key, hold: s.hold, sides: s.side ? 1 : 0 }); });
 
     $app.innerHTML = `${topbar()}
-      <header class="header fade-in"><div><div class="eyebrow">Yoga & Mobility</div><h1>Yoga<span class="accent">.</span></h1></div></header>
+      <header class="header fade-in"><div><div class="eyebrow">Training</div><h1>Mobility & Yoga</h1></div></header>
+      ${D.subnav(D.TRAINING_NAV, '#/yoga')}
       <div class="mini-grid fade-in" style="margin-bottom:14px">
-        <div><b>🔥 ${streak.current || 0}</b><span>Tage in Folge</span></div>
+        <div><b>${streak.current || 0}</b><span>Tage in Folge</span></div>
         <div><b>${streak.longest || 0}</b><span>längste Serie</span></div>
         <div><b>${fmt(st.minutes_30d || 0)}</b><span>Minuten (30 T.)</span></div>
       </div>
@@ -244,9 +245,9 @@
         catch (e) { toast(e.message, 6000); }
       }
       wrap.innerHTML = `<div class="stage">
-          <div style="font-size:64px">🧘</div>
+          <div class="done-mark">${ico('check', 'lg')}</div>
           <div class="pname">${early ? 'Einheit beendet' : 'Geschafft!'}</div>
-          <p class="reason">${fmt(active / 60, 0)} Minuten · ${held.length} Posen${res && res.streak ? ` · Serie: ${res.streak.current} ${res.streak.current === 1 ? 'Tag' : 'Tage'} 🔥` : ''}</p>
+          <p class="reason">${fmt(active / 60, 0)} Minuten · ${held.length} Posen${res && res.streak ? ` · Serie: ${res.streak.current} ${res.streak.current === 1 ? 'Tag' : 'Tage'}` : ''}</p>
           ${active < 60 ? '<p class="small muted">Unter 1 Minute – nicht gespeichert.</p>' : '<p class="small muted">Gespeichert. Zählt als Mobility-Training (nicht doppelt, falls die Uhr mitläuft).</p>'}
         </div><button class="btn primary block" id="yDone">Fertig</button>`;
       wrap.querySelector('#yDone').onclick = () => { cleanup(); location.hash = '#/yoga'; };

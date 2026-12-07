@@ -328,7 +328,7 @@ final class StudyTrack
             'tests' => array_values(array_filter(StudyTest::list(), fn($t) => $t['finished_at'] && substr($t['finished_at'], 0, 10) >= $from && substr($t['finished_at'], 0, 10) <= $to))];
     }
 
-    /** Zusammenhang Schlaf/Bereitschaft ↔ Trefferquote, beste Tageszeit zum Lernen */
+    /** Zusammenhang Schlaf/Bereitschaft und Trefferquote, beste Tageszeit zum Lernen */
     public static function bodyLink(): array
     {
         $rows = Db::all("SELECT day, SUM(correct) c, SUM(total) t FROM d3_study_blocks WHERE status = 'erledigt' AND total > 0 GROUP BY day");

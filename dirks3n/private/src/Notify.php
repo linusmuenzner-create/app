@@ -7,6 +7,7 @@ final class Notify
     public static function add(string $kind, string $title, string $body = '', string $url = '', bool $push = false): void
     {
         if (!Aggregator::hasTable('d3_notifications')) return;
+        $title = trim(Ai::stripEmoji($title)); $body = trim(Ai::stripEmoji($body));
         Db::run('INSERT INTO d3_notifications (kind, title, body, url) VALUES (?,?,?,?)',
             [mb_substr($kind, 0, 20), mb_substr($title, 0, 160), mb_substr($body, 0, 500), mb_substr($url, 0, 200)]);
         if ($push || $kind === 'plan_change') {

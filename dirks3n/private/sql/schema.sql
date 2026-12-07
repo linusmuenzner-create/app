@@ -336,7 +336,7 @@ CREATE TABLE IF NOT EXISTS d3_mobility_tests (
 CREATE TABLE IF NOT EXISTS d3_habits (
   id             INT UNSIGNED NOT NULL AUTO_INCREMENT,
   name           VARCHAR(80)  NOT NULL,
-  emoji          VARCHAR(16)  NOT NULL DEFAULT '✅',
+  emoji          VARCHAR(16)  NOT NULL DEFAULT 'habit',  -- Icon-Name (früher Emoji)
   color          VARCHAR(9)   NOT NULL DEFAULT '#7cc000',
   schedule_type  VARCHAR(16)  NOT NULL DEFAULT 'daily',  -- daily | weekdays | per_week
   weekdays       VARCHAR(20)  NOT NULL DEFAULT '1,2,3,4,5,6,7', -- 1 = Montag

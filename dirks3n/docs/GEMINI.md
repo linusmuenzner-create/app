@@ -17,7 +17,7 @@ plant dirks3n automatisch mit festen Regeln weiter.
 1. <https://aistudio.google.com> öffnen und mit deinem Google-Konto anmelden. Nutzungsbedingungen bestätigen.
 2. Links (oder oben) auf **„Get API key“** → **„API-Schlüssel erstellen“**.
 3. **„In neuem Projekt erstellen“** wählen.
-   ⚠️ Nimm **nicht** das Projekt deiner Google Health API und **kein** Projekt mit Abrechnungskonto – sonst
+   Achtung: Nimm **nicht** das Projekt deiner Google Health API und **kein** Projekt mit Abrechnungskonto – sonst
    läuft es nicht mehr im kostenlosen Tarif.
 4. Den Schlüssel (beginnt meist mit `AIza…`) kopieren.
 5. In `private/config.php` eintragen (Vorlage: `config.sample.php`):
@@ -63,7 +63,7 @@ Auswertungen rechnet dirks3n ohne KI. Übersicht: docs/MODULE.md.
 ## Wenn der Coach nicht antwortet
 
 **Erst prüfen:** Profil → KI-Coach → **„Verbindung testen“**. dirks3n schickt dann an jedes Modell eine
-kleine Testanfrage und zeigt pro Modell „✓ antwortet (x s)“ oder Googles genaue Fehlermeldung.
+kleine Testanfrage und zeigt pro Modell „OK antwortet (x s)“ oder Googles genaue Fehlermeldung.
 
 | Meldung | Bedeutung | Was tun |
 |---|---|---|

@@ -131,6 +131,16 @@
     trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20.5h7M10 17h4v3.5h-4z"/>',
     flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
     chart: '<path d="M4 20V11M10 20V5M16 20v-6M21 20H3"/>',
+    book: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/>',
+    leaf: '<path d="M5 19c0-8 5-13 15-14-1 10-6 15-14 15"/><path d="M5 19c3-4 6-7 10-9"/>',
+    snow: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="M9.5 4.5 12 6l2.5-1.5M9.5 19.5 12 18l2.5 1.5"/>',
+    tooth: '<path d="M7 4c-2.2 0-3.5 1.8-3 4.5.4 2.2 1.5 3.4 2 6 .4 2.4.8 5.5 2.2 5.5 1.6 0 1.4-4.5 3.8-4.5s2.2 4.5 3.8 4.5c1.4 0 1.8-3.1 2.2-5.5.5-2.6 1.6-3.8 2-6 .5-2.7-.8-4.5-3-4.5-1.8 0-3 1-5 1s-3.2-1-5-1z"/>',
+    pill: '<rect x="3" y="8.5" width="18" height="7" rx="3.5" transform="rotate(-35 12 12)"/><path d="M9.6 8.6l4.8 6.8"/>',
+    lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
+    star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/>',
+    thumbup: '<path d="M7 11v9H4v-9zM7 11l4-7c1.5 0 2.5 1 2.2 2.6L12.6 10H18a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7"/>',
+    thumbdown: '<path d="M7 13V4H4v9zM7 13l4 7c1.5 0 2.5-1 2.2-2.6L12.6 14H18a2 2 0 0 0 2-2.3l-1.2-6A2 2 0 0 0 16.8 4H7"/>',
+    home: '<path d="M4 11 12 4l8 7v8.5a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19.5z"/>',
     undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
     swap: '<path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',
     shield: '<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V6z"/>',
@@ -157,7 +167,7 @@
     return {
       s1: css('--series-1'), s2: css('--series-2'), s3: css('--series-3'), s4: css('--series-4'), s1soft: css('--series-1-soft'),
       text: css('--text-secondary'), muted: css('--text-muted'), grid: css('--grid'), surface: css('--surface-1'),
-      good: css('--good'), ok: css('--ok'), warning: css('--warning'), critical: css('--critical'), lime: '#9bd60a', cyan: '#2bb3d6',
+      good: css('--good'), ok: css('--ok'), warning: css('--warning'), critical: css('--critical'), lime: css('--accent-dot'), cyan: css('--series-1'), learn: css('--c-learn'), yoga: css('--c-yoga'), football: css('--c-football'),
       inverse: css('--inverse-bg'), inverseText: css('--inverse-text'),
     };
   }
@@ -166,10 +176,10 @@
   function statusOf(score) {
     const c = C();
     if (score == null) return { cls: 'none', icon: 'dash', grad: [c.muted, c.muted], glow: 'transparent' };
-    if (score >= 75) return { cls: 'good', icon: 'check', grad: [c.cyan, c.lime], glow: 'rgba(198,244,50,.3)' };
-    if (score >= 60) return { cls: 'ok', icon: 'check', grad: [c.s1, c.cyan], glow: 'rgba(43,179,214,.2)' };
-    if (score >= 45) return { cls: 'warning', icon: 'warn', grad: ['#d9621f', '#f0a020'], glow: 'rgba(240,160,32,.18)' };
-    return { cls: 'critical', icon: 'warn', grad: ['#b42318', '#ef4444'], glow: 'rgba(239,68,68,.15)' };
+    if (score >= 75) return { cls: 'good', icon: 'check', grad: [c.good, c.good], glow: 'transparent' };
+    if (score >= 60) return { cls: 'ok', icon: 'check', grad: [c.ok, c.ok], glow: 'transparent' };
+    if (score >= 45) return { cls: 'warning', icon: 'warn', grad: [c.warning, c.warning], glow: 'transparent' };
+    return { cls: 'critical', icon: 'warn', grad: [c.critical, c.critical], glow: 'transparent' };
   }
 
   // ------------------------------------------------------------------ Diagramme
@@ -270,9 +280,14 @@
   function topbar() {
     return `<div class="topbar"><div class="brand">dirks<span>3</span>n</div><div class="acts">
       <a class="topbtn" href="#/mitteilungen" aria-label="Mitteilungen">${ico('bell')}${state.unread ? `<span class="badge">${state.unread}</span>` : ''}</a>
-      <a class="topbtn" href="#/coach" aria-label="Coach-Chat">${ico('chat')}</a>
       <a class="topbtn" href="#/profil" aria-label="Profil">${ico('user')}</a></div></div>`;
   }
+
+  /** Unternavigation innerhalb eines Tabs (z. B. Training: Übersicht / Mobility & Yoga) */
+  function subnav(items, active) {
+    return `<nav class="subnav">${items.map(([href, label]) => `<a href="${href}" class="${href === active ? 'on' : ''}">${esc(label)}</a>`).join('')}</nav>`;
+  }
+  const TRAINING_NAV = [['#/training', 'Übersicht'], ['#/yoga', 'Mobility & Yoga']];
 
   // ------------------------------------------------------------------ Bildschirm anlassen (Yoga-Timer)
   let wakeLock = null;
@@ -285,12 +300,12 @@
 
   // ------------------------------------------------------------------ Hell / Dunkel
   function applyTheme() {
-    let t = 'auto';
-    try { t = localStorage.getItem('d3-theme') || 'auto'; } catch (e) { /* privat */ }
-    if (t === 'auto') document.documentElement.removeAttribute('data-theme');
-    else document.documentElement.setAttribute('data-theme', t);
+    let t = 'dark'; // Standard: dunkel (Stil B)
+    try { t = localStorage.getItem('d3-theme') || 'dark'; } catch (e) { /* privat */ }
+    const eff = t === 'auto' ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : t;
+    document.documentElement.setAttribute('data-theme', eff);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', css('--bg') || '#f4f5f7');
+    if (meta) meta.setAttribute('content', css('--bg') || '#0a0e13');
     return t;
   }
   function setTheme(t) {
@@ -354,7 +369,7 @@
   }
 
   // ------------------------------------------------------------------ Router
-  const TAB_OF = { heute: 'heute', training: 'training', yoga: 'yoga', kalender: 'kalender', statistik: 'statistik', tag: 'statistik', gewohnheiten: 'heute', lernen: 'lernen', wochenplanung: 'heute' };
+  const TAB_OF = { heute: 'heute', training: 'training', yoga: 'training', kalender: 'kalender', statistik: 'statistik', tag: 'statistik', gewohnheiten: 'heute', lernen: 'lernen', wochenplanung: 'kalender', coach: 'coach', ernaehrung: 'heute' };
 
   async function route() {
     const parts = (location.hash.replace('#/', '') || 'heute').split('?')[0].split('/').map(decodeURIComponent);
@@ -367,7 +382,17 @@
     $tabbar.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
     window.scrollTo(0, 0);
     const fn = routes[parts[0]] || routes.heute;
-    try { await fn(parts.slice(1)); } catch (e) { $app.innerHTML = `${topbar()}<div class="card">${esc(e.message)}</div>`; }
+    $app.classList.remove('page-in'); void $app.offsetWidth; $app.classList.add('page-in');
+    try { await fn(parts.slice(1)); } catch (e) {
+      $app.innerHTML = `${topbar()}<div class="errbox">${ico('warn')}<div><b>Das hat nicht geklappt</b><div class="small secondary">${esc(e.message)}</div>
+        <button class="btn sm" id="retryRoute" style="margin-top:10px">${ico('refresh', 'sm')}Nochmal versuchen</button></div></div>`;
+      const r = document.getElementById('retryRoute'); if (r) r.onclick = () => route();
+    }
+    hideSplash();
+  }
+  function hideSplash() {
+    const sp = document.getElementById('splash');
+    if (sp && !sp.classList.contains('out')) { sp.classList.add('out'); setTimeout(() => sp.remove(), 400); }
   }
   /** Ansicht registrieren; cleanup wird beim Verlassen aufgerufen */
   const register = (name, fn) => { routes[name] = fn; };
@@ -375,6 +400,7 @@
 
   async function boot() {
     applyTheme();
+    setTimeout(hideSplash, 1200); // spätestens nach 1,2 s weg
     try {
       const s = await api('session');
       state.csrf = s.csrf;
@@ -406,6 +432,7 @@
   }
 
   window.D3 = {
+    subnav, TRAINING_NAV,
     $app, $tabbar, state, esc, fmt, hm, isoDay, parseDay, addDays, today, dayLabel, signed, mmss, kg, WD, relTime, toast, api, post, spin,
     P, ico, KIND, TYPE_ICON, TYPE_LABEL, BLOCK_ICON, srcLabel, C, css, alpha, statusOf, destroyCharts, chartDefaults, baseOptions, chart,
     sparkline, tile, figureSvg, scale, scoreTxt, scoreCls, scoreBadge, poses, sheet, closeSheet, topbar, keepAwake, applyTheme, setTheme, renderLogin, route, register, onLeave, boot,

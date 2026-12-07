@@ -1,7 +1,7 @@
 # Die Module von dirks3n – kurz erklärt
 
-Tabs unten: **Heute · Training · Yoga · Kalender · Statistik**. Oben rechts: 🔔 Mitteilungen,
-💬 Coach-Chat, 👤 Profil.
+Tabs unten: **Heute · Training · Lernen · Kalender · Statistik · Coach** (Yoga/Mobility liegt unter Training).
+Oben rechts: Glocke = Mitteilungen, Person = Profil.
 
 ## Heute
 - Bereitschaft (HRV, Schlaf, Ruhepuls, Belastung), **Plan für heute** mit Übungen/Lauf-Blöcken,
@@ -32,7 +32,7 @@ Tabs unten: **Heute · Training · Yoga · Kalender · Statistik**. Oben rechts:
 - **Alle Trainings** aus Lyfta (Kraft), Apple Health (Läufe aus der Strava-App), Fitbit und dirks3n-Yoga –
   doppelte (z. B. Uhr + Lyfta gleichzeitig) werden zusammengeführt.
 - Minuten pro Woche nach Art, Belastung akut/chronisch (Verletzungsrisiko), Bestwerte, Sätze pro Körperteil,
-  Lauf-Pace-Verlauf, deine Lieblingsübungen (👍/👎).
+  Lauf-Pace-Verlauf, deine Lieblingsübungen („mag ich“/„lieber nicht“).
 - **Training antippen:** Puls je Minute, Pulszonen, Erholungspuls, Sätze mit Gewicht/Wdh./1RM,
   Vergleich zum letzten Mal, **Plan vs. gemacht** (z. B. Lauf-Dauer und Pace).
 - **Läufe auf der Charge 6 starten** (Übung „Laufen“): Dann liefert Fitbit über Google Health kostenlos
@@ -63,7 +63,7 @@ Tabs unten: **Heute · Training · Yoga · Kalender · Statistik**. Oben rechts:
   Fokus und Dauer kannst du auch selbst wählen.
 - **Geführter Timer:** Ansage der Pose (Sprache), Signalton bei Start/Ende, Haltezeit mit Ring,
   Seitenwechsel, Übergänge, Pause/Zurück/Überspringen, Bildschirm bleibt an.
-  ⚠️ iPhone nicht auf lautlos, Lautstärke an.
+  Achtung: iPhone nicht auf lautlos, Lautstärke an.
 - 36 Posen als **eigene Strichfiguren** mit Kurzanleitung und „Leichter“-Variante (Posen-Bibliothek).
 - Serie (Tage in Folge), Verlauf, **Beweglichkeitstests** (z. B. Sitz-Reichweite, Knie zur Wand) mit Diagramm.
 - Eine Yoga-Einheit zählt als Mobility-Training; läuft die Uhr mit, wird nichts doppelt gezählt.
@@ -88,7 +88,7 @@ Tabs unten: **Heute · Training · Yoga · Kalender · Statistik**. Oben rechts:
 - Woche / Monat / 3 Monate / Jahr / **eigener Zeitraum**. Ø, min, max (mit Datum), Vergleich zum Zeitraum davor.
 - Neu: SpO₂, Hauttemperatur, Atemfrequenz, VO₂max, Trainingsminuten, Laufkilometer, Yoga-Minuten.
 - **Auffälligkeiten** (z. B. Ruhepuls deutlich höher als sonst), **Bestwerte**, **Zusammenhänge**
-  (Schlaf ↔ HRV ↔ Ruhepuls ↔ Belastung ↔ Kraft-Volumen).
+  (Schlaf und HRV und Ruhepuls und Belastung und Kraft-Volumen).
 - **Antippen** eines Balkens/Punkts → Tagesdetails: Schlafphasen, Puls je Minute, Schritte je Stunde →
   Stunde antippen → Puls dieser Stunde Minute für Minute.
 

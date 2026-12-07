@@ -30,7 +30,7 @@ ohne Kurzbefehl, ohne Zusatz-App.
 3. Name: `dirks3n` → **Erstellen**. Danach oben sicherstellen, dass `dirks3n` ausgewählt ist.
 
 ### A2. Google Health API einschalten
-1. Links im Menü (☰) → **APIs & Dienste** → **Bibliothek**.
+1. Links im Menü (drei Striche) → **APIs & Dienste** → **Bibliothek**.
 2. Nach **„Google Health API“** suchen → anklicken → **Aktivieren**.
 
 ### A3. Anmeldebildschirm einrichten („Google Auth Platform“)
@@ -39,14 +39,14 @@ ohne Kurzbefehl, ohne Zusatz-App.
 2. **App-Informationen:** App-Name `dirks3n`, Support-E-Mail = deine Gmail-Adresse → Weiter.
 3. **Zielgruppe (Audience)** – wichtig:
    - Wird **„Persönlich / Personal“** angeboten → **das wählen**. Dann gilt: keine Prüfung durch
-     Google, keine Warnseite, und die Verbindung läuft **nicht** nach 7 Tagen ab. 🎉
+     Google, keine Warnseite, und die Verbindung läuft **nicht** nach 7 Tagen ab.
    - Sonst **„Extern / External“** wählen (nicht „Intern“ – das gibt es nur für Firmenkonten).
 4. **Kontaktdaten:** deine E-Mail → Weiter → Richtlinien zustimmen → **Erstellen**.
 
 ### A4. Dich als Testnutzer eintragen (nur bei „Extern“)
 1. Google Auth Platform → **Zielgruppe / Audience**.
 2. Der Veröffentlichungsstatus steht auf **„Testen / Testing“** → **so lassen!**
-   ⚠️ **Nicht** auf „App veröffentlichen“ klicken (siehe „Restricted-Scopes“ unten).
+   Achtung: **Nicht** auf „App veröffentlichen“ klicken (siehe „Restricted-Scopes“ unten).
 3. Unter **Testnutzer** → **+ Nutzer hinzufügen** → deine Gmail-Adresse → Speichern.
 
 ### A5. Berechtigungen (Scopes) eintragen
@@ -121,7 +121,7 @@ In **`private/config.php`** vor der letzten Zeile `];` einfügen (Vorlage: `conf
 
 - **encryption_key** erzeugen: Mac-Terminal → `openssl rand -hex 32` → die 64 Zeichen einsetzen.
   (Windows: Passwort-Manager, 64 Zeichen nur aus `0-9` und `a-f`.)
-  ⚠️ Diesen Schlüssel **nicht mehr ändern** – sonst kann dirks3n die gespeicherten Tokens nicht
+  Achtung: Diesen Schlüssel **nicht mehr ändern** – sonst kann dirks3n die gespeicherten Tokens nicht
   mehr lesen und du musst neu verbinden.
 
 ### B3. Dateien hochladen
@@ -174,20 +174,20 @@ Neu sind u. a.: `public/google-connect.php`, `public/google-callback.php`,
 
 | Datenart | Charge 6 | Hinweis |
 |---|---|---|
-| Schlaf mit Phasen (Tief/Leicht/REM/Wach) | ✅ | Nickerchen werden ignoriert |
-| Ruhepuls (täglich) | ✅ | |
-| HRV (täglich, RMSSD) | ✅ | **Nur nachts gemessen** – ohne ca. 3 h Schlaf kein Wert für den Tag |
-| Herzfrequenz | ✅ | gespeichert **je Minute** (Ø, min, max) – für Tages-, Stunden- und Trainingsansicht |
-| Schritte & aktive Kalorien je Stunde | ✅ | Tagesdetails in der Statistik |
-| SpO₂ (Sauerstoffsättigung, nachts) | ✅ | Tageswert |
-| Hauttemperatur (Abweichung zur Basis) | ✅ | nachts gemessen |
-| Atemfrequenz (im Schlaf) | ✅ | |
-| VO₂max / Cardio-Fitness | ✅ | Schätzung von Fitbit |
-| Schritte | ✅ | |
-| Trainings (Art, Dauer, kcal, Ø-Puls, Distanz) | ✅ | auch automatisch erkannte (SmartTrack) |
-| Kalorien (aktiv + Grundumsatz) | ✅ | |
-| Gewicht / Körperfett | ❌ | misst die Uhr nicht → weiter über Kurzbefehl/Waage |
-| Stockwerke | ❌ | Charge 6 hat keinen Höhenmesser (nicht genutzt) |
+| Schlaf mit Phasen (Tief/Leicht/REM/Wach) | ja | Nickerchen werden ignoriert |
+| Ruhepuls (täglich) | ja | |
+| HRV (täglich, RMSSD) | ja | **Nur nachts gemessen** – ohne ca. 3 h Schlaf kein Wert für den Tag |
+| Herzfrequenz | ja | gespeichert **je Minute** (Ø, min, max) – für Tages-, Stunden- und Trainingsansicht |
+| Schritte & aktive Kalorien je Stunde | ja | Tagesdetails in der Statistik |
+| SpO₂ (Sauerstoffsättigung, nachts) | ja | Tageswert |
+| Hauttemperatur (Abweichung zur Basis) | ja | nachts gemessen |
+| Atemfrequenz (im Schlaf) | ja | |
+| VO₂max / Cardio-Fitness | ja | Schätzung von Fitbit |
+| Schritte | ja | |
+| Trainings (Art, Dauer, kcal, Ø-Puls, Distanz) | ja | auch automatisch erkannte (SmartTrack) |
+| Kalorien (aktiv + Grundumsatz) | ja | |
+| Gewicht / Körperfett | nein | misst die Uhr nicht → weiter über Kurzbefehl/Waage |
+| Stockwerke | nein | Charge 6 hat keinen Höhenmesser (nicht genutzt) |
 
 Unter Profil → Fitbit zeigt dirks3n das tatsächlich gemeldete Gerät, den Akkustand und die letzte Synchronisation.
 
@@ -233,7 +233,7 @@ weiterhin über den Cronjob.
    ```
    - „Execute“ → mit deinem Google-Konto (Projekt-Inhaber) anmelden.
 4. Google prüft dabei `google-webhook.php` (zwei Testaufrufe – mit Geheimnis antwortet dirks3n mit 201,
-   ohne mit 401). Antwort enthält `"state": "ACTIVE"` → fertig. ✅
+   ohne mit 401). Antwort enthält `"state": "ACTIVE"` → fertig.
 5. Kontrolle: Profil → Server & Abruf → „Google-Webhook: zuletzt …“ (sobald Google das erste Mal meldet).
 
 Die Meldung enthält **keine Gesundheitsdaten** – dirks3n holt die Daten danach selbst ab.

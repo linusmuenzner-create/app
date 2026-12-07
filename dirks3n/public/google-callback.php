@@ -66,7 +66,7 @@ function h(string $s): string
 </style>
 </head>
 <body><main>
-  <div class="badge <?= $ok ? 'ok' : 'err' ?>"><?= $ok ? '✓' : '!' ?></div>
+  <div class="badge <?= $ok ? 'ok' : 'err' ?>"><?= $ok ? 'OK' : '!' ?></div>
   <h1><?= $ok ? 'Fitbit verbunden' : 'Verbindung fehlgeschlagen' ?></h1>
   <p><?= h($msg) ?></p>
   <p style="font-size:14px">Falls sich dieses Fenster separat geöffnet hat: einfach schließen und dirks3n wieder öffnen.</p>

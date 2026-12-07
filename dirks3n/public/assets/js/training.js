@@ -4,7 +4,7 @@
   const D = window.D3;
   const { $app, state, esc, fmt, kg, toast, api, post, spin, ico, topbar, dayLabel, relTime, C, alpha, TYPE_ICON, TYPE_LABEL, srcLabel, parseDay, sessionList, scoreTxt, scoreCls, scoreBadge, scale } = D;
   const TYPES = ['strength', 'run', 'yoga', 'cardio', 'hiit', 'walk', 'other'];
-  const typeColor = (t) => { const c = C(); return { strength: c.s1, run: c.s4, yoga: c.s3, cardio: c.s2, hiit: '#c99400', walk: c.muted, mobility: c.s3, other: c.muted }[t] || c.muted; };
+  const typeColor = (t) => { const c = C(); return { strength: c.s1, run: c.s4, yoga: c.s3, cardio: c.s2, hiit: c.warning, walk: c.muted, mobility: c.s3, other: c.muted }[t] || c.muted; };
 
   async function renderTraining(args) {
     if (args[0] === 'w' && args[1]) return renderWorkout(Number(args[1]));
@@ -20,7 +20,8 @@
     const acwrStatus = !lastAcwr ? null : (lastAcwr.ratio > 1.5 ? ['critical', 'hoch – Verletzungsrisiko'] : lastAcwr.ratio > 1.3 ? ['warning', 'erhöht'] : lastAcwr.ratio < 0.8 ? ['ok', 'niedrig – Luft nach oben'] : ['good', 'im grünen Bereich']);
 
     $app.innerHTML = `${topbar()}
-      <header class="header fade-in"><div><div class="eyebrow">Alle Quellen · ohne Doppelte</div><h1>Training<span class="accent">.</span></h1></div></header>
+      <header class="header fade-in"><div><div class="eyebrow">Alle Quellen · ohne Doppelte</div><h1>Training</h1></div></header>
+      ${D.subnav(D.TRAINING_NAV, '#/training')}
       <div class="segment" role="group" aria-label="Zeitraum">${[[28, '4 Wochen'], [90, '3 Monate'], [365, 'Jahr']].map(([n, l]) => `<button data-days="${n}" aria-pressed="${days === n}">${l}</button>`).join('')}</div>
 
       ${!d.lyfta.configured ? `<div class="banner">${ico('dumbbell')}<div class="grow">Lyfta noch nicht verbunden: API-Schlüssel in <b>config.php</b> eintragen (docs/LYFTA.md).</div></div>`
@@ -59,9 +60,9 @@
         <p class="small muted" style="margin:8px 0 0">Läufe kommen über Apple Health (Strava-App → Health → Kurzbefehl) bzw. Fitbit. Puls je Minute von der Uhr.</p></section>` : ''}
 
       ${d.top_exercises.length ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('spark', 'sm')}Deine Übungen</div><span class="tag">aus Lyfta</span></div>
-        <p class="small muted" style="margin:0 0 6px">Was du oft machst, bevorzugt der Coach. Mit 👍/👎 kannst du das ändern.</p>
+        <p class="small muted" style="margin:0 0 6px">Was du oft machst, bevorzugt der Coach. Mit „mag ich“ und „lieber nicht“ kannst du das ändern.</p>
         <ul class="list">${d.top_exercises.map((e) => `<li><span class="grow tap" data-ex="${e.id}" style="cursor:pointer"><b>${esc(e.name)}</b><div class="small muted">${esc(e.body_parts || '')} · ${e.sessions}× · ${esc(e.usage)}</div></span>
-          <span class="pref" style="flex:none"><button class="btn sm" data-pref="${e.id}" data-v="1" aria-pressed="${e.preference > 0}" aria-label="mag ich">👍</button><button class="btn sm" data-pref="${e.id}" data-v="-1" aria-pressed="${e.preference < 0}" aria-label="mag ich nicht">👎</button></span></li>`).join('')}</ul></section>` : ''}
+          <span class="pref" style="flex:none"><button class="btn sm" data-pref="${e.id}" data-v="1" aria-pressed="${e.preference > 0}" aria-label="mag ich">${ico('thumbup', 'sm')}</button><button class="btn sm" data-pref="${e.id}" data-v="-1" aria-pressed="${e.preference < 0}" aria-label="mag ich nicht">${ico('thumbdown', 'sm')}</button></span></li>`).join('')}</ul></section>` : ''}
 
       <div class="section-title">Alle Trainings</div>
       <div class="chipsrow">${[['all', 'Alle'], ['strength', 'Kraft'], ['run', 'Lauf'], ['yoga', 'Yoga'], ['other', 'Sonstiges']].map(([k, l]) => `<button data-filter="${k}" aria-pressed="${filter === k}">${l}</button>`).join('')}</div>
@@ -158,7 +159,7 @@
           ${e.prev_e1rm && e.best_e1rm ? `<span class="tag ${e.best_e1rm > e.prev_e1rm ? 'lime' : ''}">${e.best_e1rm > e.prev_e1rm ? '▲' : (e.best_e1rm < e.prev_e1rm ? '▼' : '=')} ${kg(e.best_e1rm)} kg 1RM</span>` : ''}</div>
           <div class="small muted" style="margin-bottom:6px">${esc(e.body_parts || '')}${e.muscles ? ' · ' + esc(e.muscles) : ''}</div>
           <table class="data"><thead><tr><th>Satz</th><th>Gewicht</th><th>Wdh.</th><th>RIR</th><th>1RM ≈</th></tr></thead><tbody>
-          ${e.sets.map((s) => `<tr><td>${s.type ? '<span class="muted">W</span>' : s.set_no}${s.record ? ' 🏆' : ''}</td><td>${s.weight ? kg(s.weight) + ' kg' : '–'}</td><td>${s.reps ?? (s.duration_s ? s.duration_s + ' s' : '–')}</td><td>${s.rir ?? '–'}</td><td>${s.e1rm ? kg(s.e1rm) : '–'}</td></tr>`).join('')}</tbody></table>
+          ${e.sets.map((s) => `<tr><td>${s.type ? '<span class="muted">W</span>' : s.set_no}${s.record ? ` <span class="pr">${ico('trophy', 'sm')}</span>` : ''}</td><td>${s.weight ? kg(s.weight) + ' kg' : '–'}</td><td>${s.reps ?? (s.duration_s ? s.duration_s + ' s' : '–')}</td><td>${s.rir ?? '–'}</td><td>${s.e1rm ? kg(s.e1rm) : '–'}</td></tr>`).join('')}</tbody></table>
           <div class="stat-line"><span>Volumen <b>${fmt(e.volume)} kg</b></span>${e.prev_e1rm ? `<span>letztes Mal 1RM ≈ <b>${kg(e.prev_e1rm)} kg</b></span>` : ''}</div></section>`).join('') : ''}
 
       ${w.yoga ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('lotus', 'sm')}${esc(w.yoga.title)}</div><span class="tag">${w.yoga.status === 'done' ? 'komplett' : 'teilweise'}</span></div>
@@ -212,7 +213,7 @@
       ${checkBlock(r)}
       ${r.overrides && Object.keys(r.overrides).length ? `<p class="small secondary" style="margin:10px 0 0">${ico('edit', 'sm')} Deine Korrekturen: ${esc(overrideText(r.overrides))}</p>` : ''}
       ${(r.versions || []).length > 1 ? `<details class="table" style="margin-top:10px"><summary class="small">Versionen (${r.versions.length})</summary><table class="data"><thead><tr><th>Version</th><th>Regeln</th><th>Gegenprüf.</th><th>Grund</th></tr></thead><tbody>
-        ${r.versions.map((v) => `<tr><td>v${v.version} · ${esc(relTime(v.at))}</td><td><b>${v.score != null ? scoreTxt(v.score) : '–'}</b></td><td>${v.check_score != null ? scoreTxt(v.check_score) : '–'}${v.status === 'abweichung' ? ' ⚠' : ''}</td><td style="text-align:left;padding-left:8px">${esc(v.reason || '')}</td></tr>`).join('')}</tbody></table></details>` : ''}
+        ${r.versions.map((v) => `<tr><td>v${v.version} · ${esc(relTime(v.at))}</td><td><b>${v.score != null ? scoreTxt(v.score) : '–'}</b></td><td>${v.check_score != null ? scoreTxt(v.check_score) : '–'}${v.status === 'abweichung' ? ' (Abweichung)' : ''}</td><td style="text-align:left;padding-left:8px">${esc(v.reason || '')}</td></tr>`).join('')}</tbody></table></details>` : ''}
       <button class="btn ghost block" id="rerateBtn" style="margin-top:12px">${ico('refresh', 'sm')}Bewertung neu starten / korrigieren</button>
       <p class="small muted" style="margin:8px 0 0">Doppelt geprüft: Regeln + unabhängige Gegenrechnung. Die KI wird nur gefragt, wenn sich beide widersprechen.</p>
     </section>`;
@@ -313,8 +314,8 @@
         : '<p class="small muted" style="margin:0">Für Pace-Zonen braucht dirks3n Läufe ab 3 km (am besten auf der Charge 6 gestartet).</p>'}
       ${dist ? `<div class="card-title" style="margin:16px 0 8px">Verteilung der letzten 4 Wochen (${fmt(z.minutes)} min Ausdauer)</div>
         <div style="display:flex;height:14px;border-radius:7px;overflow:hidden;gap:2px">
-          <i style="width:${dist.easy}%;background:${c.s2}"></i><i style="width:${dist.moderate}%;background:#c99400"></i><i style="width:${dist.hard}%;background:${c.s4}"></i></div>
-        <div class="legend"><span><i style="background:${c.s2}"></i>locker ${dist.easy} %</span><span><i style="background:#c99400"></i>mittel ${dist.moderate} %</span><span><i style="background:${c.s4}"></i>hart ${dist.hard} %</span><span class="muted">Ziel ≈ 80 / 5 / 15</span></div>
+          <i style="width:${dist.easy}%;background:${c.s2}"></i><i style="width:${dist.moderate}%;background:${c.warning}"></i><i style="width:${dist.hard}%;background:${c.s4}"></i></div>
+        <div class="legend"><span><i style="background:${c.s2}"></i>locker ${dist.easy} %</span><span><i style="background:${c.warning}"></i>mittel ${dist.moderate} %</span><span><i style="background:${c.s4}"></i>hart ${dist.hard} %</span><span class="muted">Ziel ≈ 80 / 5 / 15</span></div>
         <p class="small secondary" style="margin:8px 0 0">${esc(z.advice)}</p>` : ''}
       ${z.efficiency.length >= 3 ? `<div class="card-title" style="margin:16px 0 4px">Aerobe Effizienz (Meter pro Herzschlag)${z.efficiency_trend_pct != null ? ` · <span style="color:${z.efficiency_trend_pct >= 0 ? 'var(--good)' : 'var(--warning)'}">${z.efficiency_trend_pct > 0 ? '+' : ''}${fmt(z.efficiency_trend_pct, 1)} %</span>` : ''}</div>
         <div class="chart-box short"><canvas id="ch-eff" role="img" aria-label="Aerobe Effizienz"></canvas></div>
@@ -357,7 +358,7 @@
     return `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('run', 'sm')}Kilometer-Splits</div>${r.gps ? '<span class="tag">GPS</span>' : ''}</div>
       ${chips.length ? `<div class="chips" style="margin-top:0">${chips.map(([i, t]) => `<span class="chip">${ico(i)}<b>${esc(t)}</b></span>`).join('')}</div>` : ''}
       ${sm.fastest ? `<div class="stat-line" style="margin:0 0 10px"><span>schnellster km <b>#${sm.fastest.no} · ${esc(sm.fastest.pace)}</b></span><span>langsamster <b>#${sm.slowest.no} · ${esc(sm.slowest.pace)}</b></span>
-        <span>${sm.negative_split ? `<b>2. Hälfte ${Math.abs(sm.half_diff_s)} s/km schneller</b> 👍` : (sm.half_diff_s > 3 ? `2. Hälfte <b>${sm.half_diff_s} s/km langsamer</b>` : '<b>gleichmäßige Hälften</b>')}</span><span>Tempo <b>${esc(sm.evenness)}</b></span></div>` : ''}
+        <span>${sm.negative_split ? `<b>2. Hälfte ${Math.abs(sm.half_diff_s)} s/km schneller</b>` : (sm.half_diff_s > 3 ? `2. Hälfte <b>${sm.half_diff_s} s/km langsamer</b>` : '<b>gleichmäßige Hälften</b>')}</span><span>Tempo <b>${esc(sm.evenness)}</b></span></div>` : ''}
       ${r.splits.length ? `<table class="data"><thead><tr><th>km</th><th style="width:45%">Pace</th><th>Zeit</th><th>Puls</th>${r.splits.some((x) => x.elev_m != null) ? '<th>Hm</th>' : ''}</tr></thead><tbody>
         ${r.splits.map((x) => `<tr><td>${x.km && x.km < 0.95 ? fmt(x.km, 2) : x.no}</td>
           <td><div style="display:flex;align-items:center;gap:6px"><div style="flex:1;height:8px;border-radius:4px;background:var(--surface-3);overflow:hidden"><i style="display:block;height:100%;width:${x.pace_s ? barW(x.pace_s) : 0}%;background:${x.pace_s === fastest ? c.s2 : c.s4};border-radius:4px"></i></div><b>${esc(x.pace || '–')}</b></div></td>
@@ -388,12 +389,12 @@
       </div>
       ${s.length >= 2 ? `<section class="card"><div class="card-head"><div class="card-title">${ico('chart', 'sm')}Entwicklung</div></div>
         <div class="chart-box"><canvas id="ch-ex" role="img" aria-label="Verlauf"></canvas></div>
-        <div class="legend"><span><i style="background:${c.s1}"></i>1RM geschätzt</span><span><i style="background:${c.s2}"></i>schwerster Satz</span><span><i style="background:${alpha('#7b61e8', 0.35)}"></i>Volumen</span></div></section>` : '<section class="card"><p class="small muted" style="margin:0">Ab zwei Einheiten siehst du hier deinen Verlauf.</p></section>'}
+        <div class="legend"><span><i style="background:${c.s1}"></i>1RM geschätzt</span><span><i style="background:${c.s2}"></i>schwerster Satz</span><span><i style="background:${alpha(c.s3, 0.35)}"></i>Volumen</span></div></section>` : '<section class="card"><p class="small muted" style="margin:0">Ab zwei Einheiten siehst du hier deinen Verlauf.</p></section>'}
       <section class="card"><div class="card-head"><div class="card-title">${ico('clock', 'sm')}Einheiten</div></div>
         <table class="data"><thead><tr><th>Datum</th><th>bester Satz</th><th>1RM ≈</th><th>Volumen</th></tr></thead><tbody>
         ${[...s].reverse().map((x) => `<tr><td>${esc(dayLabel(x.day, { day: 'numeric', month: 'short', year: '2-digit' }))}</td><td>${esc(x.best_set)}</td><td>${x.e1rm ? kg(x.e1rm) : '–'}</td><td>${fmt(x.volume)}</td></tr>`).join('')}</tbody></table></section>
       <section class="card"><div class="card-title" style="margin-bottom:10px">Soll der Coach diese Übung einplanen?</div>
-        <div class="pref"><button class="btn" data-v="1" aria-pressed="${e.preference > 0}">👍 Gerne</button><button class="btn" data-v="0" aria-pressed="${e.preference === 0}">Automatisch</button><button class="btn" data-v="-1" aria-pressed="${e.preference < 0}">👎 Lieber nicht</button></div></section>`;
+        <div class="pref"><button class="btn" data-v="1" aria-pressed="${e.preference > 0}">${ico('thumbup', 'sm')}Gerne</button><button class="btn" data-v="0" aria-pressed="${e.preference === 0}">Automatisch</button><button class="btn" data-v="-1" aria-pressed="${e.preference < 0}">${ico('thumbdown', 'sm')}Lieber nicht</button></div></section>`;
     $app.querySelector('.backlink').addEventListener('click', () => history.back());
     $app.querySelectorAll('.pref [data-v]').forEach((b) => b.addEventListener('click', async () => {
       await post('exercise_pref', { id, preference: Number(b.dataset.v) });
@@ -406,7 +407,7 @@
         data: { labels: s.map((x) => parseDay(x.day).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })), datasets: [
           { type: 'line', label: '1RM', data: s.map((x) => x.e1rm || null), borderColor: c.s1, backgroundColor: c.s1, borderWidth: 2, pointRadius: 2, tension: 0.3, yAxisID: 'y' },
           { type: 'line', label: 'schwerster Satz', data: s.map((x) => x.top_weight || null), borderColor: c.s2, backgroundColor: c.s2, borderWidth: 2, pointRadius: 2, tension: 0.3, borderDash: [5, 4], yAxisID: 'y' },
-          { type: 'bar', label: 'Volumen', data: s.map((x) => x.volume), backgroundColor: alpha('#7b61e8', 0.25), yAxisID: 'y2', maxBarThickness: 14 },
+          { type: 'bar', label: 'Volumen', data: s.map((x) => x.volume), backgroundColor: alpha(c.s3, 0.25), yAxisID: 'y2', maxBarThickness: 14 },
         ] },
         options: { ...o, scales: { x: o.scales.x, y: { ...o.scales.y, position: 'left' }, y2: { ...o.scales.y, position: 'right', grid: { display: false } } },
           plugins: { ...o.plugins, tooltip: { ...o.plugins.tooltip, callbacks: { label: (ctx) => `${ctx.dataset.label}: ${fmt(ctx.parsed.y, ctx.datasetIndex === 2 ? 0 : 1)} kg` } } } },

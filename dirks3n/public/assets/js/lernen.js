@@ -51,11 +51,11 @@
         <a href="#/lernen/tests" style="color:inherit;font-weight:inherit"><b>${d.next_test ? esc(dayLabel(d.next_test.day, { day: 'numeric', month: 'numeric' })) : '–'}</b><span>${d.next_test ? esc(d.next_test.title) : 'nächster Test'}</span></a>
       </div>
 
-      ${d.original_check.warnings.length ? `<section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${ico('warn', 'sm')}Originale</div>${d.original_check.warnings.map((w) => `<div class="small secondary" style="padding:3px 0">• ${esc(w)}</div>`).join('')}</section>` : ''}
+      ${d.original_check.warnings.length ? `<section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${ico('warn', 'sm')}Originale</div>${d.original_check.warnings.map((w) => `<div class="small secondary" style="padding:3px 0">${esc(w)}</div>`).join('')}</section>` : ''}
 
       ${d.history.length >= 2 ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('chart', 'sm')}Lernkraft & Lernzeit</div><span class="tag">90 Tage</span></div>
         <div class="chart-box short"><canvas id="ch-learn"></canvas></div>
-        <div class="legend"><span><i style="background:${c.s3}"></i>Lernkraft</span><span><i style="background:${D.alpha('#1f7fd1', 0.35)}"></i>Minuten</span></div></section>` : ''}
+        <div class="legend"><span><i style="background:${c.s3}"></i>Lernkraft</span><span><i style="background:${D.alpha(c.s1, 0.35)}"></i>Minuten</span></div></section>` : ''}
 
       <div class="nav-grid fade-in">
         ${[['plan', 'calendar', 'Lernplan'], ['quellen', 'link', 'Quellen & Material'], ['themen', 'target', 'Themen-Landkarte'], ['fehler', 'warn', 'Fehler-Log'],
@@ -71,7 +71,7 @@
       const o = D.baseOptions();
       D.chart(document.getElementById('ch-learn'), { data: { labels: d.history.map((x) => parseDay(x.day).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })), datasets: [
         { type: 'line', label: 'Lernkraft', data: d.history.map((x) => x.score), borderColor: c.s3, backgroundColor: c.s3, borderWidth: 2, pointRadius: 0, tension: 0.3, yAxisID: 'y', spanGaps: true },
-        { type: 'bar', label: 'Minuten', data: d.history.map((x) => x.minutes), backgroundColor: D.alpha('#1f7fd1', 0.35), yAxisID: 'y2', maxBarThickness: 10 }] },
+        { type: 'bar', label: 'Minuten', data: d.history.map((x) => x.minutes), backgroundColor: D.alpha(c.s1, 0.35), yAxisID: 'y2', maxBarThickness: 10 }] },
         options: { ...o, scales: { x: o.scales.x, y: { ...o.scales.y, min: 0, max: 100 }, y2: { ...o.scales.y, position: 'right', grid: { display: false } } } } });
     }
   }
@@ -84,7 +84,7 @@
         ${b.status === 'erledigt' ? `<span class="ok-ico">${ico('check')}</span>` : ''}</div>
       ${b.instruction ? `<div class="small secondary" style="margin:6px 0 0">${esc(b.instruction)}</div>` : ''}
       ${b.link ? `<a class="small" href="${esc(b.link)}" target="_blank" rel="noopener">${ico('link', 'sm')} Quelle öffnen</a>` : ''}
-      ${b.reason ? `<div class="small muted" style="margin-top:4px">↻ ${esc(b.reason)}</div>` : ''}
+      ${b.reason ? `<div class="small muted" style="margin-top:4px">Verschoben: ${esc(b.reason)}</div>` : ''}
       ${b.status === 'geplant' ? `<div class="row" style="margin-top:8px">${b.kind === 'test'
         ? `<button class="btn sm primary" data-test-block="${b.id}">${ico('flag', 'sm')}Test öffnen</button>`
         : `<a class="btn sm primary" href="#/lernen/timer/${b.id}">${ico('play', 'sm')}Starten</a><button class="btn sm" data-result="${b.id}">Ergebnis</button>`}
@@ -172,7 +172,7 @@
       $app.innerHTML = `${topbar()}${back()}
         <header class="header" style="margin-top:4px"><div><div class="eyebrow">Einrichtung · ${Math.min(step + 1, steps.length)}/${steps.length}</div><h1>TMSnat-Ziel<span class="accent">.</span></h1></div></header>
         <div class="chat" style="padding-bottom:20px">
-          ${steps.slice(0, step).map((s, i) => `<div class="msg assistant">${esc(s.q)}</div><div class="msg user">${esc(answers[i] || '✓')}</div>`).join('')}
+          ${steps.slice(0, step).map((s, i) => `<div class="msg assistant">${esc(s.q)}</div><div class="msg user">${esc(answers[i] || 'übersprungen')}</div>`).join('')}
           ${done ? '' : `<div class="msg assistant">${esc(steps[step].q)}</div><form class="proposal" id="obf">${steps[step].f}<button class="btn primary block" style="margin-top:12px">${step === steps.length - 1 ? 'Fertig' : 'Weiter'}</button></form>`}
         </div><div id="obResult"></div>`;
       if (done) return finish();
@@ -207,7 +207,7 @@
     const finish = async () => {
       const r = await api('study_profile');
       const cov = r.coverage;
-      const ST = { ok: ['✓ Original vorhanden', 'good'], anzahl_fehlt: ['Original da – Anzahl Aufgaben eintragen', 'warning'], nur_nachbau: ['nur Nachbau', 'warning'], luecke: ['Lücke', 'critical'] };
+      const ST = { ok: ['Original vorhanden', 'good'], anzahl_fehlt: ['Original da – Anzahl Aufgaben eintragen', 'warning'], nur_nachbau: ['nur Nachbau', 'warning'], luecke: ['Lücke', 'critical'] };
       document.getElementById('obResult').innerHTML = `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('check', 'sm')}Passung deiner Materialien zum TMSnat</div></div>
         <table class="data"><thead><tr><th>Untertest</th><th>Aufg./min</th><th>Stand</th></tr></thead><tbody>
         ${cov.subtests.map((s) => `<tr><td><b>${esc(s.short)}</b><div class="small muted">${esc(s.original_sources.join(', ') || '–')}</div>${s.hint ? `<div class="small secondary">${esc(s.hint)}</div>` : ''}</td><td>${s.tasks} / ${fmt(s.minutes)}</td><td><span class="status ${ST[s.status][1]}" style="font-size:12px">${ST[s.status][0]}</span></td></tr>`).join('')}</tbody></table>
@@ -234,16 +234,16 @@
       ${s.link ? `<a class="small" href="${esc(s.link)}" target="_blank" rel="noopener">${ico('link', 'sm')} ${esc(s.link.replace(/^https?:\/\//, '').slice(0, 50))}</a>` : ''}
       ${s.notes ? `<div class="small secondary" style="margin-top:4px">${esc(s.notes)}</div>` : ''}
       ${s.items.length ? `<ul class="list" style="margin-top:8px">${s.items.map((i) => `<li class="tap" data-item="${i.id}" data-src="${s.id}"><span class="grow">${esc(i.title)}
-        <div class="small muted">${esc(short(i.subtest))} · ${esc(d.item_kinds[i.kind] || i.kind)}${i.task_count ? ` · ${i.task_count} Aufg. (${i.used} genutzt)` : ''}${i.reserved ? ' · 🔒 reserviert' : ''} · ${esc(d.statuses[i.status])}</div></span>${ico('next', 'sm chev')}</li>`).join('')}</ul>` : ''}
+        <div class="small muted">${esc(short(i.subtest))} · ${esc(d.item_kinds[i.kind] || i.kind)}${i.task_count ? ` · ${i.task_count} Aufg. (${i.used} genutzt)` : ''}${i.reserved ? ' · reserviert für Probedurchlauf' : ''} · ${esc(d.statuses[i.status])}</div></span>${ico('next', 'sm chev')}</li>`).join('')}</ul>` : ''}
       <div class="row" style="margin-top:8px"><button class="btn sm" data-add-item="${s.id}">${ico('plus', 'sm')}Eintrag</button><button class="btn sm" data-import="${s.id}">Liste einfügen</button><button class="btn sm" data-photo="${s.id}">Foto</button></div>
     </section>`;
     const ST = { ok: 'good', anzahl_fehlt: 'warning', nur_nachbau: 'warning', luecke: 'critical' };
     $app.innerHTML = `${topbar()}${back()}
       <header class="header" style="margin-top:4px"><div><div class="eyebrow">nur Struktur · keine Inhalte</div><h1>Quellen<span class="accent">.</span></h1></div><button class="btn primary sm" id="newSrc">${ico('plus', 'sm')}Quelle</button></header>
       <section class="card"><div class="card-title" style="margin-bottom:8px">${ico('target', 'sm')}Abdeckung & freie Aufgaben</div>
-        <table class="data"><thead><tr><th>Untertest</th><th>Orig. frei</th><th>🔒 Probedl.</th><th>Nachbau</th></tr></thead><tbody>
+        <table class="data"><thead><tr><th>Untertest</th><th>Orig. frei</th><th>Probedl.</th><th>Nachbau</th></tr></thead><tbody>
         ${d.coverage.subtests.map((s) => `<tr><td><span class="status ${ST[s.status]}" style="font-size:13px">${esc(s.short)}</span></td><td>${d.pool[s.key].original_free}</td><td>${d.pool[s.key].original_reserved}</td><td>${d.pool[s.key].nachbau_free}</td></tr>`).join('')}</tbody></table>
-        <p class="small muted" style="margin:8px 0 0">Trag pro Quelle die Aufgabensets mit Anzahl ein (z. B. „Textverständnis | TV | 18“). Die App vergibt daraus konkrete Aufgabennummern – nie doppelt. Für 3 Probedurchläufe werden Originale zurückgehalten (🔒).</p></section>
+        <p class="small muted" style="margin:8px 0 0">Trag pro Quelle die Aufgabensets mit Anzahl ein (z. B. „Textverständnis | TV | 18“). Die App vergibt daraus konkrete Aufgabennummern – nie doppelt. Für 3 Probedurchläufe werden Originale zurückgehalten (Spalte „Probedl.“).</p></section>
       <div class="section-title">Original (offiziell)</div>${group('original').map(srcCard).join('')}
       <div class="section-title">Nachbau (testnah)</div>${group('nachbau').map(srcCard).join('')}`;
     const after = () => renderSources();
@@ -359,7 +359,7 @@
       <div class="mini-grid" style="margin-bottom:12px;grid-template-columns:repeat(4,1fr)">${['offen', 'in_arbeit', 'sicher', 'wiederholen'].map((s) => `<div><b>${counts(s)}</b><span>${esc(d.statuses[s])}</span></div>`).join('')}</div>
       <div class="chipsrow">${['all', ...SUBS, 'alt'].map((k) => `<button data-f="${k}" aria-pressed="${filter === k}">${k === 'all' ? 'Alle' : esc(short(k))}</button>`).join('')}</div>
       ${show.length ? `<div class="topic-grid">${show.map((i) => `<button class="topic" data-t="${i.id}" style="--tc:${COL[i.status]}"><span class="small muted">${esc(short(i.subtest))} ${labelChip(i.label)}</span><span class="small muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(i.source)}</span><b>${esc(i.title)}</b>
-        <span class="small">${esc(d.statuses[i.status])}${i.confidence ? ' · ' + '★'.repeat(i.confidence) : ''}${i.srs_due ? ' · fällig ' + esc(dayLabel(i.srs_due, { day: 'numeric', month: 'numeric' })) : ''}</span></button>`).join('')}</div>`
+        <span class="small">${esc(d.statuses[i.status])}${i.confidence ? ` · Sicherheit ${i.confidence}/5` : ''}${i.srs_due ? ' · fällig ' + esc(dayLabel(i.srs_due, { day: 'numeric', month: 'numeric' })) : ''}</span></button>`).join('')}</div>`
         : '<section class="card"><p class="muted small" style="margin:0">Noch keine Themen – bei den Quellen die Struktur eintragen.</p><a class="btn block" href="#/lernen/quellen" style="margin-top:10px">Zu den Quellen</a></section>'}`;
     $app.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => { state.topicFilter = b.dataset.f; renderTopics(); }));
     $app.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => {
@@ -387,7 +387,7 @@
       <div class="chips">${Object.entries(byCause).map(([k, n]) => `<span class="chip"><b>${n}</b> ${esc(d.causes[k])}</span>`).join('')}</div>
       <div class="segment">${[['', 'Offen'], ['1', 'Alle']].map(([k, l]) => `<button data-all="${k}" aria-pressed="${(state.errAll ? '1' : '') === k}">${l}</button>`).join('')}</div>
       <section class="card">${d.errors.length ? `<ul class="list">${d.errors.map((e) => `<li><span class="grow"><b>${esc(e.short)}</b> ${labelChip(e.label)} ${causeChip(e.cause, d.causes)}<div class="small">${esc(e.ref)}${e.item ? ' · ' + esc(e.item) : ''}</div>
-        ${e.note ? `<div class="small secondary">${esc(e.note)}</div>` : ''}<div class="small muted">${e.resolved ? 'gelöst' : 'wiederholen am ' + esc(dayLabel(e.due, { day: 'numeric', month: 'numeric' }))} · ${e.reps}× wiederholt</div></span></li>`).join('')}</ul>` : '<div class="empty">Keine offenen Fehler 🎉</div>'}</section>`;
+        ${e.note ? `<div class="small secondary">${esc(e.note)}</div>` : ''}<div class="small muted">${e.resolved ? 'gelöst' : 'wiederholen am ' + esc(dayLabel(e.due, { day: 'numeric', month: 'numeric' }))} · ${e.reps}× wiederholt</div></span></li>`).join('')}</ul>` : `<div class="empty">${ico('check')}<b>Keine offenen Fehler</b>Alles wiederholt.</div>`}</section>`;
     $app.querySelectorAll('[data-all]').forEach((b) => b.addEventListener('click', () => { state.errAll = b.dataset.all === '1'; renderErrors(); }));
     document.getElementById('addErr').onclick = () => sheet(`<h2>Fehler eintragen</h2><form id="ef">
       <div class="row"><label class="field"><span>Untertest</span><select name="subtest">${SUBS.map((k) => `<option value="${k}">${esc(short(k))}</option>`).join('')}</select></label>
@@ -435,7 +435,7 @@
     $app.querySelectorAll('[data-new]').forEach((b) => b.addEventListener('click', () => newTest(b.dataset.new)));
     if (done.length >= 2) {
       const list = [...done].reverse();
-      const cols = [c.s1, c.s2, c.s3, c.s4, '#c99400', '#0e9f8f', '#d22d6b'];
+      const cols = [c.s1, c.s2, c.s3, c.s4, c.warning, c.yoga, c.critical];
       D.chart(document.getElementById('ch-tests'), { type: 'line', data: { labels: list.map((t) => parseDay(t.finished_at.slice(0, 10)).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })),
         datasets: SUBS.map((k, i) => ({ label: short(k), data: list.map((t) => (t.per_subtest || {})[k] ?? null), borderColor: cols[i], backgroundColor: cols[i], borderWidth: 2, pointRadius: 3, spanGaps: true, tension: 0.2 })) },
         options: { ...D.baseOptions(), plugins: { ...D.baseOptions().plugins, legend: { display: true, position: 'bottom', labels: { boxWidth: 10 } } } } });
@@ -471,7 +471,7 @@
           const srcNo = taskSource(p, n);
           return `<div class="ans-row ${a.correct === 1 ? 'right' : (a.correct === 0 ? 'wrong' : '')}" data-task="${n}"><span class="ans-no">${n}<small>${esc(srcNo)}</small></span>
             ${['A', 'B', 'C', 'D', 'E'].map((L) => `<button type="button" data-ans="${L}" aria-pressed="${a.answer === L}">${L}</button>`).join('')}
-            <button type="button" class="mark" data-ok="1" aria-pressed="${a.correct === 1}" aria-label="richtig">✓</button><button type="button" class="mark" data-ok="0" aria-pressed="${a.correct === 0}" aria-label="falsch">✗</button>
+            <button type="button" class="mark" data-ok="1" aria-pressed="${a.correct === 1}" aria-label="richtig">${ico('check', 'sm')}</button><button type="button" class="mark" data-ok="0" aria-pressed="${a.correct === 0}" aria-label="falsch">${ico('x', 'sm')}</button>
             ${a.correct === 0 ? `<select data-cause style="grid-column:1/-1">${['', 'wissen', 'zeit', 'fluechtigkeit', 'taktik'].map((c) => `<option value="${c}" ${a.cause === c ? 'selected' : ''}>${c ? t.causes[c] : 'Fehlerursache?'}</option>`).join('')}</select>` : ''}
           </div>`; }).join('')}</div>
         <div class="row" style="margin-top:8px"><input data-key placeholder="Lösungsschlüssel, z. B. BDAEC…" style="flex:2"><button class="btn sm" data-applykey="${p.no}">Abgleichen</button></div>
@@ -630,11 +630,11 @@
       ${r.days.length ? `<section class="card"><div class="card-title" style="margin-bottom:8px">Lernzeit vs. Plan</div><div class="chart-box short"><canvas id="ch-rv"></canvas></div></section>` : ''}
       <section class="card"><div class="card-title" style="margin-bottom:8px">Je Untertest</div>${Object.keys(r.per_subtest).length ? `<table class="data"><thead><tr><th></th><th>min (Plan)</th><th>richtig</th></tr></thead><tbody>
         ${Object.values(r.per_subtest).map((x) => `<tr><td><b>${esc(x.short)}</b></td><td>${x.done_min} (${x.plan_min})</td><td>${x.pct != null ? x.pct + ' %' : '–'}</td></tr>`).join('')}</tbody></table>` : '<p class="small muted" style="margin:0">Noch keine Daten.</p>'}</section>
-      ${r.tips.length ? `<section class="card"><div class="card-title" style="margin-bottom:8px">${ico('spark', 'sm')}Tipps</div>${r.tips.map((t) => `<div class="small" style="padding:4px 0">• ${esc(t)}</div>`).join('')}</section>` : ''}
+      ${r.tips.length ? `<section class="card"><div class="card-title" style="margin-bottom:8px">${ico('spark', 'sm')}Tipps</div>${r.tips.map((t) => `<div class="small" style="padding:4px 0">${esc(t)}</div>`).join('')}</section>` : ''}
       <section class="card"><div class="card-title" style="margin-bottom:8px">${ico('moon', 'sm')}Schlaf, Erholung & Lernleistung</div>
         ${b.note ? `<p class="small muted" style="margin:0">${esc(b.note)}</p>` : `
         <dl class="kv" style="margin:0"><dt>Trefferquote nach < 6,5 h Schlaf</dt><dd>${b.after_short_sleep ?? '–'} %</dd><dt>nach ≥ 7 h Schlaf</dt><dd>${b.after_good_sleep ?? '–'} %</dd>
-        ${b.sleep ? `<dt>Zusammenhang Schlaf ↔ Treffer</dt><dd>${b.sleep.r > 0 ? '+' : ''}${fmt(b.sleep.r, 2)} (${b.sleep.n} Tage)</dd>` : ''}${b.readiness ? `<dt>Bereitschaft ↔ Treffer</dt><dd>${b.readiness.r > 0 ? '+' : ''}${fmt(b.readiness.r, 2)}</dd>` : ''}
+        ${b.sleep ? `<dt>Zusammenhang Schlaf und Treffer</dt><dd>${b.sleep.r > 0 ? '+' : ''}${fmt(b.sleep.r, 2)} (${b.sleep.n} Tage)</dd>` : ''}${b.readiness ? `<dt>Bereitschaft und Treffer</dt><dd>${b.readiness.r > 0 ? '+' : ''}${fmt(b.readiness.r, 2)}</dd>` : ''}
         <dt>Beste Lernzeit</dt><dd>${esc(b.best_time || '–')}</dd></dl>`}</section>`;
     $app.querySelectorAll('[data-p]').forEach((x) => x.addEventListener('click', () => { state.reviewPeriod = x.dataset.p; renderReview(); }));
     if (r.days.length) {
@@ -719,7 +719,7 @@
     const cats = w.categories;
     const evRow = (e, i) => `<li class="cat-${esc(e.category)}"><span class="catbar"></span><span class="grow"><b>${esc(e.title)}</b><div class="small muted">${esc(dayLabel(e.day, { weekday: 'short', day: 'numeric', month: 'numeric' }))} ${e.all_day ? 'ganztägig' : esc(e.from) + (e.to ? '–' + esc(e.to) : '')} · ${esc(cats[e.category] || '')}</div></span><button class="iconbtn" data-rm="${i}">${ico('x', 'sm')}</button></li>`;
     $app.innerHTML = `${topbar()}<a class="backlink" href="#/heute">${ico('prev', 'sm')}Heute</a>
-      <header class="header" style="margin-top:4px"><div><div class="eyebrow">Woche ab ${esc(dayLabel(w.week_start, { day: 'numeric', month: 'long' }))} · ${w.status === 'bestaetigt' ? 'bestätigt ✓' : 'Entwurf'}</div><h1>Woche planen<span class="accent">.</span></h1></div></header>
+      <header class="header" style="margin-top:4px"><div><div class="eyebrow">Woche ab ${esc(dayLabel(w.week_start, { day: 'numeric', month: 'long' }))} · ${w.status === 'bestaetigt' ? 'bestätigt' : 'Entwurf'}</div><h1>Woche planen<span class="accent">.</span></h1></div></header>
       <div class="weeknav"><button class="iconbtn" id="wpPrev" aria-label="Woche zurück">${ico('prev')}</button><span class="lbl">${esc(dayLabel(w.week_start, { day: 'numeric', month: 'short' }))} – ${esc(dayLabel(addDays(w.week_start, 6), { day: 'numeric', month: 'short' }))}</span><button class="iconbtn" id="wpNext" aria-label="Woche vor">${ico('next')}</button></div>
       <div class="chat" style="padding-bottom:10px">
         <div class="msg assistant">Welche Termine stehen nächste Woche an? Schule/Uni, Fußball, Spiele, Arzt, privat … schreib einfach frei.</div>
@@ -733,11 +733,11 @@
         ${w.days.length ? `<div class="proposal"><div class="card-title" style="margin-bottom:6px">${ico('check', 'sm')}Wochenplan zur Bestätigung</div>
           ${(w.warnings || []).map((x) => `<div class="warn">${ico('warn', 'sm')}<span>${esc(x)}</span></div>`).join('')}
           ${w.days.map((d) => `<div class="daycol"><div class="dh"><b>${esc(d.weekday)}</b><span class="small muted">${d.study_min} min Lernen</span></div>
-            ${[...d.events.map((e) => `<div class="small">📅 ${esc(e.from)} ${esc(e.title)}</div>`), ...d.new_events.map((e) => `<div class="small">🆕 ${e.all_day ? '' : esc(e.from)} ${esc(e.title)}</div>`)].join('')}
-            ${d.study.map((b) => `<div class="small">📚 ${esc(b.time || '–')} ${esc(b.kind === 'test' ? (b.title || b.kind_name) : b.kind_name + (b.short ? ' · ' + b.short : ''))} (${b.minutes} min)</div>`).join('')}
-            <div class="small">🏃 ${esc(d.training.text)}</div><div class="small muted">🧘 Yoga ${d.training.yoga} min · ✅ ${d.habits} Gewohnheiten</div></div>`).join('')}
+            ${[...d.events.map((e) => `<div class="wp-line">${ico('calendar', 'sm')}<span>${esc(e.from)} ${esc(e.title)}</span></div>`), ...d.new_events.map((e) => `<div class="wp-line new">${ico('plus', 'sm')}<span>${e.all_day ? '' : esc(e.from)} ${esc(e.title)} <span class="tag">neu</span></span></div>`)].join('')}
+            ${d.study.map((b) => `<div class="wp-line learn">${ico('book', 'sm')}<span>${esc(b.time || '–')} ${esc(b.kind === 'test' ? (b.title || b.kind_name) : b.kind_name + (b.short ? ' · ' + b.short : ''))} (${b.minutes} min)</span></div>`).join('')}
+            <div class="wp-line train">${ico('dumbbell', 'sm')}<span>${esc(d.training.text)}</span></div><div class="wp-line muted">${ico('lotus', 'sm')}<span>Yoga ${d.training.yoga} min · ${d.habits} Gewohnheiten</span></div></div>`).join('')}
           <p class="small muted">Das Training entscheidet die KI weiterhin jeden Morgen nach Schlaf & HRV – hier siehst du die Richtung je nach Terminen und Lernlast.</p>
-          ${w.status !== 'bestaetigt' ? `<button class="btn primary block" id="wpOk">${ico('check', 'sm')}Bestätigen – in den Kalender</button>` : '<p class="small"><b>✓ Bestätigt.</b> Ändern? Sag es dem Coach (💬) – er zeigt Alt und Neu.</p>'}</div>` : ''}
+          ${w.status !== 'bestaetigt' ? `<button class="btn primary block" id="wpOk">${ico('check', 'sm')}Bestätigen – in den Kalender</button>` : '<p class="small"><b>Bestätigt.</b> Ändern? Sag es dem Coach – er zeigt Alt und Neu.</p>'}</div>` : ''}
       </div>`;
     document.getElementById('wpPrev').onclick = () => { state.wpWeek = addDays(w.week_start, -7); renderWeekPlan(); };
     document.getElementById('wpNext').onclick = () => { state.wpWeek = addDays(w.week_start, 7); renderWeekPlan(); };

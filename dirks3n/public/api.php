@@ -350,7 +350,7 @@ try {
 
         case 'push_test':
             $post();
-            $n = WebPush::sendAll('dirks3n', 'Mitteilungen funktionieren 🎉', '#/heute', 'test');
+            $n = WebPush::sendAll('dirks3n', 'Mitteilungen funktionieren.', '#/heute', 'test');
             Http::json(['ok' => $n > 0, 'message' => $n > 0 ? "An $n Gerät(e) gesendet" : 'Kein Gerät erreicht – Mitteilungen im Profil aktivieren']);
 
         // ------------------------------------------------------------ Profil & Einstellungen

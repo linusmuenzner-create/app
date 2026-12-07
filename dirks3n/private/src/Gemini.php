@@ -218,10 +218,10 @@ final class Gemini
             $sec = number_format(microtime(true) - $t, 1, ',', '');
             if ($r['ok']) {
                 self::logUsage('test', $m, (array)($r['json']['usageMetadata'] ?? []));
-                $lines[] = "$m: ✓ antwortet ($sec s)";
+                $lines[] = "$m: OK, antwortet ($sec s)";
             } else {
                 if (($r['status'] ?? 0) === 429) self::blockModel($m, (int)($r['wait'] ?? 60));
-                $lines[] = "$m: ✗ " . $r['error'];
+                $lines[] = "$m: Fehler – " . $r['error'];
                 $allOk = false;
             }
         }

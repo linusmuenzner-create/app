@@ -26,7 +26,7 @@
       const sub = [
         h.time ? h.time + ' Uhr' : '',
         h.schedule_type === 'per_week' ? `${h.week_done}/${h.times_per_week} diese Woche` : '',
-        h.streak > 1 ? `🔥 ${h.streak}` : '',
+        h.streak > 1 ? `${h.streak} Tage in Folge` : '',
         h.auto_done ? 'automatisch' : '',
         h.target_value && !h.done ? `Ziel ${valTxt(h.target_value)} ${esc(h.target_unit)}` : '',
       ].filter(Boolean).map((x) => `<span>${x}</span>`).join('');
@@ -34,7 +34,7 @@
         ? `<div class="counter"><button data-dec="${h.id}" aria-label="weniger">−</button><span class="v">${valTxt(h.value)}<small class="muted">/${valTxt(h.target_value)}</small></span><button data-inc="${h.id}" aria-label="mehr">+</button></div>
            <button class="tick ${h.done ? 'on' : ''}" data-tick="${h.id}" aria-label="erledigt">${ico('check')}</button>`
         : `<button class="tick ${h.done ? 'on' : ''}" data-tick="${h.id}" aria-label="${esc(h.name)} erledigt">${ico('check')}</button>`;
-      return `${head}<div class="habit ${h.done ? 'done' : ''}" style="--hc:${esc(h.color)}"><span class="em">${esc(h.emoji)}</span>
+      return `${head}<div class="habit ${h.done ? 'done' : ''}" style="--hc:${esc(h.color)}"><span class="em">${ico(h.icon || h.emoji || 'habit')}</span>
         <div class="grow"><div class="nm">${esc(h.name)}</div><div class="sub">${sub}</div></div>${control}</div>`;
     }).join('');
     box.innerHTML = `<section class="card fade-in">
@@ -68,8 +68,8 @@
     const active = d.habits.filter((h) => !h.archived);
     const archived = d.habits.filter((h) => h.archived);
     const sched = (h) => h.schedule_type === 'daily' ? 'täglich' : (h.schedule_type === 'per_week' ? `${h.times_per_week}× pro Woche` : h.weekdays.map((w) => WD[w - 1]).join(', '));
-    const row = (h) => `<li class="tap" data-id="${h.id}" style="--hc:${esc(h.color)}"><span class="badge-ico" style="font-size:19px;background:color-mix(in srgb, ${esc(h.color)} 16%, transparent)">${esc(h.emoji)}</span>
-      <span class="grow"><b>${esc(h.name)}</b><div class="small muted">${esc(sched(h))} · ${esc(d.parts[h.part_of_day])}${h.time_of_day ? ' ' + h.time_of_day : ''}${h.reminder ? ' · 🔔' : ''}${h.auto_source ? ' · automatisch' : ''}</div></span>${ico('next', 'sm chev')}</li>`;
+    const row = (h) => `<li class="tap" data-id="${h.id}" style="--hc:${esc(h.color)}"><span class="badge-ico" style="color:${esc(h.color)};background:color-mix(in srgb, ${esc(h.color)} 16%, transparent)">${ico(h.icon || h.emoji || 'habit', 'sm')}</span>
+      <span class="grow"><b>${esc(h.name)}</b><div class="small muted">${esc(sched(h))} · ${esc(d.parts[h.part_of_day])}${h.time_of_day ? ' ' + h.time_of_day : ''}${h.reminder ? ' · Erinnerung' : ''}${h.auto_source ? ' · automatisch' : ''}</div></span>${ico('next', 'sm chev')}</li>`;
     $app.innerHTML = `${topbar()}
       <header class="header"><div><div class="eyebrow">Routinen</div><h1>Gewohnheiten<span class="accent">.</span></h1></div>
         <button class="btn primary sm" id="newHabit">${ico('plus', 'sm')}Neu</button></header>
@@ -84,13 +84,14 @@
   }
 
   function editor(h, meta, after) {
-    h = h || { name: '', emoji: '✅', color: meta.colors[0], schedule_type: 'daily', weekdays: [1, 2, 3, 4, 5], times_per_week: 3, part_of_day: 'anytime', time_of_day: '', reminder: false, target_value: null, target_unit: '', auto_source: '', auto_threshold: null };
-    const EMOJIS = ['✅', '💧', '🧘', '🤸', '📖', '😴', '🥗', '🚶', '🏃', '💪', '🧊', '☀️', '📵', '🦷', '💊', '✍️'];
+    h = h || { name: '', emoji: 'habit', color: meta.colors[0], schedule_type: 'daily', weekdays: [1, 2, 3, 4, 5], times_per_week: 3, part_of_day: 'anytime', time_of_day: '', reminder: false, target_value: null, target_unit: '', auto_source: '', auto_threshold: null };
+    const ICONS = ['habit', 'drop', 'lotus', 'stretch', 'book', 'moon', 'leaf', 'walk', 'run', 'dumbbell', 'snow', 'sun', 'phone', 'tooth', 'pill', 'edit', 'heart', 'clock'];
+    h.emoji = h.icon || h.emoji || 'habit';
     sheet(`<h2>${h.id ? 'Gewohnheit bearbeiten' : 'Neue Gewohnheit'}</h2>
       <form id="hf">
         <label class="field"><span>Name</span><input name="name" value="${esc(h.name)}" maxlength="80" required placeholder="z. B. 3 Liter Wasser"></label>
         <div class="small secondary" style="margin-bottom:6px">Symbol</div>
-        <div class="row" style="gap:6px;margin-bottom:12px">${EMOJIS.map((e) => `<button type="button" class="btn sm" data-emoji="${e}" aria-pressed="${h.emoji === e}" style="flex:none;width:42px;padding:0;${h.emoji === e ? 'outline:2px solid var(--accent-dot)' : ''}">${e}</button>`).join('')}</div>
+        <div class="row" style="gap:6px;margin-bottom:12px">${ICONS.map((e) => `<button type="button" class="btn sm" data-emoji="${e}" aria-label="Symbol ${e}" aria-pressed="${h.emoji === e}" style="flex:none;width:42px;padding:0;${h.emoji === e ? 'outline:2px solid var(--accent-dot)' : ''}">${ico(e, 'sm')}</button>`).join('')}</div>
         <div class="small secondary" style="margin-bottom:6px">Farbe</div>
         <div class="swatches" style="margin-bottom:14px">${meta.colors.map((c) => `<button type="button" data-color="${c}" aria-pressed="${h.color === c}" style="background:${c}" aria-label="Farbe ${c}"></button>`).join('')}</div>
         <label class="field"><span>Wie oft?</span><select name="schedule_type">
@@ -147,10 +148,10 @@
     const cells = Array(pad).fill('<i class="none"></i>').concat(cal.map((c) => `<i class="${c.status}" title="${esc(dayLabel(c.day, { day: 'numeric', month: 'short' }))}${c.value ? ' · ' + valTxt(c.value) : ''}"></i>`));
     $app.innerHTML = `${topbar()}
       <button class="backlink" type="button">${ico('prev', 'sm')}Zurück</button>
-      <header class="header" style="margin-top:4px"><div><div class="eyebrow">Gewohnheit</div><h1>${esc(h.emoji)} ${esc(h.name)}</h1></div>
+      <header class="header" style="margin-top:4px"><div><div class="eyebrow">Gewohnheit</div><h1>${esc(h.name)}</h1></div>
         <button class="btn sm" id="editH">${ico('edit', 'sm')}Bearbeiten</button></header>
       <div class="mini-grid" style="margin-bottom:14px">
-        <div><b>🔥 ${d.streak.current}</b><span>aktuelle Serie (${esc(d.streak.unit)})</span></div>
+        <div><b>${d.streak.current}</b><span>aktuelle Serie (${esc(d.streak.unit)})</span></div>
         <div><b>${d.streak.longest}</b><span>längste Serie</span></div>
         <div><b>${d.rate != null ? d.rate + ' %' : '–'}</b><span>Erfolgsquote (90 T.)</span></div>
       </div>
@@ -183,7 +184,7 @@
       ${(s.daily || []).length ? `<section class="card"><div class="card-head"><div class="card-title">${ico('chart', 'sm')}Erledigt pro Tag</div></div><div class="chart-box short"><canvas id="ch-rep"></canvas></div></section>` : ''}
       <section class="card"><div class="card-head"><div class="card-title">${ico('habit', 'sm')}Je Gewohnheit</div></div>
         ${(s.habits || []).length ? `<table class="data"><thead><tr><th>Gewohnheit</th><th>Quote</th><th>erledigt</th><th>Serie</th></tr></thead><tbody>
-        ${s.habits.map((h) => `<tr><td>${esc(h.emoji)} ${esc(h.name)}</td><td><b>${h.rate != null ? h.rate + ' %' : '–'}</b></td><td>${h.done}/${h.due}</td><td>${h.longest_streak ?? '–'}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Keine Daten.</p>'}
+        ${s.habits.map((h) => `<tr><td>${esc(h.name)}</td><td><b>${h.rate != null ? h.rate + ' %' : '–'}</b></td><td>${h.done}/${h.due}</td><td>${h.longest_streak ?? '–'}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Keine Daten.</p>'}
       </section>
       ${r.preview ? '<p class="small muted" style="text-align:center">Der fertige Bericht mit Tipps kommt am 1. des nächsten Monats (Mitteilung + Push).</p>' : ''}`;
     $app.querySelector('.backlink').addEventListener('click', () => history.back());

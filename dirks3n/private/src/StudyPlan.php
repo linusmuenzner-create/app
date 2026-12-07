@@ -380,7 +380,7 @@ TXT;
         if ($wp && $wp['status'] === 'entwurf') return; // erst nach deiner Bestätigung in den Kalender
         $start = new DateTimeImmutable("{$b['day']} {$b['start_time']}");
         Db::run("INSERT IGNORE INTO d3_calendar_events (origin, uid, title, location, start_at, end_at, all_day, category, notes) VALUES ('study', ?, ?, '', ?, ?, 0, 'lernen', ?)",
-            ['study-' . $blockId, mb_substr('📚 ' . $b['title'], 0, 250), $start->format('Y-m-d H:i:s'), $start->modify("+{$b['minutes']} minutes")->format('Y-m-d H:i:s'), mb_substr($b['instruction'], 0, 500)]);
+            ['study-' . $blockId, mb_substr($b['title'], 0, 250), $start->format('Y-m-d H:i:s'), $start->modify("+{$b['minutes']} minutes")->format('Y-m-d H:i:s'), mb_substr($b['instruction'], 0, 500)]);
     }
 
     public static function removeCalendar(int $blockId): void

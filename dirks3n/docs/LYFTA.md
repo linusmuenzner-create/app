@@ -8,7 +8,7 @@ dirks3n plant und wertet aus. Die eigene Satz-Erfassung in dirks3n gibt es nicht
 
 1. Am Computer <https://my.lyfta.app> öffnen und mit deinem Lyfta-Konto anmelden.
 2. Links **Community → API** (bzw. „API Keys“) → **Schlüssel erzeugen**.
-3. ⚠️ Der Schlüssel wird **nur einmal angezeigt** – sofort kopieren (z. B. in den Passwort-Manager).
+3. Achtung: Der Schlüssel wird **nur einmal angezeigt** – sofort kopieren (z. B. in den Passwort-Manager).
    Verloren? Einfach einen neuen erzeugen und in config.php austauschen.
 4. In `private/config.php` eintragen und hochladen:
 
@@ -28,7 +28,7 @@ Der Schlüssel bleibt **nur auf dem Server** (nie in der App, nie im Browser).
 ## Was dirks3n mit den Daten macht
 
 - **Deine Lieblingsübungen:** Was du oft und in letzter Zeit gemacht hast, bevorzugt der Coach.
-  Im Training-Tab (Karte „Deine Übungen“) oder auf der Übungsseite kannst du 👍 / 👎 setzen.
+  Im Training-Tab (Karte „Deine Übungen“) oder auf der Übungsseite kannst du „mag ich“ / „lieber nicht“ setzen.
 - **Gewichte:** Rechnet dirks3n selbst aus deinem Verlauf (keine KI): alle Sätze am oberen Ende des
   Wiederholungsbereichs geschafft → +2,5 kg (unter 40 kg: +1 kg); mehr als die Hälfte darunter → ca. 5 % leichter.
 - **Auswertung:** Volumen, geschätztes Maximalgewicht (1RM), Bestwerte, Sätze pro Körperteil, Puls je
