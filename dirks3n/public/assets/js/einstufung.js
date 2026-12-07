@@ -12,7 +12,7 @@
   const queue = {
     load() { try { return JSON.parse(localStorage.getItem(LS) || '[]'); } catch (e) { return []; } },
     save(q) { try { localStorage.setItem(LS, JSON.stringify(q)); } catch (e) { /* egal */ } },
-    push(item) { const q = this.load(); q.push(item); this.save(q); },
+    push(item) { const q = this.load(); q.push({ ...item, ts: Date.now() }); this.save(q); },
   };
   let flushing = false;
   async function flush() {
@@ -21,7 +21,8 @@
     try {
       let q = queue.load();
       while (q.length) {
-        try { await post('pt_answer', q[0]); }
+        const { ts, ...item } = q[0];
+        try { await post('pt_answer', { ...item, age: ts ? Math.max(0, Math.round((Date.now() - ts) / 1000)) : 0 }); }
         catch (e) { if (/Netz|fetch|Failed|NetworkError|Fehler 5/i.test(e.message)) break; }   // Netz weg → später nochmal; fachliche Fehler verwerfen
         q.shift(); queue.save(q);
       }
@@ -387,14 +388,18 @@
       const e = await api('pt_export', { params: { id } });
       return 'Mein Ergebnis im Einstufungstest (TMSnat-Vorbereitung). Bitte stimme meinen Lernplan darauf ab.\n\n' + JSON.stringify(e, null, 2);
     };
+    // iPhone/Safari kopiert nur direkt im Klick – daher den Text vorher laden
+    let exportText = null;
+    getExport().then((t) => { exportText = t; }).catch(() => {});
+    const showCopySheet = (text) => sheet(`<h2>Ergebnis</h2><p class="small">Kopieren ging nicht automatisch. Text markieren und kopieren:</p><textarea class="pt-export" readonly>${esc(text)}</textarea>`, (el) => { const ta = el.querySelector('textarea'); ta.focus(); ta.select(); });
     document.getElementById('ptExport').onclick = async (ev) => {
-      const done = spin(ev.currentTarget, 'Kopiere …');
-      try {
-        const text = await getExport();
-        try { await navigator.clipboard.writeText(text); toast('Kopiert – jetzt im Chat mit Claude einfügen'); }
-        catch (e) { sheet(`<h2>Ergebnis</h2><p class="small">Kopieren ging nicht automatisch. Text markieren und kopieren:</p><textarea class="pt-export" readonly>${esc(text)}</textarea>`, (el) => { const ta = el.querySelector('textarea'); ta.focus(); ta.select(); }); }
-      } catch (e) { toast(e.message, 5000); }
-      done();
+      let text = exportText;
+      if (!text) {
+        const done = spin(ev.currentTarget, 'Lade …');
+        try { text = exportText = await getExport(); } catch (e) { toast(e.message, 5000); done(); return; }
+        done();
+      }
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('kein Zugriff'))).then(() => toast('Kopiert – jetzt im Chat mit Claude einfügen')).catch(() => showCopySheet(text));
     };
     document.getElementById('ptDownload').onclick = async () => {
       try {

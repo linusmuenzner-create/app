@@ -337,7 +337,8 @@ final class PlacementTest
         $r = self::run($id);
         if ($r['status'] !== 'laeuft') throw new InvalidArgumentException('Der Test läuft nicht.');
         $grp = null; $pos = 0; $open = false;
-        $now = now()->getTimestamp();
+        // Offline gespeicherte Antworten: zählt der Zeitpunkt der Antwort (age = Sekunden seit der Antwort, max. 30 min)
+        $now = now()->getTimestamp() - max(0, min(1800, (int)($in['age'] ?? 0)));
         foreach ($r['groups'] as $g) {
             $p = array_search($taskId, $g['task_ids'], true);
             if ($p === false) continue;

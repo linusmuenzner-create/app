@@ -305,6 +305,11 @@ final class SelfTest
             $rem = $s['current'] !== null ? (int)$s['groups'][$s['current']]['remaining_sec'] : -1;
             self::check('Einstufung: nach Absturz laufen die Gruppen automatisch weiter (jetzt QFP, ca. 14 min übrig)', $s['current'] === 2 && $rem > 780 && $rem <= 840, "Gruppe {$s['current']}, $rem s");
 
+            $t1 = (int)$g[0]['task_ids'][1];
+            $late = PlacementTest::answer($id, $t1, ['answer' => 'B']);
+            $offline = PlacementTest::answer($id, $t1, ['answer' => 'B', 'age' => 1200]);
+            self::check('Einstufung: zu späte Antwort abgelehnt, offline rechtzeitig gegebene angenommen', empty($late['saved']) && !empty($offline['saved']));
+
             for ($i = 0; $i < 3; $i++) PlacementTest::endGroup($id);
             $res = PlacementTest::finish($id);
             $tot = $res['result']['total'] ?? $res['total'] ?? [];
