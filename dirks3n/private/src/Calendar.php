@@ -116,7 +116,8 @@ final class Calendar
             'repeat_rule' => (int)($e['repeat_weekly'] ?? 0) ? ((string)($e['repeat_rule'] ?? '') ?: 'weekly') : '',
             'reminder_min' => isset($e['reminder_min']) && $e['reminder_min'] !== null ? (int)$e['reminder_min'] : null,
             'travel_min' => (int)($e['travel_min'] ?? 0),
-            'editable' => !in_array($e['origin'], ['ics', 'study', 'plan'], true),
+            'editable' => !in_array($e['origin'], ['ics', 'study', 'plan', 'duty'], true),
+            'duty' => $e['origin'] === 'duty' && str_starts_with((string)$e['title'], 'Pflicht'),
             'movable' => $e['origin'] !== 'ics',
         ];
     }
@@ -156,7 +157,7 @@ final class Calendar
             $allDay ? 1 : 0, $cat, mb_substr(trim((string)($in['notes'] ?? '')), 0, 500), $repeat, $rule, $until, $rem, $travel];
         if ($id > 0) {
             $row = Db::one('SELECT * FROM d3_calendar_events WHERE id = ?', [$id]);
-            if (!$row || in_array($row['origin'], ['ics', 'plan', 'study'], true)) throw new InvalidArgumentException('Dieser Termin wird automatisch verwaltet (Import, Training oder Lernplan) und lässt sich hier nicht bearbeiten.');
+            if (!$row || in_array($row['origin'], ['ics', 'plan', 'study', 'duty'], true)) throw new InvalidArgumentException('Dieser Termin wird automatisch verwaltet (Import, Training oder Lernplan) und lässt sich hier nicht bearbeiten.');
             Db::run('UPDATE d3_calendar_events SET title=?, location=?, start_at=?, end_at=?, all_day=?, category=?, notes=?, repeat_weekly=?, repeat_rule=?, repeat_until=?, reminder_min=?, travel_min=? WHERE id = ?', array_merge($vals, [$id]));
             Settings::set('cal_reminded', array_values(array_filter((array)Settings::get('cal_reminded', []), fn($k) => !str_starts_with((string)$k, $id . '|'))));
         } else {
@@ -173,6 +174,7 @@ final class Calendar
     {
         $row = Db::one('SELECT * FROM d3_calendar_events WHERE id = ?', [$id]);
         if (!$row || $row['origin'] === 'ics') throw new InvalidArgumentException('Termin nicht gefunden oder importiert');
+        if ($row['origin'] === 'duty') throw new InvalidArgumentException('Einheiten aus dem Vereinsplan lassen sich nicht löschen. Verschieben geht, oder unter Training → Verein „bewusst auslassen“.');
         if ($onlyDay && (int)$row['repeat_weekly'] === 1) {
             $skip = (array)json_decode((string)Settings::get('cal_skip_' . $id, '[]'), true);
             $skip[] = $onlyDay;
@@ -277,6 +279,10 @@ final class Calendar
                 : [['type' => 'move_session', 'day' => $m[1], 'session' => $nr, 'to_day' => $day, 'time' => $ns->format('H:i')]];
             $res = PlanOps::run($ops, 'user', 'Im Kalender verschoben');
             return ['kind' => 'plan', 'change' => $res];
+        }
+        if ($row['origin'] === 'duty') {
+            if (!preg_match('/^duty-(\d+)$/', (string)$row['uid'], $m)) throw new InvalidArgumentException('Vereinsplan-Einheit nicht erkannt');
+            return ['kind' => 'duty', 'change' => ClubPlan::move((int)$m[1], $day, 'user', 'Im Kalender verschoben', $ns->format('H:i'))];
         }
         if ($row['origin'] === 'study') {
             if (!preg_match('/^study-(\d+)$/', (string)$row['uid'], $m)) throw new InvalidArgumentException('Lernblock nicht erkannt');

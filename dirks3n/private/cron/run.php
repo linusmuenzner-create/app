@@ -102,6 +102,16 @@ function d3_run_cron(string $job): string
         }
     }
 
+    // 5a) Vereinsplan: Pflicht-Einheiten ohne freies Zeitfenster innerhalb der Woche verschieben, Läufe zuordnen (stündlich)
+    if (class_exists('ClubPlan') && ClubPlan::available() && ($job === 'club' || ($all && $timeLeft() > 10 && d3_due('club', 55)))) {
+        try {
+            foreach (ClubPlan::rebalance() as $c) $log[] = 'Vereinsplan: ' . $c['unit'] . ' ' . $c['from'] . ' → ' . ($c['to'] ?? 'kein Tag frei') . " ({$c['reason']})";
+            if (method_exists('ClubPlan', 'matchRecent')) $log[] = 'Vereinsplan-Abgleich: ' . ClubPlan::matchRecent() . ' Vorschläge';
+        } catch (Throwable $e) {
+            $log[] = 'Vereinsplan-Fehler: ' . $e->getMessage();
+        }
+    }
+
     // 5b) Trainings der letzten Tage bewerten (stündlich, ohne KI)
     if ($job === 'rating' || ($all && $timeLeft() > 10 && d3_due('rating', 55))) {
         try {

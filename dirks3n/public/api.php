@@ -591,6 +591,30 @@ try {
         case 'pt_task':
             Http::json(PlacementTest::taskByCode((string)($_GET['code'] ?? '')));
 
+        // ---------------- Vereinsplan (Update 8)
+        case 'club':
+            ClubPlan::rebalance();
+            Http::json(ClubPlan::overview(isset($_GET['monday']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['monday']) ? ClubPlan::monday((string)$_GET['monday']) : null));
+        case 'club_preview':
+            $b = $post();
+            Http::json(ClubPlan::preview(isset($b['plan']) && is_array($b['plan']) ? $b['plan'] : ClubPlan::builtin()));
+        case 'club_activate':
+            $b = $post();
+            Http::json(ClubPlan::activate(isset($b['plan']) && is_array($b['plan']) ? $b['plan'] : ClubPlan::builtin(), (string)($b['from'] ?? '') ?: null, ($b['mode'] ?? '') === 'ergaenzen' ? 'ergaenzen' : 'ersetzen'));
+        case 'club_plan':
+            Http::json(ClubPlan::plan((int)($_GET['id'] ?? 0)) + ['units' => ClubPlan::planUnits((int)($_GET['id'] ?? 0))]);
+        case 'club_options':
+            Http::json(ClubPlan::options((int)($_GET['id'] ?? 0)));
+        case 'club_move':
+            $b = $post();
+            Http::json(ClubPlan::move((int)($b['id'] ?? 0), (string)($b['day'] ?? ''), 'user', mb_substr((string)($b['reason'] ?? 'von dir verschoben'), 0, 200), isset($b['time']) && preg_match('/^\d{2}:\d{2}$/', (string)$b['time']) ? (string)$b['time'] : null));
+        case 'club_status':
+            $b = $post();
+            Http::json(ClubPlan::setStatus((int)($b['id'] ?? 0), (string)($b['status'] ?? ''), (array)($b['manual'] ?? [])));
+        case 'club_variant':
+            $b = $post();
+            Http::json(ClubPlan::setVariant((int)($b['id'] ?? 0), (string)($b['variant'] ?? '')));
+
         case 'study_gate':
             Study::ensureTables();
             $pl = StudyTest::placement();

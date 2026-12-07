@@ -127,9 +127,23 @@ final class PlanOps
             $state[$day][$slot] = $new;
             $entries[] = compact('op', 'day', 'slot', 'old', 'new', 'reason', 'text');
         };
+        // Pflicht-Einheiten aus dem Vereinsplan: nicht streichen, ersetzen oder hier verschieben (dafür gibt es Training → Verein mit Wochen-Regeln)
+        $guard = function (string $day, string $slot, string $op) use (&$state) {
+            $p = $state[$day][$slot] ?? null;
+            $pu = $p['plan_unit'] ?? null;
+            if (!$pu) return;
+            if ((int)$slot < 0 && $op !== 'swap_exercise') throw new InvalidArgumentException('„' . $pu['title'] . '“ kommt aus dem Vereinsplan. Ändern geht unter Training → Verein (Verschieben, leichtere Variante, erledigt).');
+            if (empty($pu['duty'])) return;
+            $msg = ['delete_session' => 'streichen', 'set_plan' => 'ersetzen', 'move_session' => 'verschieben', 'set_intensity' => 'abschwächen', 'set_time' => 'umlegen'][$op] ?? null;
+            if ($msg) throw new InvalidArgumentException("„{$pu['title']}“ ist eine Pflicht-Einheit des Vereins – die kann ich hier nicht $msg. Unter Training → Verein kannst du sie innerhalb der Woche verschieben, die leichtere Variante wählen oder (nach Absprache mit dem Trainer) bewusst auslassen.");
+        };
         foreach ($ops as $o) {
             $day = $o['day'];
             $load($day);
+            if (in_array($o['op'], ['set_plan', 'swap_exercise', 'move_session', 'delete_session', 'set_intensity', 'set_time'], true) && isset($o['session'])) {
+                try { $guard($day, $slotOf($day, $o['session'], $o['op'] === 'set_plan'), $o['op']); }
+                catch (InvalidArgumentException $e) { if (str_contains($e->getMessage(), 'Vereinsplan') || str_contains($e->getMessage(), 'Pflicht')) throw $e; }
+            }
             switch ($o['op']) {
                 case 'set_plan':
                     $slot = $slotOf($day, $o['session'], true);

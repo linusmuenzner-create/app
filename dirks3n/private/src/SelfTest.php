@@ -15,6 +15,7 @@ final class SelfTest
         Migrate::run();
         self::$results = [];
         PlanOps::$quiet = true;
+        ClubPlan::$off = true;   // Grundprüfungen ohne Vereinsplan; der Vereinsplan hat eigene Prüfungen
         $d1 = now()->modify('+2 days')->format('Y-m-d');
         $d2 = now()->modify('+3 days')->format('Y-m-d');
         $started = microtime(true);
@@ -26,6 +27,7 @@ final class SelfTest
         } finally {
             Db::rollBack(); // nichts bleibt gespeichert
             PlanOps::$quiet = false;
+            ClubPlan::$off = false;
             DayPlanner::clearCache();
             CoachContext::invalidate();
         }

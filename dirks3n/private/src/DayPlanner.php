@@ -53,7 +53,7 @@ final class DayPlanner
         foreach (Calendar::eventsForDay($day) as $e) {
             if ((int)$e['all_day'] === 1 || in_array($e['uid'], $excludeUids, true)) continue;
             if (!$withStudy && $e['origin'] === 'study') continue;
-            if (!$withPlans && $e['origin'] === 'plan') continue;
+            if (!$withPlans && in_array($e['origin'], ['plan', 'duty'], true)) continue;
             [$before, $after] = self::travel($e);
             $s = self::minutesOf($e['start_at'], $day);
             $en = self::minutesOf($e['end_at'], $day);

@@ -27,6 +27,15 @@ final class Plan
                 $out[] = ['slot' => (int)$r['id'], 'plan' => (array)json_decode((string)$r['plan_json'], true), 'origin' => $r['origin'], 'updated_at' => $r['updated_at']];
             }
         }
+        // Einheiten aus dem Vereinsplan, die (noch) in keinem Tagesplan stehen, immer zeigen – Pflicht darf nicht verschwinden
+        if (class_exists('ClubPlan') && ClubPlan::available()) {
+            $have = [];
+            foreach ($out as $s) if (!empty($s['plan']['plan_unit']['id'])) $have[(int)$s['plan']['plan_unit']['id']] = true;
+            foreach (ClubPlan::unitsForDay($day) as $u) {
+                if (isset($have[$u['id']])) continue;
+                $out[] = ['slot' => -$u['id'], 'plan' => self::normalize(ClubPlan::planFor($u)), 'origin' => 'duty', 'updated_at' => null, 'virtual' => true];
+            }
+        }
         $times = [];
         foreach (Db::all("SELECT uid, start_at, end_at FROM d3_calendar_events WHERE origin = 'plan' AND uid LIKE ?", ["plan-$day-%"]) as $e) {
             $times[$e['uid']] = [substr($e['start_at'], 11, 5), substr($e['end_at'], 11, 5)];
@@ -35,6 +44,10 @@ final class Plan
             $s['nr'] = $i + 1;
             $s['uid'] = self::uid($day, $s['slot']);
             [$s['time'], $s['end']] = $times[$s['uid']] ?? [null, null];
+            if (!empty($s['plan']['plan_unit']['id']) && $s['time'] === null) {
+                $ev = Db::one("SELECT start_at, end_at FROM d3_calendar_events WHERE origin = 'duty' AND uid = ?", ['duty-' . $s['plan']['plan_unit']['id']]);
+                if ($ev) [$s['time'], $s['end']] = [substr($ev['start_at'], 11, 5), substr($ev['end_at'], 11, 5)];
+            }
         }
         unset($s);
         return $out;
@@ -90,7 +103,7 @@ final class Plan
             'duration_min' => max(0, min(240, (int)$p['duration_min'])), 'time_hint' => mb_substr((string)$p['time_hint'], 0, 40),
             'reasoning' => mb_substr((string)$p['reasoning'], 0, 600), 'session' => array_values((array)$p['session']),
             'yoga' => is_array($p['yoga']) ? $p['yoga'] : null, 'warnings' => array_values((array)$p['warnings']),
-        ];
+        ] + (isset($p['plan_unit']) && is_array($p['plan_unit']) ? ['plan_unit' => $p['plan_unit']] : []) + (isset($p['health']) && is_array($p['health']) ? ['health' => $p['health']] : []);
     }
 
     /** Fingerabdruck zum Vergleichen (für Prüfung und Rückgängig) */
@@ -122,6 +135,10 @@ final class Plan
         foreach ($sessions as $s) {
             $p = $s['plan'];
             if (!$p['train'] || in_array($p['kind'], ['Ruhetag', 'Fußball'], true)) continue;
+            if (!empty($p['plan_unit']['id'])) {   // Vereinsplan-Einheit: eigener Kalendereintrag (duty-<id>)
+                $placed[$s['slot']] = ClubPlan::eventTime((int)$p['plan_unit']['id']);
+                continue;
+            }
             $min = max(15, (int)$p['duration_min'] ?: 45);
             $hint = trim((string)$p['time_hint']);
             $fixed = preg_match('/^(\d{1,2}):(\d{2})$/', $hint, $m) ? sprintf('%02d:%02d', (int)$m[1], (int)$m[2]) : null;

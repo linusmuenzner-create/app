@@ -31,7 +31,7 @@
       <section class="card fade-in">
         <div class="card-head"><div class="card-title">${ico('calendar', 'sm')}Heute</div>${t.status === 'done' ? `<span class="status good">${ico('check', 'sm')}erledigt</span>` : ''}</div>
         ${t.plans.length ? t.plans.map((p) => `<a class="trow" href="#/heute"><span class="dotico">${ico(KIND_ICON[p.kind] || 'dumbbell', 'sm')}</span>
-            <span class="grow"><b>${esc(p.kind)}${p.focus ? ' · ' + esc(p.focus) : ''}</b><div class="small muted">${p.time ? esc(p.time) + ' Uhr · ' : ''}${fmt(p.duration_min)} min · ${esc(p.intensity)}</div></span>${ico('next', 'sm chev')}</a>`).join('')
+            <span class="grow"><b>${esc(p.kind)}${p.focus ? ' · ' + esc(p.focus) : ''}</b>${p.plan_unit && p.plan_unit.duty ? ` <span class="vp-tag">${ico('shield', 'sm')}Pflicht</span>` : ''}<div class="small muted">${p.time ? esc(p.time) + ' Uhr · ' : ''}${fmt(p.duration_min)} min · ${esc(p.intensity)}</div></span>${ico('next', 'sm chev')}</a>`).join('')
           : `<p class="secondary" style="margin:0">${t.done.length ? 'Kein weiteres Training geplant.' : 'Heute ist kein Training geplant – Erholung zählt auch.'}</p>`}
         ${t.done.map((w) => `<a class="trow" href="#/training/w/${w.id}"><span class="dotico">${ico(TYPE_ICON[w.type] || 'pulse', 'sm')}</span><span class="grow"><b>${esc(w.activity)}</b><div class="small muted">${esc(w.start)} · ${fmt(w.minutes)} min</div></span>${scoreBadge(w.score)}</a>`).join('')}
       </section>
@@ -219,6 +219,7 @@
     const [a, b] = args;
     if (a === 'w' && b) return D.trainWorkout(Number(b));
     if (a === 'uebung' && b) return D.trainExercise(Number(b));
+    if (a === 'verein') return D.trainVerein(args.slice(1));
     if (a === 'woche') return renderWeek();
     if (a === 'plan') return renderPlan();
     if (a === 'uebungen') return renderExercises();

@@ -51,7 +51,8 @@ final class Decision
         self::store($day, $result, $engine, $ctx, $userNote);
         if (Plan::available()) {
             // Zweite Einheit vom Tagesplan (z. B. Yoga am Abend) – nur die der KI ersetzen, deine/Coach-Einheiten bleiben
-            Db::run("DELETE FROM d3_plan_extra WHERE day = ? AND origin = 'ai'", [$day]);
+            Db::run("DELETE FROM d3_plan_extra WHERE day = ? AND origin IN ('ai','duty')", [$day]);
+            foreach ($result['extras'] ?? [] as $x) Plan::put($day, -1, $x, 'duty');   // weitere Einheit aus dem Vereinsplan
             if (!empty($result['second'])) Plan::put($day, -1, $result['second'], 'ai');
             try { Plan::syncCalendar($day); } catch (Throwable $e) { app_log('Kalender Training: ' . $e->getMessage()); }
         }
@@ -72,6 +73,7 @@ final class Decision
     public static function compute(string $day, string $userNote = ''): array
     {
         $ctx = self::context($day);
+        if (class_exists('ClubPlan') && ClubPlan::activeOn($day)) return self::computeClub($day, $ctx, $userNote);
         $result = null;
         $engine = 'rules';
         $aiError = null;
@@ -108,6 +110,8 @@ final class Decision
             'free_windows' => $ctx['calendar']['free_windows'] ?? ($prev['details']['free_windows'] ?? []),
             'football' => $ctx['football'] ?? ($prev['details']['football'] ?? []),
             'user_note' => $userNote,
+            'plan_unit' => $result['plan_unit'] ?? null,
+            'health' => $result['health'] ?? null,
         ];
         $score = $ctx['readiness']['score'] ?? ($prev['readiness'] ?? null);
         Db::run(
@@ -132,7 +136,7 @@ final class Decision
             'train' => (bool)$d['train'], 'kind' => $d['kind'], 'focus' => $d['focus'], 'intensity' => $d['intensity'],
             'duration_min' => (int)$d['duration_min'], 'time_hint' => $d['time_hint'], 'reasoning' => $d['reasoning'] ?? '',
             'session' => $session, 'yoga' => $yoga, 'warnings' => $d['warnings'] ?? ($d['details']['warnings'] ?? []),
-        ];
+        ] + array_filter(['plan_unit' => $d['plan_unit'] ?? ($d['details']['plan_unit'] ?? null), 'health' => $d['health'] ?? ($d['details']['health'] ?? null)]);
     }
 
     /** Alle Infos, die für die Entscheidung relevant sind – kompakt gehalten (= wenige Tokens) */
@@ -189,6 +193,7 @@ final class Decision
             ],
             'day_time' => DayPlanner::forPrompt($day),
             'exercise_prefs' => Exercises::forPrompt(),
+            'club_plan' => class_exists('ClubPlan') ? ClubPlan::forPrompt($day) : null,
         ];
     }
 
@@ -291,6 +296,7 @@ Regeln:
 - day_time (freie Zeit nach Terminen, Wegzeiten, Essen, Puffer): time_hint = konkrete Uhrzeit "HH:MM" in einem free_window; nicht direkt vor Lernblöcken, Lerntests oder Fußball. Insgesamt (Training + Lernen) höchstens max_planned_min verplanen – Puffer lassen.
 - Zweite Einheit am Tag (second_*): nur wenn Bereitschaft gut, Belastung im Rahmen und genug freie Zeit – z. B. Yoga/Mobilität am Abend, lockerer Lauf, kurze Core-Einheit. second_items wie "Name | Detail". Sonst second_kind "keine", second_minutes 0, Rest leer. second_reason: ein kurzer Satz.
 - exercise_prefs: dislike-Übungen nie einplanen; swapped zeigt deine gewählten Ersatzübungen – diese verwenden.
+- club_plan (falls vorhanden) = Vereinsplan mit Pflicht-Einheiten (pflicht: true). fixed_main ist die heutige Einheit und steht fest: gib sie als Haupteinheit genau so zurück (kind, focus, intensity, duration_min wie fixed_main, session leer). Du entscheidest nur über yoga und eine optionale zweite Einheit (second_*): nur bei guten Werten (Bereitschaft ab ca. 70, Ruhepuls normal) und genug freier Zeit, sonst second_kind "keine". Keine Plyometrie, keine zusätzliche Kraft für die Beine, nichts Hartes in den 48 h vor schnellen Läufen (hart: true). Ruhetag (rest_days) bleibt frei – höchstens Yoga/Mobilität. Überlastung vermeiden hat Vorrang vor mehr. reasoning: 1–2 Sätze, warum du zusätzlich etwas planst oder bewusst nicht.
 TXT;
     }
 
@@ -321,6 +327,137 @@ TXT;
             }
         }
         return 'Termin';
+    }
+
+    // ------------------------------------------------------------------ Vereinsplan (Update 8)
+
+    /**
+     * Tag mit aktivem Vereinsplan: Die Einheit des Plans steht fest (Pflicht darf nicht wegfallen).
+     * Der Coach entscheidet nur über Zusätze (zweite Einheit, Yoga) und sagt bei schlechten Werten klar, was ihm auffällt.
+     */
+    private static function computeClub(string $day, array $ctx, string $userNote): array
+    {
+        $club = ClubPlan::activeOn($day);
+        $units = ClubPlan::unitsForDay($day);
+        $health = self::dutyHealth($ctx, $userNote);
+        $wd = (int)(new DateTimeImmutable($day))->format('N');
+        $rest = in_array($wd, $club['plan']['rest_days'] ?? [], true);
+        $extras = [];
+        if ($units) {
+            $main = null;
+            foreach ($units as $i => $u) {
+                $p = ClubPlan::planFor($u);
+                if (!$u['duty']) {
+                    // Eigene Kraft-Routine (keine Pflicht): der Coach passt sie an deine Erholung an
+                    if ($health['level'] === 'ruhe') {
+                        $p = self::result(true, 'Yoga/Mobilität', 'Erholung statt ' . $u['def']['title'], 'leicht', 30, '', ['Deine Kraft-Routine ist keine Pflicht – heute lieber Erholung.'], [],
+                            [['block' => 'info', 'name' => 'Spaziergang', 'detail' => '20–30 min locker', 'minutes' => 25]]) + ['plan_unit' => $p['plan_unit'] + ['skipped' => true]];
+                    } elseif ($health['level'] === 'leicht') {
+                        $p = ClubPlan::planFor($u, 'leicht');
+                        $p['reasoning'] .= ' Wegen deiner Werte mit weniger Sätzen; die Gewichte rechnet die App aus deinem Lyfta-Verlauf.';
+                    }
+                }
+                if ($u['duty'] && $health['flags']) {
+                    $p['warnings'][] = $health['text'];
+                    $p['health'] = ['flags' => $health['flags'], 'level' => $health['level'], 'unit_id' => $u['id'], 'variant' => $u['variant']];
+                }
+                if ($main === null) $main = $p; else $extras[] = $p;
+            }
+            $hard = (bool)array_filter($units, fn($u) => !empty($u['def']['hard']));
+            $kinds = array_map(fn($u) => $u['def']['kind'], $units);
+            $main['yoga'] = self::clubYoga($ctx, $hard ? 'hamstrings' : (in_array('Kraft', $kinds, true) ? (array_filter($units, fn($u) => !empty($u['def']['legs'])) ? 'hips' : 'football') : 'hamstrings'), $hard ? 12 : 15);
+            $fixed = ['kind' => $main['kind'], 'focus' => $main['focus'], 'intensity' => $main['intensity'], 'duration_min' => $main['duration_min'], 'pflicht' => (bool)($main['plan_unit']['duty'] ?? false)];
+        } elseif ($rest) {
+            $main = self::result(false, 'Ruhetag', 'Ruhetag laut Vereinsplan', 'leicht', 0, '', ['Heute ist Ruhetag im Vereinsplan – Pause zählt zum Plan.'], [], [
+                ['block' => 'info', 'name' => 'Spaziergang', 'detail' => '20–30 min locker an der frischen Luft'],
+                ['block' => 'info', 'name' => 'Früh schlafen', 'detail' => 'Erholung für die neue Woche'],
+            ], self::clubYoga($ctx, 'recovery', 30));
+            $fixed = ['kind' => 'Ruhetag', 'focus' => 'Ruhetag laut Vereinsplan', 'intensity' => 'leicht', 'duration_min' => 0, 'pflicht' => false];
+        } else {
+            // Tag ohne Einheit (z. B. weil eine Einheit verschoben wurde): locker bleiben, damit die Pflicht frisch gelingt
+            $main = self::result(true, 'Aktive Erholung', 'Freier Tag im Vereinsplan', 'leicht', 30, '', ['Heute steht keine Einheit aus dem Vereinsplan an – locker bewegen, damit die nächsten Pflicht-Einheiten frisch gelingen.'], [], [
+                ['block' => 'info', 'name' => 'Lockeres Gehen oder Radfahren', 'detail' => '20–30 min ganz locker', 'minutes' => 25],
+            ], self::clubYoga($ctx, 'football', 20));
+            $fixed = ['kind' => 'Aktive Erholung', 'focus' => 'Freier Tag im Vereinsplan', 'intensity' => 'leicht', 'duration_min' => 30, 'pflicht' => false];
+        }
+        if ($health['flags'] && !$units) $main['warnings'][] = $health['text'];
+
+        $engine = 'rules';
+        $second = null;
+        if (Ai::available()) {
+            $ai = self::askAi($ctx + ['fixed_main' => $fixed], $userNote);
+            if ($ai['ok']) {
+                $engine = 'ai';
+                $d = (array)$ai['data'];
+                $second = self::second($d);
+                if ($second && !self::extraAllowed($second, $ctx, $health, $units, $rest)) $second = null;
+                if (isset($d['yoga']) && is_array($d['yoga']) && (int)($d['yoga']['minutes'] ?? 0) > 0 && empty($ctx['yoga']['done_today'])) {
+                    $main['yoga'] = self::sanitize(['yoga' => $d['yoga']])['yoga'] ?? $main['yoga'];
+                }
+                $why = trim((string)($d['reasoning'] ?? ''));
+                if ($why !== '') $main['reasoning'] .= ' Coach: ' . mb_substr($why, 0, 300);
+                foreach (array_slice((array)($d['warnings'] ?? []), 0, 2) as $w) {
+                    $w = mb_substr((string)$w, 0, 200);
+                    if ($w !== '' && !in_array($w, $main['warnings'], true)) $main['warnings'][] = $w;
+                }
+            } else {
+                app_log("Entscheidung $day (Vereinsplan): KI nicht genutzt: {$ai['error']}");
+            }
+        }
+        if ($engine === 'rules') $main['reasoning'] .= ' Zusatztraining heute: keins (ohne KI plant die App nur die Einheiten des Vereinsplans und Yoga).';
+        if ($health['flags'] && $units) $main['reasoning'] .= ' ' . $health['short'];
+        $main['session'] = self::withWeights($main['session']);
+        foreach ($extras as &$x) $x['session'] = self::withWeights($x['session']);
+        unset($x);
+        $main['extras'] = $extras;
+        $main['second'] = $second;
+        $main['time_hint'] = $main['time_hint'] ?? '';
+        return [$main, $engine, $ctx];
+    }
+
+    /** Was fällt bei Erholung, Schlaf, Ruhepuls, Belastung oder deiner Notiz auf? */
+    public static function dutyHealth(array $ctx, string $userNote = ''): array
+    {
+        $r = $ctx['readiness'] ?? [];
+        $f = $r['facts'] ?? [];
+        $flags = [];
+        $level = 'normal';
+        $score = $r['score'] ?? null;
+        if ($score !== null && $score < 45) { $flags[] = "Erholung nur $score/100"; $level = $score < 35 ? 'ruhe' : 'leicht'; }
+        $rhr = $f['resting_hr']['diff_bpm'] ?? 0;
+        if ($rhr >= 7) { $flags[] = "Ruhepuls $rhr Schläge über deinem Schnitt (möglicher Infekt)"; $level = 'ruhe'; }
+        elseif ($rhr >= 5) { $flags[] = "Ruhepuls $rhr Schläge erhöht"; $level = $level === 'ruhe' ? 'ruhe' : 'leicht'; }
+        if (isset($f['sleep']['hours']) && (float)$f['sleep']['hours'] < 5) { $flags[] = 'nur ' . self::de((float)$f['sleep']['hours']) . ' h Schlaf'; $level = $level === 'ruhe' ? 'ruhe' : 'leicht'; }
+        if (($f['load']['acwr'] ?? 0) > 1.5) { $flags[] = 'Belastung deutlich höher als üblich'; $level = $level === 'ruhe' ? 'ruhe' : 'leicht'; }
+        $note = mb_strtolower($userNote);   // nur deine aktuelle Notiz (dauerhafte Hinweise aus den Zielen wären sonst jeden Tag „krank“)
+        if (preg_match('/krank|erkält|fieber|grippe|infekt|halsweh|husten/u', $note)) { $flags[] = 'du hast dich krank gemeldet'; $level = 'ruhe'; }
+        if (preg_match('/schmerz|verletz|zerr|tut weh|umgeknickt|knie|sehne|wade zieht/u', $note)) { $flags[] = 'du hast Schmerzen oder eine Verletzung erwähnt'; $level = 'ruhe'; }
+        if (!$flags) return ['flags' => [], 'level' => 'normal', 'text' => '', 'short' => ''];
+        $text = 'Mir fällt auf: ' . implode(', ', $flags) . '. Die Pflicht-Einheit bleibt im Plan. Vorschlag: '
+            . ($level === 'ruhe' ? 'heute nicht hart trainieren – nimm die leichtere Variante oder verschiebe innerhalb der Woche, und sprich mit deinem Trainer.' : 'die leichtere Variante, und bei Zweifeln kurz mit deinem Trainer sprechen.')
+            . ' Du entscheidest.';
+        return ['flags' => $flags, 'level' => $level, 'text' => $text, 'short' => 'Achtung: ' . implode(', ', $flags) . ' – Vorschlag steht in den Hinweisen, du entscheidest.'];
+    }
+
+    /** Zusatz nur bei guten Werten, genug Zeit und ohne Risiko für die Pflicht */
+    private static function extraAllowed(array $second, array $ctx, array $health, array $units, bool $rest): bool
+    {
+        $soft = in_array($second['kind'], ['Yoga/Mobilität', 'Aktive Erholung'], true);
+        if ($soft) return true;
+        if ($rest || $health['flags']) return false;
+        if (in_array($second['kind'], ['Plyometrik', 'Intervalle', 'Kraft', 'Boxen', 'Fußball'], true)) return false;
+        if (($ctx['readiness']['score'] ?? 0) < 70) return false;
+        if (array_filter($units, fn($u) => !empty($u['def']['hard']))) return false;
+        // morgen schnelle Läufe → heute nichts Zusätzliches
+        $tomorrow = (new DateTimeImmutable($ctx['day']))->modify('+1 day')->format('Y-m-d');
+        foreach (ClubPlan::unitsForDay($tomorrow) as $u) if (!empty($u['def']['hard'])) return false;
+        return (int)$second['duration_min'] <= 45;
+    }
+
+    private static function clubYoga(array $ctx, string $focus, int $min): ?array
+    {
+        if (!empty($ctx['yoga']['done_today'])) return null;
+        return ['minutes' => $min, 'focus' => isset(Yoga::FOCUS[$focus]) ? $focus : 'football', 'note' => ''];
     }
 
     public static function sanitize(array $r): array

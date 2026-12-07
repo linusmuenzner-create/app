@@ -123,6 +123,11 @@
     $app.querySelectorAll('[data-href]').forEach((el) => el.addEventListener('click', () => { location.hash = el.dataset.href; }));
     const btn = document.getElementById('decideBtn');
     if (btn) btn.onclick = () => decide(d, btn);
+    const dv = document.getElementById('dutyVar');
+    if (dv) dv.onclick = async () => {
+      const done = D.spin(dv);
+      try { await D.post('club_variant', { id: Number(dv.dataset.unit), variant: dv.dataset.v }); D.toast(dv.dataset.v ? 'Leichtere Variante übernommen' : 'Normale Einheit'); renderToday(); } catch (e) { D.toast(e.message, 5000); done(); }
+    };
     const md = document.getElementById('manualDone');
     if (md) md.onclick = () => D.sheet(`<h2>Training erledigt</h2><p class="small secondary">Für Trainings ohne Uhr oder Lyfta. Die Bewertung ist dann gröber.</p><form id="mdf">
       <label class="field"><span>Was?</span><input name="activity" value="${esc((d.decision && (d.decision.focus || d.decision.kind)) || 'Training')}" maxlength="60"></label>
@@ -178,7 +183,7 @@
       <div class="card-head"><div class="card-title">${ico('target', 'sm')}${dec.train ? 'Plan für heute' : 'Heute ist Erholung'}</div><span class="tag">${esc(engine)}</span></div>
       <div class="plan-top">
         <div class="kind-ico ${k.cls}">${ico(k.icon)}</div>
-        <div><div class="small muted">${esc(dec.kind)}</div><div class="plan-title">${esc(dec.focus || dec.kind)}</div></div>
+        <div><div class="small muted">${esc(dec.kind)}</div><div class="plan-title">${esc(dec.focus || dec.kind)}</div>${puTag(det.plan_unit)}</div>
       </div>
       <div class="chips">
         ${dec.train ? `<span class="chip">${ico('gauge')}<b>${esc(dec.intensity)}</b></span>` : ''}
@@ -187,6 +192,9 @@
       </div>
       <p class="reason">${esc(dec.reasoning)}</p>
       ${warnings.map((w) => `<div class="warn">${ico('warn', 'sm')}<span>${esc(w)}</span></div>`).join('')}
+      ${d.is_today && det.health && det.health.unit_id ? `<div class="row" style="margin:8px 0 4px;gap:8px;flex-wrap:wrap">
+        <button class="btn sm" id="dutyVar" data-unit="${det.health.unit_id}" data-v="${(det.plan_unit && det.plan_unit.variant) === 'leicht' ? '' : 'leicht'}">${(det.plan_unit && det.plan_unit.variant) === 'leicht' ? 'Normale Einheit' : 'Leichtere Variante übernehmen'}</button>
+        <a class="btn sm ghost" href="#/training/verein">${ico('swap', 'sm')}Verschieben</a></div>` : ''}
       ${sessionList(session, d.is_today ? { day: d.day, nr: 1 } : null)}
       <div class="engine"><span>Aktualisiert ${esc(relTime(dec.updated_at))}</span>${d.is_today ? `<span>${d.regenerations_left}× neu planbar</span>` : ''}</div>
       ${d.is_today && hasLyfta && d.lyfta && d.lyfta.configured ? (pushed
@@ -198,13 +206,19 @@
     </section>${extras.map((x) => extraCard(d, x)).join('')}`;
   }
 
+  /** Kennzeichnung: Pflicht aus dem Vereinsplan (ruhiges Symbol, keine Emojis) */
+  function puTag(pu) {
+    if (!pu || pu.skipped) return '';
+    return `<a class="vp-tag ${pu.duty ? '' : 'own'}" href="#/training/verein" style="margin-top:4px">${pu.duty ? ico('shield', 'sm') + 'Pflicht · Vereinsplan' : 'Vereinsplan-Tag · eigene Routine'}</a>`;
+  }
+
   /** Weitere Einheit am selben Tag (z. B. Kraft morgens + Lauf abends) */
   function extraCard(d, x) {
     const k = KIND[x.kind] || { icon: 'pulse', cls: '' };
     return `<section class="card fade-in">
       <div class="card-head"><div class="card-title">${ico('target', 'sm')}Einheit ${x.nr}</div>${x.time ? `<span class="tag">${esc(x.time)}–${esc(x.end)}</span>` : ''}</div>
       <div class="plan-top"><div class="kind-ico ${k.cls}">${ico(k.icon)}</div>
-        <div><div class="small muted">${esc(x.kind)}</div><div class="plan-title">${esc(x.focus || x.kind)}</div></div></div>
+        <div><div class="small muted">${esc(x.kind)}</div><div class="plan-title">${esc(x.focus || x.kind)}</div>${puTag(x.plan_unit)}</div></div>
       <div class="chips">${x.train ? `<span class="chip">${ico('gauge')}<b>${esc(x.intensity)}</b></span>` : ''}${x.duration_min ? `<span class="chip">${ico('timer')}<b>${fmt(x.duration_min)} min</b></span>` : ''}</div>
       ${x.reasoning ? `<p class="reason">${esc(x.reasoning)}</p>` : ''}
       ${sessionList(x.session || [], d.is_today ? { day: d.day, nr: x.nr } : null)}

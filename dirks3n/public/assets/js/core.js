@@ -324,7 +324,7 @@
   function subnav(items, active) {
     return `<nav class="subnav">${items.map(([href, label]) => `<a href="${href}" class="${href === active ? 'on' : ''}">${esc(label)}</a>`).join('')}</nav>`;
   }
-  const TRAINING_NAV = [['#/training', 'Heute'], ['#/training/woche', 'Woche'], ['#/training/plan', 'Plan'], ['#/training/uebungen', 'Übungen'], ['#/training/verlauf', 'Verlauf'], ['#/yoga', 'Mobility']];
+  const TRAINING_NAV = [['#/training', 'Heute'], ['#/training/verein', 'Verein'], ['#/training/woche', 'Woche'], ['#/training/plan', 'Plan'], ['#/training/uebungen', 'Übungen'], ['#/training/verlauf', 'Verlauf'], ['#/yoga', 'Mobility']];
 
   // ------------------------------------------------------------------ Bildschirm anlassen (Yoga-Timer)
   let wakeLock = null;
