@@ -96,7 +96,11 @@ try {
             Http::json(todayPayload($day));
 
         case 'day_detail':
-            Http::json(Analysis::dayDetail(validDay($_GET['day'] ?? today())));
+            $dd = validDay($_GET['day'] ?? today());
+            $out = Analysis::dayDetail($dd);
+            $out['study_min'] = Aggregator::hasTable('d3_study_sessions') ? (int)round(StudyTrack::minutesOn($dd)) : null;
+            $out['nutrition'] = Nutrition::available() ? array_intersect_key(Nutrition::day($dd), array_flip(['kcal', 'protein', 'targets', 'entries'])) : null;
+            Http::json($out);
 
         // ------------------------------------------------------------ Statistik
         case 'stats':
@@ -900,6 +904,7 @@ function statsPayload(string $end, int $range): array
         $readiness[$r['day']] = $r['readiness'] !== null ? (int)$r['readiness'] : null;
     }
     $series['readiness'] = array_map(fn($day) => $readiness[$day] ?? null, $days);
+    $workouts = Analysis::trainings($start, $endD->modify('+1 day')->format('Y-m-d'));
 
     return [
         'range' => $range,
@@ -908,9 +913,10 @@ function statsPayload(string $end, int $range): array
         'days' => $days,
         'series' => $series,
         'summary' => $summary,
-        'workouts' => Analysis::trainings($start, $endD->modify('+1 day')->format('Y-m-d')),
+        'workouts' => $workouts,
         'correlations' => $range >= 14 ? Analysis::correlations($start, $end) : [],
         'anomalies' => Analysis::anomalies($end),
         'bests' => Analysis::bests($start, $end),
+        'overview' => StatsOverview::build($start, $end, $prevStart, $prevEnd, $days, $summary, $workouts),
     ];
 }

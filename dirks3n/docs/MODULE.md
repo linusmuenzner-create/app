@@ -189,3 +189,9 @@ Empfehlung: beide Einweg-Wege kombinieren. Importierte Termine werden nicht zur�
 - **core.js `figureAnim`** – eigene SVG-Animation der Strichfiguren (SMIL), still bei „Bewegung reduzieren“.
 - Fix: `Aggregator::recomputeDay` nutzt verschachtelbare Transaktionen (`Db::begin`).
 
+## Statistik (Update 5)
+- `private/src/StatsOverview.php`: baut den Überblick für die Statistik (Kacheln mit Vorzeitraum-Vergleich, Ziele hochgerechnet,
+  Tageswerte für Raster und Tageszusammenfassung, Lernen nach Untertest, Ernährung pro Tag, Erkenntnisse als Regeln – keine KI).
+- API `stats` liefert zusätzlich `overview`; `day_detail` liefert zusätzlich `study_min` und `nutrition`.
+- `public/assets/js/statistik.js`: Abschnitte über `#/statistik/<abschnitt>` (koerper, training, lernen, ernaehrung).
+

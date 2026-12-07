@@ -264,6 +264,15 @@ final class SelfTest
         $ch = TrainingHub::challenge();
         self::check('Training: 7 Tage, 3 Ringe, Level-Stufen, Challenge', count($wk['days']) === 7 && count($wk['rings']) === 3 && $lv['level'] === 2 && $ch['goal'] > 0,
             "Level {$lv['level']}, Challenge {$ch['label']} {$ch['goal']}");
+
+        // 18) Statistik-Überblick: Kacheln, Ziele, Tageswerte für jeden Tag
+        $e = today();
+        $st = now()->modify('-13 days')->format('Y-m-d');
+        $days = [];
+        for ($d = new DateTimeImmutable($st); $d->format('Y-m-d') <= $e; $d = $d->modify('+1 day')) $days[] = $d->format('Y-m-d');
+        $ov = StatsOverview::build($st, $e, now()->modify('-27 days')->format('Y-m-d'), now()->modify('-14 days')->format('Y-m-d'), $days, [], []);
+        self::check('Statistik: Überblick mit Kacheln, Zielen und 14 Tageswerten', count($ov['daily']) === 14 && count($ov['tiles']) >= 8 && count($ov['targets']) >= 3,
+            count($ov['tiles']) . ' Kacheln, ' . count($ov['targets']) . ' Ziele');
     }
 
     private static function fails(array $b): string

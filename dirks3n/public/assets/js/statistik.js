@@ -10,12 +10,20 @@
   const avgOf = (arr) => { const v = (arr || []).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const rolling = (arr, n) => arr.map((_, i) => avgOf(arr.slice(Math.max(0, i - n + 1), i + 1)));
 
-  async function renderStats() {
+  const SECTIONS = [['ueberblick', 'Überblick'], ['koerper', 'Körper'], ['training', 'Training'], ['lernen', 'Lernen'], ['ernaehrung', 'Ernährung']];
+  const CARD_SEC = { readiness: 'koerper', sleep: 'koerper', hrv: 'koerper', rhr: 'koerper', hr: 'koerper', steps: 'koerper', kcal: 'koerper', spo2: 'koerper', resp: 'koerper', temp: 'koerper', vo2: 'koerper', weight: 'koerper',
+    load: 'training', tmin: 'training', run: 'training', yoga: 'training' };
+
+  async function renderStats(args) {
+    if (Array.isArray(args)) state.statsTab = SECTIONS.some(([k]) => k === args[0]) ? args[0] : 'ueberblick';
+    const tab = state.statsTab || 'ueberblick';
     const custom = state.range === 0 && state.customRange;
     $app.innerHTML = `${topbar()}
       <header class="header fade-in"><div><div class="eyebrow" id="rangeLabel">&nbsp;</div><h1>Statistik<span class="accent">.</span></h1></div></header>
-      <div class="segment" role="group" aria-label="Zeitraum">${RANGES.map(([n, l]) => `<button data-range="${n}" aria-pressed="${state.range === n}">${l}</button>`).join('')}</div>
+      ${D.subnav(SECTIONS.map(([k, l]) => [k === 'ueberblick' ? '#/statistik' : '#/statistik/' + k, l]), tab === 'ueberblick' ? '#/statistik' : '#/statistik/' + tab)}
+      <div class="segment" role="group" aria-label="Zeitraum">${RANGES.map(([n, l]) => `<button data-range="${n}" aria-pressed="${(state.range ?? 30) === n}">${l}</button>`).join('')}</div>
       <div id="statsBody"><div class="skeleton"></div><div class="skeleton"></div></div>`;
+    const on = $app.querySelector('.subnav a.on'); if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' });
     $app.querySelectorAll('[data-range]').forEach((b) => b.addEventListener('click', () => {
       const n = Number(b.dataset.range);
       if (n === 0) return customSheet();
@@ -29,6 +37,7 @@
     const c = C();
     const weekly = s.range > 90;
     const g = weekly ? groupWeekly(s) : { labels: s.days.map(shortLabel), series: s.series, days: s.days };
+    const ov = s.overview || { tiles: [], targets: [], daily: [], insights: [], study: {}, food: {} };
 
     const cards = [
       { id: 'readiness', title: 'Bereitschaft', icon: 'gauge', unit: '/100', metric: 'readiness', type: 'line', dec: 0, hib: true, sumCustom: avgOf(s.series.readiness) },
@@ -41,38 +50,159 @@
       { id: 'load', title: 'Trainingsbelastung', icon: 'timer', unit: '/Tag', metric: 'training_load', type: 'bar', dec: 0, hib: null, zeroFill: true },
       { id: 'tmin', title: 'Trainingsminuten', icon: 'dumbbell', unit: 'min/Tag', metric: 'training_min', type: 'bar', dec: 0, hib: null, zeroFill: true },
       { id: 'run', title: 'Laufkilometer', icon: 'run', unit: 'km', metric: 'run_km', type: 'bar', dec: 1, hib: null, zeroFill: true, total: true },
-      { id: 'yoga', title: 'Yoga', icon: 'lotus', unit: 'min', metric: 'yoga_min', type: 'bar', dec: 0, hib: true, zeroFill: true, total: true },
+      { id: 'yoga', title: 'Mobility / Yoga', icon: 'lotus', unit: 'min', metric: 'yoga_min', type: 'bar', dec: 0, hib: true, zeroFill: true, total: true },
       { id: 'spo2', title: 'Sauerstoffsättigung', icon: 'drop', unit: '%', metric: 'spo2', type: 'line', dec: 1, hib: true },
       { id: 'resp', title: 'Atemfrequenz (Schlaf)', icon: 'lungs', unit: '/min', metric: 'resp_rate', type: 'line', dec: 1, hib: null },
       { id: 'temp', title: 'Hauttemperatur (Abw.)', icon: 'thermo', unit: '°C', metric: 'skin_temp', type: 'line', dec: 2, hib: null },
       { id: 'vo2', title: 'VO₂max (Cardio-Fitness)', icon: 'gauge', unit: 'ml/kg/min', metric: 'vo2max', type: 'line', dec: 1, hib: true },
       { id: 'weight', title: 'Gewicht', icon: 'scale', unit: 'kg', metric: 'weight', type: 'line', dec: 1, hib: null },
-    ];
+    ].filter((cd) => CARD_SEC[cd.id] === tab);
 
     const body = document.getElementById('statsBody');
-    body.innerHTML = insights(s) + cards.filter((cd) => hasData(g.series[cd.metric]) || ['readiness', 'sleep', 'hrv', 'rhr', 'steps'].includes(cd.id)).map((cd) => {
-      const sm = s.summary[cd.metric] || { avg: cd.sumCustom ?? null, prev_avg: null };
-      let avg = cd.total ? sm.sum : sm.avg;
-      let prev = cd.total ? null : sm.prev_avg;
-      if (cd.type === 'kcal' && s.summary.basal_kcal.avg != null) {
-        avg = (avg || 0) + s.summary.basal_kcal.avg;
-        prev = prev != null && s.summary.basal_kcal.prev_avg != null ? prev + s.summary.basal_kcal.prev_avg : null;
-      }
-      const scale = cd.scale || 1;
-      const mm = sm.min != null && !cd.total ? `<div class="stat-line"><span>min <b>${cd.type === 'sleep' ? hm(sm.min) : fmt(sm.min * scale, cd.dec)}</b> ${sm.min_day ? `(${esc(shortLabel(sm.min_day))})` : ''}</span><span>max <b>${cd.type === 'sleep' ? hm(sm.max) : fmt(sm.max * scale, cd.dec)}</b> ${sm.max_day ? `(${esc(shortLabel(sm.max_day))})` : ''}</span><span>${sm.count} Tage</span></div>` : '';
-      return `<section class="card fade-in">
-        <div class="chart-head">
-          <div><div class="card-title">${ico(cd.icon, 'sm')}${esc(cd.title)}</div>
-            <div class="big">${avg != null ? (cd.type === 'sleep' ? hm(avg) : fmt(avg * scale, cd.dec)) : '–'}<small>${esc(cd.unit)} ${cd.total ? 'gesamt' : 'Ø'}</small></div></div>
-          <div class="trend">${trendText(avg, prev, cd.hib, scale, cd.dec)}</div>
-        </div>
-        ${hasData(g.series[cd.metric]) ? `<div class="chart-box"><canvas id="ch-${cd.id}" aria-label="${esc(cd.title)} Diagramm" role="img"></canvas></div>${legendFor(cd, c)}${mm}${tableFor(cd, g)}` : '<div class="empty">Noch keine Daten in diesem Zeitraum</div>'}
-      </section>`;
-    }).join('') + correlations(s) + workoutList(s);
+    let html = '';
+    if (tab === 'ueberblick') html = overviewHtml(s, ov);
+    else if (tab === 'lernen') html = tilesHtml(ov, 'lernen') + studyHtml(ov);
+    else if (tab === 'ernaehrung') html = tilesHtml(ov, 'ernaehrung') + foodHtml(ov);
+    else {
+      html = tilesHtml(ov, tab) + cards.filter((cd) => hasData(g.series[cd.metric]) || ['readiness', 'sleep', 'hrv', 'rhr', 'steps', 'tmin'].includes(cd.id)).map((cd) => cardHtml(cd, s, g, c)).join('');
+      html += tab === 'koerper' ? correlations(s) : workoutList(s);
+    }
+    body.innerHTML = html;
 
+    if (tab === 'lernen') drawStudy(ov);
+    if (tab === 'ernaehrung') drawFood(ov);
     cards.forEach((cd) => { if (hasData(g.series[cd.metric])) drawChart(cd, g, weekly); });
     body.querySelectorAll('[data-w]').forEach((el) => el.addEventListener('click', () => { location.hash = '#/training/w/' + el.dataset.w; }));
     body.querySelectorAll('[data-day]').forEach((el) => el.addEventListener('click', () => { location.hash = '#/tag/' + el.dataset.day; }));
+    body.querySelectorAll('[data-sec]').forEach((el) => el.addEventListener('click', () => { location.hash = '#/statistik/' + el.dataset.sec; }));
+  }
+
+  // ------------------------------------------------------------------ Überblick
+  const tileVal = (t, v) => (v == null ? '–' : (t.fmt === 'hm' ? hm(v) : fmt(v, t.dec ?? 0)));
+  function delta(t) {
+    if (t.v == null || t.p == null || (t.p === 0 && t.v === 0)) return '<span class="ov-d muted">kein Vergleich</span>';
+    const d = t.v - t.p;
+    if (Math.abs(d) < (t.fmt === 'hm' ? 1 : Math.pow(10, -(t.dec ?? 0)))) return '<span class="ov-d muted">wie davor</span>';
+    const cls = t.hib == null ? '' : ((d > 0) === t.hib ? 'up' : 'down');
+    return `<span class="ov-d ${cls}">${d > 0 ? '+' : '−'}${t.fmt === 'hm' ? hm(Math.abs(d)) : fmt(Math.abs(d), t.dec ?? 0)} vs. davor</span>`;
+  }
+  function tilesHtml(ov, sec) {
+    const list = ov.tiles.filter((t) => !sec || t.sec === sec);
+    if (!list.length) return '';
+    return `<div class="ov-tiles fade-in">${list.map((t, i) => `<button class="ov-tile" ${!sec ? `data-sec="${t.sec}"` : ''} style="animation-delay:${i * 35}ms">
+      <span class="ov-l">${ico(t.icon, 'sm')}${esc(t.label)}</span><b class="num">${tileVal(t, t.v)}</b><span class="ov-u">${esc(t.unit)}</span>${delta(t)}</button>`).join('')}</div>`;
+  }
+  function daySummary(ov) {
+    const d = ov.daily[ov.daily.length - 1];
+    if (!d) return '';
+    const isToday = d.day === today();
+    const bits = [
+      ['Bereitschaft', d.readiness != null ? d.readiness : '–'],
+      ['Schlaf', d.sleep != null ? hm(d.sleep) + ' h' : '–'],
+      ['Training', d.train ? d.train + ' min' : '–'],
+      ['Mobility', d.mob ? d.mob + ' min' : '–'],
+      ['Lernen', d.study ? d.study + ' min' : '–'],
+      ['Essen (kcal)', d.kcal != null ? fmt(d.kcal) : '–'],
+    ];
+    return `<section class="card fade-in tap ov-sum" data-day="${d.day}"><div class="card-head"><div class="card-title">${ico('calendar', 'sm')}${isToday ? 'Heute' : esc(dayLabel(d.day, { weekday: 'long', day: 'numeric', month: 'short' }))} auf einen Blick</div><span class="tag">Details ${ico('next', 'sm')}</span></div>
+      <div class="mini-grid">${bits.map(([l, v]) => `<div><b>${esc(String(v))}</b><span>${l}</span></div>`).join('')}</div></section>`;
+  }
+  function targetsHtml(ov) {
+    if (!ov.targets.length) return '';
+    return `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('target', 'sm')}Ziele im Zeitraum</div><a class="tag" href="#/training/woche">Ziele ändern</a></div>
+      ${ov.targets.map((t) => { const pct = Math.min(100, Math.round((t.done / Math.max(1, t.goal)) * 100));
+        return `<div class="ov-goal"><div class="ov-goal-top"><span>${esc(t.label)}</span><b class="num">${fmt(t.done)} / ${fmt(t.goal)}${t.unit ? ' ' + esc(t.unit) : ''}</b></div><div class="pbar ${pct >= 100 ? 'ok' : ''}"><i style="width:${pct}%"></i></div></div>`; }).join('')}
+      <p class="small muted" style="margin:10px 0 0">Wochenziele auf den gewählten Zeitraum hochgerechnet.</p></section>`;
+  }
+  function heatHtml(ov) {
+    if (!ov.daily.length || ov.daily.length > 92) return '';
+    const max = Math.max(60, ...ov.daily.map((d) => d.train + d.mob + d.study));
+    const first = parseDay(ov.daily[0].day);
+    const pad = (first.getDay() + 6) % 7;
+    const cells = Array(pad).fill('<span class="hm-cell empty"></span>').concat(ov.daily.map((d) => {
+      const v = d.train + d.mob + d.study;
+      const lvl = v === 0 ? 0 : Math.min(4, 1 + Math.floor((v / max) * 4));
+      return `<button class="hm-cell l${lvl}" data-day="${d.day}" title="${esc(dayLabel(d.day, { day: 'numeric', month: 'short' }))}: ${v} min" aria-label="${esc(dayLabel(d.day, { day: 'numeric', month: 'long' }))}, ${d.train} min Training, ${d.mob} min Mobility, ${d.study} min Lernen">${parseDay(d.day).getDate()}</button>`;
+    }));
+    return `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('calendar', 'sm')}Aktive Tage</div><span class="tag">Tag antippen</span></div>
+      <div class="hm-wd">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((w) => `<span>${w}</span>`).join('')}</div>
+      <div class="hm-grid">${cells.join('')}</div>
+      <div class="legend"><span class="muted">Training + Mobility + Lernen:</span><span><i class="hm-cell l0"></i>nichts</span><span><i class="hm-cell l2"></i>etwas</span><span><i class="hm-cell l4"></i>viel</span></div></section>`;
+  }
+  function ovInsights(ov) {
+    if (!ov.insights.length) return '';
+    return `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('spark', 'sm')}Erkenntnisse</div></div><ul class="list">
+      ${ov.insights.map((x) => `<li ${x.day ? `class="tap" data-day="${x.day}"` : (['koerper', 'training', 'lernen', 'ernaehrung'].includes(x.sec) ? `class="tap" data-sec="${x.sec}"` : '')}>
+        <span class="badge-ico" style="color:${x.good === false ? 'var(--warning)' : (x.good ? 'var(--good)' : 'var(--text-secondary)')}">${ico(x.good === false ? 'warn' : 'check', 'sm')}</span><span class="grow">${esc(x.text)}</span></li>`).join('')}</ul></section>`;
+  }
+  function overviewHtml(s, ov) {
+    return daySummary(ov) + tilesHtml(ov, null) + ovInsights(ov) + targetsHtml(ov) + heatHtml(ov) + insights(s);
+  }
+
+  // ------------------------------------------------------------------ Lernen
+  function studyHtml(ov) {
+    if (!ov.study.available) return '<section class="card"><div class="empty">Lernen ist noch nicht eingerichtet</div></section>';
+    const subs = ov.study.subtests || [];
+    const max = Math.max(1, ...subs.map((x) => x.minutes));
+    return `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('book', 'sm')}Lernzeit pro Tag</div><span class="tag">${hm(ov.study.minutes)} h</span></div>
+        ${ov.study.minutes > 0 ? '<div class="chart-box"><canvas id="ch-study" role="img" aria-label="Lernzeit pro Tag"></canvas></div><div class="legend"><span class="muted">Balken antippen → Tagesdetails</span></div>' : '<div class="empty">In diesem Zeitraum noch nichts gelernt</div>'}</section>
+      ${subs.length ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('list', 'sm')}Nach Untertest</div></div>
+        ${subs.map((x) => `<div class="ov-goal"><div class="ov-goal-top"><span>${esc(x.label)}</span><b class="num">${hm(x.minutes)} h</b></div><div class="pbar"><i style="width:${Math.round((x.minutes / max) * 100)}%"></i></div></div>`).join('')}</section>` : ''}
+      <a class="btn block" href="#/lernen/auswertung">${ico('chart', 'sm')}Ausführliche Lern-Auswertung</a>`;
+  }
+  function drawStudy(ov) {
+    const el = document.getElementById('ch-study'); if (!el) return;
+    const c = C(); const o = D.baseOptions();
+    o.onClick = (evt, els, ch) => { const p = ch.getElementsAtEventForMode(evt, 'index', { intersect: false }, false); if (p.length) location.hash = '#/tag/' + ov.daily[p[0].index].day; };
+    o.plugins.tooltip.callbacks = { label: (ctx) => `${ctx.parsed.y} min` };
+    D.chart(el, { type: 'bar', data: { labels: ov.daily.map((d) => shortLabel(d.day)), datasets: [{ data: ov.daily.map((d) => d.study), backgroundColor: c.s1, borderRadius: 5, maxBarThickness: 18 }] }, options: o });
+  }
+
+  // ------------------------------------------------------------------ Ernährung
+  function foodHtml(ov) {
+    if (!ov.food.available) return '<section class="card"><div class="empty">Ernährung ist noch nicht eingerichtet</div></section>';
+    if (!ov.food.logged) return `<section class="card fade-in"><div class="empty">In diesem Zeitraum nichts erfasst</div><a class="btn block primary" href="#/essen">${ico('bowl', 'sm')}Essen eintragen</a></section>`;
+    const t = ov.food.targets;
+    return `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('bowl', 'sm')}Kalorien pro Tag</div><span class="tag">Ziel ${fmt(t.kcal)}</span></div><div class="chart-box"><canvas id="ch-fk" role="img" aria-label="Kalorien pro Tag"></canvas></div></section>
+      <section class="card fade-in"><div class="card-head"><div class="card-title">${ico('bowl', 'sm')}Eiweiß pro Tag</div><span class="tag">Ziel ${fmt(t.protein)} g</span></div><div class="chart-box"><canvas id="ch-fp" role="img" aria-label="Eiweiß pro Tag"></canvas></div>
+        <p class="small muted" style="margin:8px 0 0">${ov.food.logged} Tage erfasst. Leere Tage = nichts eingetragen (nicht 0 gegessen).</p></section>
+      <a class="btn block" href="#/essen">${ico('bowl', 'sm')}Zum Essen-Tagebuch</a>`;
+  }
+  function drawFood(ov) {
+    const c = C(); const t = ov.food.targets; if (!t) return;
+    const labels = ov.daily.map((d) => shortLabel(d.day));
+    const mk = (id, key, goal, col, unit) => {
+      const el = document.getElementById(id); if (!el) return;
+      const o = D.baseOptions();
+      o.onClick = (evt, els, ch) => { const p = ch.getElementsAtEventForMode(evt, 'index', { intersect: false }, false); if (p.length) location.hash = '#/tag/' + ov.daily[p[0].index].day; };
+      o.plugins.tooltip.filter = (it) => it.datasetIndex === 0;
+      o.plugins.tooltip.callbacks = { label: (ctx) => `${fmt(ctx.parsed.y)} ${unit} (Ziel ${fmt(goal)})` };
+      D.chart(el, { type: 'bar', data: { labels, datasets: [
+        { data: ov.daily.map((d) => d[key]), backgroundColor: key === 'kcal' ? col : ov.daily.map((d) => (d[key] != null && d[key] >= goal * 0.9 ? col : alpha(col, 0.45))), borderRadius: 5, maxBarThickness: 18, order: 2 },
+        { type: 'line', data: ov.daily.map(() => goal), borderColor: c.s4, borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0, order: 1 }] }, options: o });
+    };
+    mk('ch-fk', 'kcal', t.kcal, c.s2, 'kcal');
+    mk('ch-fp', 'protein', t.protein, c.s1, 'g');
+  }
+
+  function cardHtml(cd, s, g, c) {
+    const sm = s.summary[cd.metric] || { avg: cd.sumCustom ?? null, prev_avg: null };
+    let avg = cd.total ? sm.sum : sm.avg;
+    let prev = cd.total ? null : sm.prev_avg;
+    if (cd.type === 'kcal' && s.summary.basal_kcal.avg != null) {
+      avg = (avg || 0) + s.summary.basal_kcal.avg;
+      prev = prev != null && s.summary.basal_kcal.prev_avg != null ? prev + s.summary.basal_kcal.prev_avg : null;
+    }
+    const scale = cd.scale || 1;
+    const mm = sm.min != null && !cd.total ? `<div class="stat-line"><span>min <b>${cd.type === 'sleep' ? hm(sm.min) : fmt(sm.min * scale, cd.dec)}</b> ${sm.min_day ? `(${esc(shortLabel(sm.min_day))})` : ''}</span><span>max <b>${cd.type === 'sleep' ? hm(sm.max) : fmt(sm.max * scale, cd.dec)}</b> ${sm.max_day ? `(${esc(shortLabel(sm.max_day))})` : ''}</span><span>${sm.count} Tage</span></div>` : '';
+    return `<section class="card fade-in">
+      <div class="chart-head">
+        <div><div class="card-title">${ico(cd.icon, 'sm')}${esc(cd.title)}</div>
+          <div class="big">${avg != null ? (cd.type === 'sleep' ? hm(avg) : fmt(avg * scale, cd.dec)) : '–'}<small>${esc(cd.unit)} ${cd.total ? 'gesamt' : 'Ø'}</small></div></div>
+        <div class="trend">${trendText(avg, prev, cd.hib, scale, cd.dec)}</div>
+      </div>
+      ${hasData(g.series[cd.metric]) ? `<div class="chart-box"><canvas id="ch-${cd.id}" aria-label="${esc(cd.title)} Diagramm" role="img"></canvas></div>${legendFor(cd, c)}${mm}${tableFor(cd, g)}` : '<div class="empty">Noch keine Daten in diesem Zeitraum</div>'}
+    </section>`;
   }
 
   function customSheet() {
@@ -264,6 +394,8 @@
         ${v.spo2 != null ? `<div><b>${fmt(v.spo2, 1)} %</b><span>SpO₂</span></div>` : ''}
         ${v.resp_rate != null ? `<div><b>${fmt(v.resp_rate, 1)}</b><span>Atemzüge/min</span></div>` : ''}
         ${v.skin_temp != null ? `<div><b>${signed(v.skin_temp, 1)} °</b><span>Hauttemp.</span></div>` : ''}
+        ${d.study_min ? `<div><b>${d.study_min} min</b><span>Gelernt</span></div>` : ''}
+        ${d.nutrition && d.nutrition.kcal ? `<div><b>${fmt(d.nutrition.kcal)}</b><span>gegessen kcal</span></div><div><b>${fmt(d.nutrition.protein)} g</b><span>Eiweiß (Ziel ${fmt(d.nutrition.targets.protein)})</span></div>` : ''}
       </div>
 
       ${sl.length ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('moon', 'sm')}Schlafphasen</div><span class="tag">${v.sleep_min ? hm(v.sleep_min) + ' h' : ''}</span></div>${hyp}

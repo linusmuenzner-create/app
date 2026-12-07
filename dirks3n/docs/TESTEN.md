@@ -242,6 +242,21 @@ Training → **Mobility**, oben „Heute · Programme · Bibliothek · Tests“:
    „Leichter“ / „Nächste Stufe“. Die nächste Stufe ist frei, wenn du die vorige 3-mal gehalten hast.
 4. **Tests:** Beweglichkeit messen (monatlich), Diagramm „Fortschritt seit der ersten Messung“ und letzte Einheiten.
 
+## 22. Statistik – Update 5, Schritt 8
+
+**Automatisch:** Selbsttest → **43/43** (neu: Statistik-Überblick mit Kacheln, Zielen und Tageswerten).
+
+Statistik-Tab, oben „Überblick · Körper · Training · Lernen · Ernährung“, darunter der Zeitraum (Woche bis Eigener):
+1. **Überblick:** „Heute auf einen Blick“ (antippen → Tagesdetails), Kacheln mit Vergleich zum gleich langen Zeitraum davor
+   (grün = besser, orange = schlechter), Kachel antippen → passender Abschnitt.
+2. **Erkenntnisse:** kurze Sätze aus deinen Daten (ohne KI), z. B. „Du hast 1,5 h mehr gelernt als davor“.
+3. **Ziele im Zeitraum:** deine Wochenziele (Training-Tab) auf den Zeitraum hochgerechnet, plus Lernplan und Eiweißziel.
+4. **Aktive Tage:** Kalender-Raster, je dunkler desto mehr Training + Mobility + Lernen. Tag antippen → Tagesdetails.
+5. **Körper / Training:** die bekannten Diagramme (Balken/Punkt antippen → Tag). **Lernen:** Minuten pro Tag und nach Untertest.
+   **Ernährung:** Kalorien und Eiweiß pro Tag mit gestrichelter Ziellinie (leere Tage = nichts eingetragen).
+6. **Tagesdetails** zeigen jetzt auch Lernminuten und Gegessenes (kcal, Eiweiß).
+7. Fortschrittsbalken in Training und Ernährung sind jetzt sichtbar (die Farbe fehlte vorher).
+
 ## Wenn etwas nicht klappt
 - Fehlertexte stehen in `private/logs/app.log` und `private/logs/php-error.log` (per FTP herunterladen).
 - Schick mir die letzten Zeilen (ohne Passwörter/Tokens/Schlüssel).
