@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.D3;
-  const { $app, state, esc, fmt, toast, api, post, spin, ico, topbar, relTime, goalList, setTheme } = D;
+  const { $app, state, esc, fmt, toast, api, post, spin, ico, topbar, relTime, goalList, setTheme, sheet, closeSheet } = D;
 
   function fitbitCard(g) {
     if (!g.configured) {
@@ -82,7 +82,8 @@
       <div class="segment" style="margin:0">${[['100', '1–100'], ['10', '1–10']].map(([k, l]) => `<button data-scale="${k}" aria-pressed="${String(D.scale()) === k}">${l}</button>`).join('')}</div></section>`;
   }
 
-  async function renderSettings() {
+  async function renderSettings(args = []) {
+    if (args[0] === 'prioritaeten') return renderPriorities();
     $app.innerHTML = topbar() + '<div class="skeleton"></div><div class="skeleton"></div>';
     const s = await api('settings');
     const p = s.profile;
@@ -109,6 +110,7 @@
 
       ${pushCard(s.push)}
       ${themeCard()}
+      <a class="card tap" href="#/profil/prioritaeten" style="display:flex;gap:12px;align-items:center;color:inherit;font-weight:inherit">${ico('swap')}<span style="flex:1"><b>Prioritäten</b><br><span class="small secondary">Was gewinnt, wenn sich Termine, Lernen, Training und Arbeit überschneiden?</span></span>${ico('next', 'sm')}</a>
       <a class="card tap" href="#/gewohnheiten" style="display:flex;gap:12px;align-items:center;color:inherit;font-weight:inherit">${ico('habit')}<span style="flex:1"><b>Gewohnheiten verwalten</b><br><span class="small secondary">Anlegen, Erinnerungen, Monatsberichte</span></span>${ico('next', 'sm')}</a>
 
       <form id="profileForm">
@@ -153,6 +155,7 @@
         </dl>
       </section>
       <section class="card" id="safetyBox"><div class="card-head"><div class="card-title">${ico('shield', 'sm')}Sicherung & Selbsttest</div></div><div class="skeleton" style="height:60px;margin:0"></div></section>
+      <button class="btn ghost block" id="pwChange" style="margin-bottom:8px">${ico('lock', 'sm')}Passwort ändern</button>
       <button class="btn ghost block" id="logout">${ico('logout', 'sm')}Abmelden</button>`;
 
     athleteCard();
@@ -160,6 +163,16 @@
     const tokenText = 'Bearer ' + s.ingest_token;
     document.getElementById('showToken').onclick = () => { document.getElementById('tokenBox').textContent = tokenText; };
     document.getElementById('copyToken').onclick = async () => { try { await navigator.clipboard.writeText(tokenText); toast('Kopiert'); } catch (e) { document.getElementById('tokenBox').textContent = tokenText; toast('Bitte manuell kopieren'); } };
+    document.getElementById('pwChange').onclick = () => sheet(`<h2>Passwort ändern</h2><form id="pwf">
+      <label class="field"><span>Aktuelles Passwort</span><input type="password" name="current" autocomplete="current-password" required></label>
+      <label class="field"><span>Neues Passwort (mind. 10 Zeichen)</span><input type="password" name="new" autocomplete="new-password" minlength="10" required></label>
+      <label class="field"><span>Neues Passwort wiederholen</span><input type="password" name="new2" autocomplete="new-password" minlength="10" required></label>
+      <p class="small muted">Danach sind andere Geräte abgemeldet und müssen sich neu anmelden.</p><button class="btn primary block">Ändern</button></form>`, (el) => {
+      el.querySelector('#pwf').addEventListener('submit', async (e) => { e.preventDefault(); const f = e.target;
+        if (f.new.value !== f.new2.value) { toast('Die beiden neuen Passwörter sind nicht gleich.'); return; }
+        const done = spin(f.querySelector('button'), 'Ändere …');
+        try { const r = await post('password_change', { current: f.current.value, new: f.new.value }); if (r.csrf) state.csrf = r.csrf; closeSheet(); toast('Passwort geändert'); } catch (ex) { toast(ex.message, 6000); done(); } });
+    });
     document.getElementById('logout').onclick = async () => { await post('logout'); state.day = null; D.renderLogin(); };
     document.getElementById('fbEdit').onclick = () => D.footballSheet(fb || undefined, renderSettings);
     document.getElementById('calSync').onclick = async (e) => { const done = spin(e.currentTarget); try { await saveSettings(); const r = await post('calendar_sync'); toast(r.message, 4500); } catch (ex) { toast(ex.message, 5000); } done(); };
@@ -273,6 +286,40 @@
       <section class="card">${d.items.length ? `<ul class="list">${d.items.map((n) => `<li class="${n.url ? 'tap' : ''}" data-url="${esc(n.url)}"><span class="badge-ico">${ico(KICON[n.kind] || 'bell', 'sm')}</span>
         <span class="grow">${n.read ? '' : '<span class="dot"></span>'}<b>${esc(n.title)}</b>${n.body ? `<div class="small secondary">${esc(n.body)}</div>` : ''}<div class="small muted">${esc(relTime(n.created_at))}</div></span>${n.url ? ico('next', 'sm chev') : ''}</li>`).join('')}</ul>` : '<div class="empty">Keine Mitteilungen</div>'}</section>`;
     $app.querySelectorAll('[data-url]').forEach((el) => el.addEventListener('click', () => { if (el.dataset.url) location.hash = el.dataset.url.replace(/^#?/, '#').replace('##', '#'); }));
+  }
+
+  /** Prioritäten: ziehen oder Pfeile – oben gewinnt bei Überschneidungen */
+  async function renderPriorities() {
+    $app.innerHTML = topbar() + '<div class="skeleton"></div>';
+    const d = await api('priorities');
+    let order = d.order.slice();
+    const CC = { termine: 'termin', lernen: 'lernen', training: 'sport', arbeit: 'arbeit' };
+    const CCV = { termine: '--c-event', lernen: '--c-learn', training: '--c-train', arbeit: '--c-work' };
+    const HELP = { termine: 'Arzt, Schule, Privates aus dem Kalender', lernen: 'Lerneinheiten aus dem TMS-Plan', training: 'Geplante Trainings (Fußball-Termine bleiben immer fest)', arbeit: 'Schichten und Arbeitszeiten' };
+    const draw = () => {
+      $app.innerHTML = `${topbar()}<a class="backlink" href="#/profil">${ico('prev', 'sm')}Profil</a>
+        <header class="header" style="margin-top:4px"><div><div class="eyebrow">Einstellungen</div><h1>Prioritäten<span class="accent">.</span></h1></div></header>
+        <p class="small secondary">Oben = wichtiger. Überschneiden sich zwei Dinge, gewinnt das obere. Das untere wird zuerst gekürzt (Lernen mindestens 25 min), dann in die nächste Lücke am selben Tag, dann auf den nächsten Tag geschoben – sonst landet es in der Liste „Konflikte“. Jede automatische Verschiebung kannst du mit einem Tipp zurücknehmen. Einträge, die du als „fix“ markierst, werden nie verschoben.</p>
+        <ul class="prio-list" id="pl">${order.map((k, i) => `<li data-k="${k}" style="--cc:var(${CCV[k]})"><span class="nr">${i + 1}</span><span class="grip" aria-hidden="true">⋮⋮</span><span class="grow"><b>${esc(d.groups[k])}</b><div class="small secondary">${esc(HELP[k])}</div></span>
+          <button class="iconbtn" data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="nach oben">${ico('up', 'sm')}</button><button class="iconbtn" data-down="${i}" ${i === order.length - 1 ? 'disabled' : ''} aria-label="nach unten">${ico('down', 'sm')}</button></li>`).join('')}</ul>
+        <button class="btn primary block" id="psave" style="margin-top:14px">Speichern</button>`;
+      $app.querySelectorAll('[data-up]').forEach((b) => b.addEventListener('click', () => { const i = Number(b.dataset.up); [order[i - 1], order[i]] = [order[i], order[i - 1]]; draw(); }));
+      $app.querySelectorAll('[data-down]').forEach((b) => b.addEventListener('click', () => { const i = Number(b.dataset.down); [order[i + 1], order[i]] = [order[i], order[i + 1]]; draw(); }));
+      // Ziehen mit Finger oder Maus
+      const list = document.getElementById('pl');
+      list.querySelectorAll('.grip').forEach((g) => g.addEventListener('pointerdown', (e) => {
+        const li = g.closest('li'); const items = [...list.children]; const h = li.offsetHeight + 8; const y0 = e.clientY; let from = items.indexOf(li); let to = from;
+        li.classList.add('drag'); g.setPointerCapture(e.pointerId);
+        const move = (ev) => { const dy = ev.clientY - y0; li.style.transform = `translateY(${dy}px)`; to = Math.max(0, Math.min(items.length - 1, from + Math.round(dy / h)));
+          items.forEach((x, k) => { if (x === li) return; let sh = 0; if (from < to && k > from && k <= to) sh = -h; if (from > to && k < from && k >= to) sh = h; x.style.transform = sh ? `translateY(${sh}px)` : ''; x.style.transition = 'transform .15s'; }); };
+        const up = () => { g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up);
+          const k = order.splice(from, 1)[0]; order.splice(to, 0, k); draw(); };
+        g.addEventListener('pointermove', move); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+      }));
+      document.getElementById('psave').onclick = async (e) => { const done = spin(e.currentTarget, 'Speichere …');
+        try { const r = await post('priorities', { order }); order = r.order; toast('Gespeichert – der Lernplan richtet sich danach'); } catch (ex) { toast(ex.message, 6000); } done(); };
+    };
+    draw();
   }
 
   D.register('profil', renderSettings);

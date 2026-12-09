@@ -377,6 +377,7 @@ final class PlacementTest
             Db::rollBack();
             throw $e;
         }
+        TmsPlan::markDirty('Einstufungstest ausgewertet');
         return self::result($id);
     }
 

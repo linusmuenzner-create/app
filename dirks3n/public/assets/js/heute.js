@@ -248,10 +248,21 @@
 
   /** Lernen heute: bis der neue Lernplan steht nur der Hinweis auf den Einstufungstest */
   function studyCard(d) {
-    const pt = d.study && d.study.pt;
-    if (!pt || !pt.available || !d.is_today || pt.done_id) return '';
-    if (pt.open_id) return `<a class="banner" href="#/einstufung">${ico('play')}<div class="grow"><b>Einstufungstest läuft</b><br><span class="small secondary">Weitermachen – die Zeit läuft.</span></div>${ico('next', 'sm')}</a>`;
-    return `<a class="banner" href="#/einstufung">${ico('flag')}<div class="grow"><b>Einstufungstest (90 min)</b><br><span class="small secondary">Bis 14.12. machen – danach startet dein Lernplan.</span></div>${ico('next', 'sm')}</a>`;
+    const st = d.study;
+    if (!st || !d.is_today) return '';
+    const pt = st.pt;
+    let out = '';
+    if (pt && pt.available && !pt.done_id) {
+      out += pt.open_id ? `<a class="banner" href="#/einstufung">${ico('play')}<div class="grow"><b>Einstufungstest läuft</b><br><span class="small secondary">Weitermachen – die Zeit läuft.</span></div>${ico('next', 'sm')}</a>`
+        : `<a class="banner" href="#/einstufung">${ico('flag')}<div class="grow"><b>Einstufungstest (90 min)</b><br><span class="small secondary">Bis 14.12. machen – danach richtet sich dein Lernplan danach.</span></div>${ico('next', 'sm')}</a>`;
+    }
+    const ss = (st.sessions || []).filter((s) => s.kind !== 'pause' && s.status !== 'verpasst');
+    if (ss.length) {
+      const open = ss.filter((s) => s.status === 'geplant');
+      out += `<section class="card fade-in" style="--area:var(--c-learn)"><div class="card-head"><div class="card-title">${ico('book', 'sm')}Lernen heute</div><span class="tag">${ss.length - open.length}/${ss.length} erledigt</span></div>
+        ${ss.slice(0, 4).map((s) => D.sessRow ? D.sessRow(s) : '').join('')}${ss.length > 4 ? `<a class="small" href="#/lernen">+${ss.length - 4} weitere</a>` : ''}</section>`;
+    }
+    return out;
   }
 
   function yogaCard(d) {

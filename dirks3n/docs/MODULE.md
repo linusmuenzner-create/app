@@ -95,11 +95,17 @@ Oben rechts: Glocke = Mitteilungen, Person = Profil.
 ## Lernen (TMSnat) – 6. Tab (Neuaufbau ab Update 9)
 - Der alte Lernbereich (Update 4–7) ist im Archiv: Tabellen `d3_alt_study_*`, Einstellung `alt_study`. Nichts gelöscht.
 - **Tms.php** – Format (7 Untertests, 156 Aufgaben), Ziel/Testtag (Einstellung `tms`), Fehler-Speicher `d3_tms_mistakes`.
-- **lernen.js** – vorerst Einstufungstest-Karte, Lernplan-Hinweis, Fehler-Log. **wochenplan.js** – Sonntags-Planung.
+- **TmsStoff.php** + `private/data/tms_stoff.php` – Bücher, Kapitel, Abschnitte, Simulationen mit Seiten (Prüfansicht „Stoff“).
+- **TmsScore.php** – Zuordnung Einstufungsaufgaben → Abschnitte, Trefferquote je Untertest/Kapitel, Lernbedarf, Ampel, Prognose.
+- **TmsPlan.php** – regelbasierter Lernplan (Phasen A/B/C, Zwischentests, Generalproben, Puffer, Prioritäten, Konflikte, Verschiebungen mit Rückgängig).
+- **TmsCards.php** – Analyse-Prompt, JSON-Import aus dem Claude-Chat, Karten/Fragen, SM-2, Tests (Übung, Zwischentest, Boss).
+- **TmsGame.php** – XP, Level, Serie mit Joker, Abzeichen. **TmsStats.php** – Zahlen für die Lern-Statistik.
+- **Priority.php** – Reihenfolge Termine/Lernen/Training/Arbeit, „fix“.
+- **lernen.js** (Dashboard, Einheit, Import, Woche, Stoff, Stärken, Einstellungen), **karten.js** (Modi, Tests), **lernstat.js** (Statistik), **wochenplan.js** (Sonntag + Lern-Check-in).
 - Grundsatz: keine bezahlten KI-Aufrufe im Lernbereich. Details: [UPDATE9.md](UPDATE9.md).
 
 ## Sonntags-Planung
-- Termine frei eintippen → KI erkennt sie → Lernstunden → Vorschau (Termine, Lernen, Training, Yoga, Gewohnheiten) → Bestätigen → Kalender.
+- Lern-Check-in (Rückblick, schwere Abschnitte, Lernzeit) → Termine frei eintippen → KI erkennt sie → Vorschau (Termine, Lernen, Training, Yoga, Gewohnheiten) → Bestätigen → Kalender.
 - Änderungen danach über den Coach (zeigt Alt/Neu).
 
 ## Trainingsbewertung – doppelt geprüft

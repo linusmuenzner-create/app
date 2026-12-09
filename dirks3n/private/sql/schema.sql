@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS d3_calendar_events (
   repeat_until  DATE      NULL,
   reminder_min  INT       NULL,                      -- Erinnerung x Minuten vorher (NULL = keine)
   travel_min    INT       NOT NULL DEFAULT 0,        -- Wegzeit vorher (Minuten)
+  fixed         TINYINT(1) NOT NULL DEFAULT 0,       -- 1 = wird nie automatisch verschoben (Update 9)
   created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_event (origin, uid, start_at),
@@ -614,4 +615,193 @@ CREATE TABLE IF NOT EXISTS d3_tms_mistakes (
   created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_run (source, run_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ================= Update 9: Lernbereich TMSnat (Stoff, Plan, Karten, Fragen, Tests, XP)
+-- Stoff: Bücher, Kapitel, Abschnitte, Simulationen, Einleitungen (Seed aus private/data/tms_stoff.php, in der Prüfansicht änderbar)
+CREATE TABLE IF NOT EXISTS d3_tms_units (
+  id            INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  kind          VARCHAR(12)  NOT NULL,                 -- hinweise | abschnitt | einleitung | simulation
+  subtest       VARCHAR(5)   NOT NULL,
+  book          VARCHAR(10)  NOT NULL,                 -- bio | chemie | physik | mathe | mng | qfp | fl | tv | dt | aps
+  chapter       VARCHAR(10)  NOT NULL DEFAULT '',
+  chapter_title VARCHAR(120) NOT NULL DEFAULT '',
+  code          VARCHAR(12)  NOT NULL,                 -- z. B. 4.6, S3, E, H
+  title         VARCHAR(160) NOT NULL DEFAULT '',
+  page_from     SMALLINT     NULL,
+  page_to       SMALLINT     NULL,
+  est_end       TINYINT(1)   NOT NULL DEFAULT 0,       -- Ende geschätzt (Quelle sagte „Ende?“)
+  sim_no        SMALLINT     NULL,
+  sol_page      SMALLINT     NULL,
+  extra_json    TEXT         NULL,
+  reserved      TINYINT(1)   NOT NULL DEFAULT 0,       -- für die Generalproben (Phase C) reserviert
+  sort          INT          NOT NULL DEFAULT 0,
+  pages_done_to SMALLINT     NULL,                     -- bis zu dieser Seite gelesen
+  done          TINYINT(1)   NOT NULL DEFAULT 0,
+  done_at       DATETIME     NULL,
+  hard          TINYINT(1)   NOT NULL DEFAULT 0,       -- im Sonntags-Check-in als schwer markiert
+  updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_unit (book, code),
+  KEY idx_kind (kind, subtest)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Lernplan: einzelne Einheiten Tag für Tag
+CREATE TABLE IF NOT EXISTS d3_tms_sessions (
+  id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  day         DATE         NOT NULL,
+  start_time  TIME         NULL,
+  minutes     SMALLINT     NOT NULL,
+  kind        VARCHAR(14)  NOT NULL,
+  unit_id     INT UNSIGNED NULL,
+  subtest     VARCHAR(5)   NOT NULL DEFAULT '',
+  book        VARCHAR(10)  NOT NULL DEFAULT '',
+  title       VARCHAR(200) NOT NULL DEFAULT '',
+  detail      VARCHAR(600) NOT NULL DEFAULT '',
+  page_from   SMALLINT     NULL,
+  page_to     SMALLINT     NULL,
+  ref_json    TEXT         NULL,
+  phase       CHAR(1)      NOT NULL DEFAULT 'A',
+  plan_key    VARCHAR(60)  NOT NULL DEFAULT '',
+  status      VARCHAR(10)  NOT NULL DEFAULT 'geplant', -- geplant | erledigt | verpasst
+  fix         TINYINT(1)   NOT NULL DEFAULT 0,
+  started_at  DATETIME     NULL,
+  done_at     DATETIME     NULL,
+  used_min    SMALLINT     NULL,
+  import_done TINYINT(1)   NOT NULL DEFAULT 0,
+  result_json TEXT         NULL,
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_day (day, status),
+  KEY idx_unit (unit_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Automatische Verschiebungen (mit Rückgängig)
+CREATE TABLE IF NOT EXISTS d3_tms_moves (
+  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  item_type  VARCHAR(10)  NOT NULL,                    -- lernen | training
+  title      VARCHAR(200) NOT NULL DEFAULT '',
+  from_json  TEXT         NOT NULL,
+  to_json    TEXT         NOT NULL,
+  reason     VARCHAR(200) NOT NULL DEFAULT '',
+  undo_json  TEXT         NULL,
+  seen       TINYINT(1)   NOT NULL DEFAULT 0,
+  undone_at  DATETIME     NULL,
+  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Simulationen: Ergebnis (richtig von X, Zeit, falsche Nummern)
+CREATE TABLE IF NOT EXISTS d3_tms_sims (
+  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  session_id INT UNSIGNED NULL,
+  unit_id    INT UNSIGNED NULL,
+  subtest    VARCHAR(5)   NOT NULL,
+  sim_no     SMALLINT     NULL,
+  correct    SMALLINT     NOT NULL,
+  total      SMALLINT     NOT NULL,
+  seconds    INT          NOT NULL DEFAULT 0,
+  wrong_json TEXT         NULL,
+  hardest    VARCHAR(120) NOT NULL DEFAULT '',
+  context    VARCHAR(12)  NOT NULL DEFAULT 'uebung',  -- uebung | generalprobe
+  day        DATE         NOT NULL,
+  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_sub (subtest, day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Lernfragen (aus deinem Claude-Chat importiert) – werden nie automatisch gelöscht
+CREATE TABLE IF NOT EXISTS d3_tms_questions (
+  id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  unit_id     INT UNSIGNED NULL,
+  book        VARCHAR(10)  NOT NULL,
+  chapter     VARCHAR(10)  NOT NULL DEFAULT '',
+  typ         VARCHAR(8)   NOT NULL,                   -- mc | frei | rechnen
+  frage       TEXT         NOT NULL,
+  optionen_json TEXT       NULL,
+  loesung     TEXT         NOT NULL,
+  erklaerung  TEXT         NULL,
+  norm        VARCHAR(190) NOT NULL DEFAULT '',
+  difficult   TINYINT(1)   NOT NULL DEFAULT 0,
+  flagged     TINYINT(1)   NOT NULL DEFAULT 0,          -- „falsch generiert“ gemeldet
+  ef          DOUBLE       NOT NULL DEFAULT 2.5,
+  interval_d  SMALLINT     NOT NULL DEFAULT 0,
+  reps        SMALLINT     NOT NULL DEFAULT 0,
+  due         DATE         NULL,
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_book (book, chapter),
+  KEY idx_norm (book, norm)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Karteikarten (SM-2) – werden nie automatisch gelöscht
+CREATE TABLE IF NOT EXISTS d3_tms_cards (
+  id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  unit_id     INT UNSIGNED NULL,
+  book        VARCHAR(10)  NOT NULL,
+  chapter     VARCHAR(10)  NOT NULL DEFAULT '',
+  art         VARCHAR(8)   NOT NULL DEFAULT 'begriff',  -- begriff | formel | regel
+  vorne       TEXT         NOT NULL,
+  hinten      TEXT         NOT NULL,
+  norm        VARCHAR(190) NOT NULL DEFAULT '',
+  difficult   TINYINT(1)   NOT NULL DEFAULT 0,
+  flagged     TINYINT(1)   NOT NULL DEFAULT 0,
+  ef          DOUBLE       NOT NULL DEFAULT 2.5,
+  interval_d  SMALLINT     NOT NULL DEFAULT 0,
+  reps        SMALLINT     NOT NULL DEFAULT 0,
+  lapses      SMALLINT     NOT NULL DEFAULT 0,
+  due         DATE         NULL,
+  last_review DATETIME     NULL,
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_due (due),
+  KEY idx_book (book, chapter),
+  KEY idx_norm (book, norm)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Jede Antwort (Karten, Fragen, Zwischentest, Boss) – für Ampel, Statistik, Fehleranalyse
+CREATE TABLE IF NOT EXISTS d3_tms_answers (
+  id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  item_type  CHAR(1)      NOT NULL,                     -- q = Frage, c = Karte
+  item_id    INT UNSIGNED NOT NULL,
+  book       VARCHAR(10)  NOT NULL DEFAULT '',
+  chapter    VARCHAR(10)  NOT NULL DEFAULT '',
+  correct    TINYINT(1)   NOT NULL,
+  grade      TINYINT      NULL,
+  mode       VARCHAR(12)  NOT NULL DEFAULT '',
+  ms         INT          NULL,
+  ref_id     INT UNSIGNED NULL,                         -- Zwischentest/Boss
+  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_item (item_type, item_id),
+  KEY idx_created (created_at),
+  KEY idx_book (book, chapter)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Zwischentests und Wochen-Boss
+CREATE TABLE IF NOT EXISTS d3_tms_quizzes (
+  id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  kind        VARCHAR(12)  NOT NULL,                    -- zwischentest | boss | uebung
+  session_id  INT UNSIGNED NULL,
+  status      VARCHAR(10)  NOT NULL DEFAULT 'offen',    -- offen | fertig
+  items_json  MEDIUMTEXT   NOT NULL,
+  result_json MEDIUMTEXT   NULL,
+  started_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  finished_at DATETIME     NULL,
+  PRIMARY KEY (id),
+  KEY idx_kind (kind, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Motivation: XP-Ereignisse (jede Sache zählt nur einmal)
+CREATE TABLE IF NOT EXISTS d3_tms_xp (
+  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  day        DATE         NOT NULL,
+  kind       VARCHAR(20)  NOT NULL,
+  ref        VARCHAR(60)  NOT NULL,
+  xp         SMALLINT     NOT NULL,
+  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_xp (kind, ref),
+  KEY idx_day (day)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

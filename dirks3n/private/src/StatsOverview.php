@@ -93,16 +93,14 @@ final class StatsOverview
 
     private static function study(string $start, string $end): array
     {
-        if (!Aggregator::hasTable('d3_study_sessions')) return ['available' => false, 'minutes' => 0, 'days_active' => 0, 'by_day' => [], 'subtests' => [], 'plan' => 0];
-        $to = (new DateTimeImmutable($end))->modify('+1 day')->format('Y-m-d');
+        if (!Aggregator::hasTable('d3_tms_sessions')) return ['available' => false, 'minutes' => 0, 'days_active' => 0, 'by_day' => [], 'subtests' => [], 'plan' => 0];
         $by = [];
-        foreach (Db::all('SELECT DATE(started_at) d, SUM(minutes) m FROM d3_study_sessions WHERE started_at >= ? AND started_at < ? GROUP BY DATE(started_at)', ["$start 00:00:00", "$to 00:00:00"]) as $r) $by[$r['d']] = (float)$r['m'];
+        foreach (Db::all("SELECT day d, SUM(COALESCE(used_min, minutes)) m FROM d3_tms_sessions WHERE status = 'erledigt' AND day >= ? AND day <= ? GROUP BY day", [$start, $end]) as $r) $by[$r['d']] = (float)$r['m'];
         $subs = [];
-        foreach (Db::all("SELECT COALESCE(NULLIF(subtest,''),'sonst') s, SUM(minutes) m FROM d3_study_sessions WHERE started_at >= ? AND started_at < ? GROUP BY s ORDER BY m DESC", ["$start 00:00:00", "$to 00:00:00"]) as $r) {
+        foreach (Db::all("SELECT COALESCE(NULLIF(subtest,''),'sonst') s, SUM(COALESCE(used_min, minutes)) m FROM d3_tms_sessions WHERE status = 'erledigt' AND day >= ? AND day <= ? GROUP BY s ORDER BY m DESC", [$start, $end]) as $r) {
             $subs[] = ['key' => $r['s'], 'label' => self::subName((string)$r['s']), 'minutes' => (int)round((float)$r['m'])];
         }
-        $plan = Aggregator::hasTable('d3_study_blocks')
-            ? (int)Db::value("SELECT COALESCE(SUM(minutes),0) FROM d3_study_blocks WHERE day >= ? AND day <= ? AND day <= ? AND status <> 'ausgelassen'", [$start, $end, today()]) : 0;
+        $plan = (int)Db::value("SELECT COALESCE(SUM(minutes),0) FROM d3_tms_sessions WHERE day >= ? AND day <= ? AND day <= ?", [$start, $end, today()]);
         return ['available' => true, 'minutes' => (float)array_sum($by), 'days_active' => count(array_filter($by, fn($m) => $m >= 15)), 'by_day' => $by, 'subtests' => $subs, 'plan' => $plan];
     }
 

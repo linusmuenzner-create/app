@@ -8,9 +8,9 @@ declare(strict_types=1);
  */
 final class Migrate
 {
-    public const LATEST = 7;
+    public const LATEST = 8;
     /** Name der Sicherung vor dem jeweils neuesten Umbau */
-    private const BACKUP_LABEL = [7 => 'vor-lernumbau'];
+    private const BACKUP_LABEL = [7 => 'vor-lernumbau', 8 => 'vor-lernumbau'];
     private static bool $checked = false;
 
     public const SQL_NUTRITION = "CREATE TABLE IF NOT EXISTS d3_nutrition (
@@ -224,6 +224,11 @@ final class Migrate
             case 7: // Lernumbau: alter Lernbereich ins Archiv (umbenennen, nichts löschen), Einstufungstest bleibt
                 self::lernumbau();
                 break;
+            case 8: // Lernbereich neu: Stoff, Lernplan, Fragen, Karteikarten, Motivation; Kalender „fix“
+                self::runCreates();
+                self::addColumn('d3_calendar_events', 'fixed', "TINYINT(1) NOT NULL DEFAULT 0");
+                TmsStoff::seed();
+                break;
         }
     }
 
@@ -231,13 +236,20 @@ final class Migrate
     /** Alte Lern-Tabellen, die ins Archiv umbenannt werden (d3_study_x → d3_alt_study_x) */
     public const OLD_STUDY_TABLES = ['sources', 'items', 'usage', 'tests', 'answers', 'weeks', 'blocks', 'sessions', 'errors', 'daily'];
 
+    /** Alle CREATE TABLE aus update9.sql (idempotent) */
+    private static function runCreates(): void
+    {
+        $sql = (string)file_get_contents(D3_PRIVATE . '/sql/update9.sql');
+        $sql = preg_replace('/--[^\n]*/', '', $sql);
+        foreach (array_filter(array_map('trim', explode(';', $sql))) as $stmt) {
+            if (stripos($stmt, 'CREATE TABLE') === 0) Db::pdo()->exec($stmt);
+        }
+    }
+
     private static function lernumbau(): void
     {
         // 1) Tabellen, die bisher nur der alte Lernbereich angelegt hat, gehören zur App selbst
-        $sql = (string)file_get_contents(D3_PRIVATE . '/sql/update9.sql');
-        foreach (array_filter(array_map('trim', explode(';', preg_replace('/^--.*$/m', '', $sql)))) as $stmt) {
-            if (stripos($stmt, 'CREATE TABLE') === 0) Db::pdo()->exec($stmt);
-        }
+        self::runCreates();
         foreach ([['d3_workout_overrides', 'activity', 'VARCHAR(80) NULL'], ['d3_workout_overrides', 'category', 'VARCHAR(20) NULL'],
             ['d3_workout_overrides', 'start_at', 'DATETIME NULL'], ['d3_workout_overrides', 'distance_km', 'DOUBLE NULL'],
             ['d3_workout_overrides', 'avg_hr', 'DOUBLE NULL'], ['d3_workout_overrides', 'location', 'VARCHAR(120) NULL'],

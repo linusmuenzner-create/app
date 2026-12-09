@@ -35,7 +35,7 @@ try {
     if ($method !== 'GET') {
         Auth::requireCsrf();
     }
-    if (in_array($action, ['coach_send', 'goal_chat', 'decide', 'ai_test', 'event_save', 'refresh', 'backup_create', 'selftest'], true)) {
+    if (in_array($action, ['coach_send', 'goal_chat', 'decide', 'ai_test', 'event_save', 'refresh', 'backup_create', 'selftest', 'tms_home', 'tms_regenerate', 'tms_checkin', 'tms_quiz_finish', 'tms_session_skip', 'tms_move_undo'], true)) {
         @set_time_limit(120); // KI-Anfragen können bei Überlastung länger dauern (falls der Server es erlaubt)
     }
     $post = function () use ($method): array {
@@ -47,6 +47,11 @@ try {
         case 'logout':
             Auth::logout();
             Http::json(['ok' => true]);
+
+        case 'password_change':
+            $b = $post();
+            Auth::changePassword(Auth::requireLogin(), (string)($b['current'] ?? ''), (string)($b['new'] ?? ''));
+            Http::json(['ok' => true, 'csrf' => Auth::csrfToken()]);
 
         // ------------------------------------------------------------ Heute
         case 'today':
@@ -550,6 +555,148 @@ try {
         case 'tms_mistakes':
             Http::json(['mistakes' => Tms::mistakes(), 'causes' => Tms::CAUSES]);
 
+        case 'tms_home':
+            $fresh = null;
+            try { $fresh = TmsPlan::ensureFresh(); } catch (Throwable $e) { app_log('Lernplan neu verteilen: ' . $e->getMessage()); }
+            $mon = (new DateTimeImmutable('monday this week'))->format('Y-m-d');
+            $sc = TmsScore::compute();
+            Http::json(['profile' => Tms::profile(), 'pt' => PlacementTest::overview(), 'today' => TmsPlan::day(today()), 'tomorrow' => TmsPlan::day(now()->modify('+1 day')->format('Y-m-d')),
+                'week' => TmsPlan::week($mon), 'game' => TmsGame::status(), 'on_track' => TmsPlan::onTrack(), 'conflicts' => TmsPlan::conflicts(),
+                'moves' => array_values(array_filter(TmsPlan::moves(10), fn($m) => !$m['undone'])), 'cards' => TmsCards::counts(), 'progress' => TmsStoff::progress(),
+                'top' => array_slice($sc['top'], 0, 3), 'placement_done' => $sc['placement_done'], 'open_imports' => (int)Db::value("SELECT COUNT(*) FROM d3_tms_sessions WHERE kind = 'lesen' AND status = 'erledigt' AND import_done = 0"),
+                'mistakes' => (int)Db::value('SELECT COUNT(*) FROM d3_tms_mistakes'), 'regenerated' => $fresh, 'phase' => TmsPlan::phaseOf(max(today(), Tms::profile()['plan_start']))]);
+
+        case 'tms_week':
+            $mon = isset($_GET['week']) ? validDay($_GET['week']) : (new DateTimeImmutable('monday this week'))->format('Y-m-d');
+            $mon = (new DateTimeImmutable($mon))->modify('monday this week')->format('Y-m-d');
+            Http::json(TmsPlan::week($mon) + ['phase' => TmsPlan::phaseOf($mon), 'conflicts' => TmsPlan::conflicts()]);
+
+        case 'tms_session':
+            Http::json(['session' => TmsPlan::session((int)($_GET['id'] ?? 0)), 'kinds' => TmsPlan::KINDS]);
+        case 'tms_session_start':
+            Http::json(['session' => TmsPlan::start((int)($post()['id'] ?? 0))]);
+        case 'tms_session_done':
+            $b = $post();
+            Http::json(TmsPlan::complete((int)($b['id'] ?? 0), $b));
+        case 'tms_session_move':
+            $b = $post();
+            Http::json(['session' => TmsPlan::move((int)($b['id'] ?? 0), validDay($b['day'] ?? ''), ($b['time'] ?? '') !== '' ? (string)$b['time'] : null)]);
+        case 'tms_session_skip':
+            Http::json(TmsPlan::skip((int)($post()['id'] ?? 0)));
+
+        case 'tms_prompt':
+            Http::json(['prompt' => TmsCards::promptFor((int)($_GET['session'] ?? 0))]);
+        case 'tms_prompt_template':
+            if ($method === 'POST') Http::json(['template' => TmsCards::setPromptTemplate((string)(Http::body()['template'] ?? '')), 'default' => TmsCards::DEFAULT_PROMPT]);
+            Http::json(['template' => TmsCards::promptTemplate(), 'default' => TmsCards::DEFAULT_PROMPT]);
+        case 'tms_import_preview':
+            $b = $post();
+            $s = TmsPlan::session((int)($b['session'] ?? 0));
+            Http::json(TmsCards::parse((string)($b['text'] ?? ''), $s['book']));
+        case 'tms_import':
+            $b = $post();
+            Http::json(TmsCards::import((int)($b['session'] ?? 0), (string)($b['text'] ?? ''), !empty($b['with_dups'])));
+
+        case 'tms_cards':
+            $f = array_intersect_key($_GET, array_flip(['book', 'chapter', 'due', 'difficult', 'flagged', 'unit_id']));
+            Http::json(['cards' => TmsCards::cards($f), 'counts' => TmsCards::counts(), 'chapters' => TmsStoff::chapters()]);
+        case 'tms_questions':
+            $f = array_intersect_key($_GET, array_flip(['book', 'chapter', 'due', 'difficult', 'flagged', 'unit_id', 'wrong']));
+            Http::json(['questions' => TmsCards::questions($f), 'counts' => TmsCards::counts()]);
+        case 'tms_deck':
+            $f = array_intersect_key($_GET, array_flip(['book', 'chapter', 'due', 'difficult']));
+            Http::json(['cards' => TmsCards::deck($f, (int)($_GET['n'] ?? 20)), 'best' => TmsCards::matchBest((string)($_GET['key'] ?? 'alle'))['best']]);
+        case 'tms_card_save':
+            Http::json(['card' => TmsCards::saveCard($post())]);
+        case 'tms_question_save':
+            Http::json(['question' => TmsCards::saveQuestion($post())]);
+        case 'tms_item_delete':
+            $b = $post();
+            TmsCards::delete(($b['type'] ?? '') === 'q' ? 'q' : 'c', (int)($b['id'] ?? 0), !empty($b['confirmed']));
+            Http::json(['ok' => true]);
+        case 'tms_answer':
+            $b = $post();
+            Http::json(TmsCards::answer(($b['type'] ?? '') === 'q' ? 'q' : 'c', (int)($b['id'] ?? 0), !empty($b['correct']), isset($b['grade']) ? (int)$b['grade'] : null,
+                (string)($b['mode'] ?? ''), isset($b['ms']) ? (int)$b['ms'] : null));
+        case 'tms_match_best':
+            $b = $post();
+            Http::json(TmsCards::matchBest(mb_substr((string)($b['key'] ?? 'alle'), 0, 40), (int)($b['ms'] ?? 0)));
+
+        case 'tms_quiz_start':
+            $b = $post();
+            Http::json(TmsCards::startQuiz((string)($b['kind'] ?? 'uebung'), isset($b['session']) && $b['session'] ? (int)$b['session'] : null,
+                array_intersect_key($b, array_flip(['book', 'chapter', 'difficult', 'wrong', 'n']))));
+        case 'tms_quiz':
+            Http::json(TmsCards::quiz((int)($_GET['id'] ?? 0)));
+        case 'tms_quiz_answer':
+            $b = $post();
+            Http::json(TmsCards::quizAnswer((int)($b['quiz'] ?? 0), (int)($b['qid'] ?? 0), $b));
+        case 'tms_quiz_finish':
+            Http::json(TmsCards::finishQuiz((int)($post()['quiz'] ?? 0)));
+
+        case 'tms_stoff':
+            Http::json(['units' => TmsStoff::all(), 'progress' => TmsStoff::progress(), 'subtests' => Tms::SUBTESTS, 'books' => TmsStoff::BOOKS]);
+        case 'tms_stoff_save':
+            $u = TmsStoff::save($post());
+            TmsPlan::markDirty('Stoff geändert');
+            Http::json(['unit' => $u]);
+
+        case 'tms_score':
+            Http::json(TmsScore::compute() + ['forecast' => TmsScore::forecast(), 'units' => array_map(fn($c) => ['key' => $c['key'], 'title' => $c['book'] . ' ' . $c['chapter']], TmsStoff::chapters())]);
+        case 'tms_map_set':
+            $b = $post();
+            TmsScore::setMap((string)($b['code'] ?? ''), (string)($b['target'] ?? ''));
+            TmsPlan::markDirty('Zuordnung geändert');
+            Http::json(['ok' => true, 'unclear' => TmsScore::unclear()]);
+        case 'tms_ampel_set':
+            $b = $post();
+            TmsScore::setAmpel((string)($b['key'] ?? ''), isset($b['color']) && $b['color'] !== '' ? (string)$b['color'] : null);
+            TmsPlan::markDirty('Ampel geändert');
+            Http::json(['ok' => true]);
+
+        case 'tms_stats':
+            Http::json(TmsStats::all());
+        case 'tms_game':
+            Http::json(TmsGame::status());
+
+        case 'tms_plan_settings':
+            if ($method === 'POST') { Auth::requireCsrf(); Http::json(['settings' => TmsPlan::saveSettings(Http::body()), 'priorities' => Priority::order()]); }
+            Http::json(['settings' => TmsPlan::settings(), 'priorities' => Priority::order(), 'groups' => Priority::GROUPS, 'profile' => Tms::profile()]);
+        case 'tms_regenerate':
+            $post();
+            Http::json(TmsPlan::generate(today(), 'Von dir neu geplant'));
+        case 'tms_moves':
+            Http::json(['moves' => TmsPlan::moves(30), 'conflicts' => TmsPlan::conflicts()]);
+        case 'tms_move_undo':
+            Http::json(TmsPlan::undoMove((int)($post()['id'] ?? 0)));
+        case 'tms_checkin':
+            $b = $post();
+            $mon = validDay($b['week'] ?? WeekPlan::nextMonday());
+            TmsPlan::setWeekAvail($mon, (array)($b['avail'] ?? []));
+            foreach (array_slice((array)($b['hard'] ?? []), 0, 30) as $unitId) Db::run('UPDATE d3_tms_units SET hard = 1 WHERE id = ?', [(int)$unitId]);
+            $ci = (array)Settings::get('tms_checkins', []);
+            $ci[$mon] = ['rating' => max(1, min(5, (int)($b['rating'] ?? 3))), 'note' => mb_substr(trim((string)($b['note'] ?? '')), 0, 500), 'at' => now()->format('Y-m-d H:i:s')];
+            Settings::set('tms_checkins', array_slice($ci, -20, null, true));
+            TmsScore::reset();
+            $r = TmsPlan::generate(today(), 'Sonntags-Check-in');
+            TmsGame::award('checkin', $mon, 10);
+            Http::json($r + ['week' => TmsPlan::week($mon)]);
+        case 'tms_checkin_data':
+            $mon = isset($_GET['week']) ? validDay($_GET['week']) : WeekPlan::nextMonday();
+            $last = (new DateTimeImmutable($mon))->modify('-7 days')->format('Y-m-d');
+            $done = array_values(array_filter(TmsPlan::range($last, (new DateTimeImmutable($mon))->modify('-1 day')->format('Y-m-d')), fn($s) => $s['kind'] === 'lesen' && $s['status'] === 'erledigt'));
+            $units = [];
+            foreach ($done as $s) foreach ((array)($s['ref']['parts'] ?? []) as $p) { $u = TmsStoff::get((int)$p['unit_id']); if ($u) $units[$u['id']] = ['id' => $u['id'], 'label' => $u['book_name'] . ' ' . $u['code'] . ' ' . $u['title'], 'hard' => $u['hard']]; }
+            $wkLast = TmsPlan::week($last);
+            $avail = [];
+            for ($i = 1; $i <= 7; $i++) $avail[$i] = TmsPlan::availOn((new DateTimeImmutable($mon))->modify('+' . ($i - 1) . ' days')->format('Y-m-d'));
+            Http::json(['week' => $mon, 'last' => ['planned' => $wkLast['planned_min'], 'done' => $wkLast['done_min']], 'units' => array_values($units), 'avail' => $avail,
+                'checkin' => ((array)Settings::get('tms_checkins', []))[$mon] ?? null, 'active' => TmsPlan::available()]);
+
+        case 'priorities':
+            if ($method === 'POST') { Auth::requireCsrf(); $o = Priority::setOrder((array)(Http::body()['order'] ?? [])); TmsPlan::markDirty('Prioritäten geändert'); Http::json(['order' => $o]); }
+            Http::json(['order' => Priority::order(), 'groups' => Priority::GROUPS]);
+
         // ------------------------------------------------------------ Einstufungstest 90 min (Update 7)
         case 'pt':
             $c = PlacementTest::current();
@@ -799,7 +946,7 @@ function todayPayload(string $day): array
         'lyfta' => ['configured' => Lyfta::configured(), 'pushed' => $pushed],
         'unread' => Notify::unread(),
         'done_today' => $isToday ? doneToday($day, $dec) : null,
-        'study' => $isToday ? ['pt' => PlacementTest::overview()] : null,
+        'study' => $isToday ? ['pt' => PlacementTest::overview(), 'sessions' => TmsPlan::day(today())] : null,
         'nutrition' => $isToday ? (function () { try { return Nutrition::day(today()); } catch (Throwable $e) { return null; } })() : null,
         'week_planning' => $isToday && (int)now()->format('N') === 7 && Aggregator::hasTable('d3_week_plans')
             && !Db::value("SELECT week_start FROM d3_week_plans WHERE week_start = ? AND status = 'bestaetigt'", [(new DateTimeImmutable('monday next week'))->format('Y-m-d')]),

@@ -109,12 +109,20 @@ final class CoachContext
         ]);
     }
 
-    /** Lernen: Einstufungstest + Testtag (der neue Lernplan kommt ab 14.12.2026 dazu) */
+    /** Lernen: Einstufungstest, Testtag, Lernplan-Stand (ohne Inhalte der Lernkarten) */
     private static function study(): ?array
     {
         $pt = PlacementTest::overview();
         if (!$pt['available']) return null;
-        return ['test_date' => Tms::profile()['test_date'], 'einstufung_fertig' => (bool)$pt['done_id'], 'lernplan' => 'noch nicht aktiv (startet 14.12.2026)'];
+        $out = ['test_date' => Tms::profile()['test_date'], 'einstufung_fertig' => (bool)$pt['done_id']];
+        if (TmsPlan::available()) {
+            $track = TmsPlan::onTrack();
+            $out['lernplan'] = today() < Tms::profile()['plan_start'] ? 'startet ' . Tms::profile()['plan_start'] : 'aktiv, Phase ' . TmsPlan::phaseOf(today());
+            $out['auf_kurs'] = $track['status'] ?? null;
+            $out['heute_lernen_min'] = (int)array_sum(array_column(TmsPlan::day(today()), 'minutes'));
+            $out['hinweis'] = 'Lerneinheiten plant die App selbst. Nicht verschieben, nur bei Konflikten auf Lernen-Tab verweisen.';
+        }
+        return $out;
     }
 
     /** Woche ab heute: Termine (datensparsam), Einheiten, Lernblöcke, Fußball-Phase, freie Zeit */
@@ -134,7 +142,8 @@ final class CoachContext
                     'category' => $e['category'], 'with_travel' => trim((string)$e['location']) !== '' ? true : null,
                 ], fn($v) => $v !== null && $v !== '');
             }
-            $study = [];
+            $study = array_map(fn($x) => trim(($x['time'] ?? '') . ' ' . $x['kind_name'] . ' ' . $x['minutes'] . ' min'), array_filter(TmsPlan::day($d), fn($x) => $x['status'] === 'geplant'));
+            $study = array_values($study);
             $free = DayPlanner::forPrompt($d);
             $out[] = array_filter([
                 'day' => $d, 'weekday' => Calendar::WEEKDAYS[(int)(new DateTimeImmutable($d))->format('N')],

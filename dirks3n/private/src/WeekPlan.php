@@ -112,10 +112,12 @@ final class WeekPlan
             // Schon im Kalender (z. B. nach erneutem Bestätigen) → nicht doppelt als „neu“ zeigen
             $have = array_map(fn($e) => substr($e['start_at'], 11, 5) . '|' . $e['category'], $existing);
             $events = array_values(array_filter($events, fn($e) => $e['from'] === '' || !in_array($e['from'] . '|' . $e['category'], $have, true)));
-            $studyMin = 0;
+            $tms = TmsPlan::day($d);
+            $studyMin = (int)array_sum(array_map(fn($x) => $x['kind'] === 'pause' ? 0 : $x['minutes'], array_filter($tms, fn($x) => $x['status'] !== 'verpasst')));
             $habits = Habits::available() ? count(Habits::today($d)['items']) : 0;
             $out[] = ['day' => $d, 'weekday' => Calendar::WEEKDAYS[$i + 1], 'new_events' => $events,
                 'events' => array_map(fn($e) => ['title' => $e['title'], 'from' => substr($e['start_at'], 11, 5), 'category' => $e['category']], $existing),
+                'study' => array_map(fn($x) => ['id' => $x['id'], 'time' => $x['time'], 'title' => $x['title'], 'minutes' => $x['minutes'], 'kind' => $x['kind'], 'status' => $x['status']], $tms),
                 'study_min' => $studyMin, 'training' => self::trainingHint($d, $events, $studyMin), 'habits' => $habits];
         }
         return $out;

@@ -86,3 +86,19 @@ Stand: Mo, 07.12.2026, abends. Ziel: Einstufungstest am **Mi, 09.12.2026**.
 - Ergebnis besprechen, Lernplan darauf abstimmen.
 - Screenshot-Import, KI-Erklärknopf, Lernplan-Import, automatische Tagesplanung, offene Punkte aus Update 6.
 - Zusatztest Textverständnis + Fakten lernen.
+
+
+# Update 9 – Lernbereich TMSnat (alle Phasen)
+| Phase | Inhalt | Stand |
+|---|---|---|
+| 0 | Alter Lernbereich ins Archiv, Einstufungstest erhalten | fertig |
+| 3 | Stoffstruktur + Prüfansicht | fertig |
+| 4 / 4b | Einstufung auswerten, Lernbedarf, Ampel, Ergebnis-Seite; Zwischentest alle 2 Wochen | fertig |
+| 5 | Regelbasierter Lernplan ab 14.12.2026, Sonntags-Check-in, Dashboard | fertig |
+| 6 / 7 | Import aus dem Claude-Chat, Karteikarten-Modi, SM-2, KaTeX lokal | fertig |
+| 7b / 8 | Statistik, XP, Level, Serie mit Joker, Abzeichen, Wochen-Boss, Konfetti | fertig |
+| 1 | App-Prüfung: Benutzer-Prüfung je Anfrage, Passwort ändern, Doppelklick-Schutz, Farben | fertig |
+| 2 | Prioritäten, Kategorie Arbeit, „fix“, Verschiebungen mit Rückgängig | fertig |
+
+Selbsttest 83/83. Browser-Test aller Lern-Seiten ohne JS-Fehler (Chromium, 390 × 844). Nicht auf echtem iPhone getestet.
+Offen für dich: geschätzte Seitenenden prüfen, 3 unklare Zuordnungen bestätigen, Lernzeiten und Prioritäten einstellen.

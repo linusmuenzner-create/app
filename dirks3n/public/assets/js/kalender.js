@@ -11,7 +11,7 @@
   const HOUR = 48;            // Pixel pro Stunde im Raster
   const SNAP = 15;            // Minuten-Raster beim Ziehen
   const VIEWS = [['day', 'Tag'], ['week', 'Woche'], ['month', 'Monat'], ['year', 'Jahr'], ['list', 'Liste']];
-  const LAYER_ICON = { termin: 'calendar', training: 'dumbbell', yoga: 'lotus', lernen: 'book', football: 'ball', extern: 'link' };
+  const LAYER_ICON = { termin: 'calendar', training: 'dumbbell', yoga: 'lotus', lernen: 'book', football: 'ball', extern: 'link', arbeit: 'clock' };
   const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
   const WDS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
@@ -363,7 +363,8 @@
     const ev = find(key); if (!ev) return;
     if (ev.editable) { eventSheet(ev); return; }
     const when = ev.all_day ? 'ganztägig' : `${ev.start_at.slice(11, 16)} – ${ev.end_at.slice(11, 16)}`;
-    const link = ev.origin === 'plan' ? ['#/heute', 'Zum Plan'] : (ev.origin === 'study' ? ['#/lernen', 'Zum Lernen'] : null);
+    const sm = ev.origin === 'study' && /^tms-(\d+)$/.exec(ev.uid || '');
+    const link = ev.origin === 'plan' ? ['#/heute', 'Zum Plan'] : (ev.origin === 'study' ? [sm ? '#/lernen/einheit/' + sm[1] : '#/lernen', 'Lerneinheit öffnen'] : null);
     sheet(`<div class="ev-detail l-${ev.layer}"><span class="lbar"></span><div><h2>${esc(ev.title)}</h2>
       <div class="secondary">${esc(dayLabel(ev.start_at.slice(0, 10), { weekday: 'long', day: 'numeric', month: 'long' }))} · ${esc(when)}</div></div></div>
       ${ev.location ? `<p class="small">${esc(ev.location)}</p>` : ''}
@@ -416,8 +417,9 @@
           <label class="cell"><span class="grow">Erinnerung</span><select name="reminder_min">${REMIND.map(([k, l]) => `<option value="${k}" ${String(ev.reminder_min ?? '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           <label class="cell"><span class="grow">Kalender</span><select name="category">${Object.entries(cats).filter(([k]) => k !== 'lernen' || ev.category === 'lernen').map(([k, l]) => `<option value="${k}" ${cat === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
         </div>
+        <div class="group" id="fixRow"><label class="cell"><span class="grow">Fix (wird nie automatisch verschoben)</span><input type="checkbox" name="fixed" class="switch" ${(ev.id ? ev.fixed : cat === 'arbeit') ? 'checked' : ''}></label></div>
         <div class="group"><textarea name="notes" class="plain" rows="2" maxlength="500" placeholder="Notiz">${esc(ev.notes || '')}</textarea></div>
-        <p class="small muted" style="margin:0 4px 12px">Fußballspiele und -trainings steuern die Belastung drumherum. Die Wegzeit wird bei der Planung freigehalten.</p>
+        <p class="small muted" style="margin:0 4px 12px">Fußballspiele und -trainings steuern die Belastung drumherum. Die Wegzeit wird bei der Planung freigehalten. Arbeit/Schichten: „Wiederholen“ wöchentlich nutzen.</p>
         <button class="btn primary block" type="submit">${isNew ? 'Hinzufügen' : 'Speichern'}</button>
         ${!isNew ? `<div class="row" style="margin-top:10px">${ev.repeat_rule ? `<button type="button" class="btn" id="delOne">Nur diesen löschen</button>` : ''}<button type="button" class="btn danger" id="delAll">${ico('trash', 'sm')}${ev.repeat_rule ? 'Ganze Serie löschen' : 'Löschen'}</button></div>` : ''}
       </form>`, (el) => {
@@ -427,6 +429,7 @@
         el.querySelectorAll('.tonly').forEach((x) => { x.hidden = f.all_day.checked; });
       };
       f.repeat_rule.addEventListener('change', vis); f.all_day.addEventListener('change', vis); vis();
+      f.category.addEventListener('change', () => { if (!ev.id) f.fixed.checked = f.category.value === 'arbeit'; });
       f.day.addEventListener('change', () => { if (f.end_day.value < f.day.value) f.end_day.value = f.day.value; });
       f.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -435,7 +438,7 @@
         try {
           const r = await post('event_save', { id: ev.id || 0, category: fd.get('category'), title: fd.get('title'), location: fd.get('location'), day: fd.get('day'), end_day: fd.get('end_day'),
             from: fd.get('from'), to: fd.get('to'), all_day: f.all_day.checked, repeat_rule: fd.get('repeat_rule'), repeat_until: fd.get('repeat_until'),
-            reminder_min: fd.get('reminder_min'), travel_min: Number(fd.get('travel_min')), notes: fd.get('notes') });
+            reminder_min: fd.get('reminder_min'), travel_min: Number(fd.get('travel_min')), notes: fd.get('notes'), fixed: f.fixed.checked });
           closeSheet();
           toast(r.pending && r.pending.length ? 'Gespeichert – der Coach hat einen Vorschlag für deinen Plan' : 'Gespeichert', 3500);
           if (location.hash.startsWith('#/kalender')) { scrollTop = document.querySelector('.cal-scroll') ? document.querySelector('.cal-scroll').scrollTop : null; render(); } else location.hash = '#/kalender';

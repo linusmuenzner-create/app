@@ -15,10 +15,11 @@ final class Calendar
         'other' => 'Sonstiges',
         'lernen' => 'Lernen',
         'yoga' => 'Yoga / Mobility',
+        'arbeit' => 'Arbeit / Schicht',
     ];
 
     /** Ebenen (ein-/ausblendbar) – Farben im Design (--c-…) */
-    public const LAYERS = ['termin' => 'Termine', 'training' => 'Training', 'yoga' => 'Yoga', 'lernen' => 'Lernen', 'football' => 'Fußball', 'extern' => 'Extern'];
+    public const LAYERS = ['termin' => 'Termine', 'training' => 'Training', 'yoga' => 'Yoga', 'lernen' => 'Lernen', 'arbeit' => 'Arbeit', 'football' => 'Fußball', 'extern' => 'Extern'];
     public const REPEATS = ['' => 'Nie', 'daily' => 'Täglich', 'weekly' => 'Wöchentlich', 'biweekly' => 'Alle 2 Wochen', 'monthly' => 'Monatlich', 'yearly' => 'Jährlich'];
 
     public static function layerOf(array $e): string
@@ -26,7 +27,7 @@ final class Calendar
         if ($e['origin'] === 'ics' && !in_array($e['category'], ['football_match', 'football_training'], true)) return 'extern';
         return match ($e['category']) {
             'football_match', 'football_training' => 'football',
-            'sport' => 'training', 'yoga' => 'yoga', 'lernen' => 'lernen',
+            'sport' => 'training', 'yoga' => 'yoga', 'lernen' => 'lernen', 'arbeit' => 'arbeit',
             default => 'termin',
         };
     }
@@ -119,6 +120,8 @@ final class Calendar
             'editable' => !in_array($e['origin'], ['ics', 'study', 'plan', 'duty'], true),
             'duty' => $e['origin'] === 'duty' && str_starts_with((string)$e['title'], 'Pflicht'),
             'movable' => $e['origin'] !== 'ics',
+            'fixed' => (int)($e['fixed'] ?? 0),
+            'priority_group' => Priority::groupOf($e + ['category' => $cat]),
         ];
     }
 
@@ -149,6 +152,7 @@ final class Calendar
         $until = $repeat && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($in['repeat_until'] ?? '')) ? $in['repeat_until'] : null;
         $rem = isset($in['reminder_min']) && $in['reminder_min'] !== '' && $in['reminder_min'] !== null ? max(0, min(10080, (int)$in['reminder_min'])) : null;
         $travel = max(0, min(240, (int)($in['travel_min'] ?? 0)));
+        $fixed = array_key_exists('fixed', $in) ? (!empty($in['fixed']) && $in['fixed'] !== '0' ? 1 : 0) : ($cat === 'arbeit' ? 1 : 0);
         // Endet-Datum (mehrtägige Termine)
         if (!empty($in['end_day']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$in['end_day']) && $in['end_day'] > $day) {
             $end = new DateTimeImmutable($in['end_day'] . ' ' . $to . ':00');
@@ -159,11 +163,13 @@ final class Calendar
             $row = Db::one('SELECT * FROM d3_calendar_events WHERE id = ?', [$id]);
             if (!$row || in_array($row['origin'], ['ics', 'plan', 'study', 'duty'], true)) throw new InvalidArgumentException('Dieser Termin wird automatisch verwaltet (Import, Training oder Lernplan) und lässt sich hier nicht bearbeiten.');
             Db::run('UPDATE d3_calendar_events SET title=?, location=?, start_at=?, end_at=?, all_day=?, category=?, notes=?, repeat_weekly=?, repeat_rule=?, repeat_until=?, reminder_min=?, travel_min=? WHERE id = ?', array_merge($vals, [$id]));
+            if (Migrate::hasColumn('d3_calendar_events', 'fixed')) Db::run('UPDATE d3_calendar_events SET fixed = ? WHERE id = ?', [$fixed, $id]);
             Settings::set('cal_reminded', array_values(array_filter((array)Settings::get('cal_reminded', []), fn($k) => !str_starts_with((string)$k, $id . '|'))));
         } else {
             Db::run('INSERT INTO d3_calendar_events (origin, uid, title, location, start_at, end_at, all_day, category, notes, repeat_weekly, repeat_rule, repeat_until, reminder_min, travel_min)
                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)', array_merge([$origin === 'coach' ? 'coach' : 'app', (string)($in['uid'] ?? bin2hex(random_bytes(8)))], $vals));
             $id = (int)Db::pdo()->lastInsertId();
+            if (Migrate::hasColumn('d3_calendar_events', 'fixed')) Db::run('UPDATE d3_calendar_events SET fixed = ? WHERE id = ?', [$fixed, $id]);
         }
         self::afterChange($start->format('Y-m-d'), $cat);
         return self::present(Db::one('SELECT * FROM d3_calendar_events WHERE id = ?', [$id]));
@@ -193,6 +199,7 @@ final class Calendar
     private static function afterChange(string $day, string $category): void
     {
         if (class_exists('CoachContext')) CoachContext::invalidate();
+        if ($category !== 'lernen' && $day >= today()) TmsPlan::markDirty('Kalender geändert');
         if (Plan::available() && $day >= today()) {
             try { Plan::syncCalendar($day); } catch (Throwable $e) { app_log('Kalender-Abgleich Training: ' . $e->getMessage()); }
         }
@@ -269,6 +276,9 @@ final class Calendar
         $day = $ns->format('Y-m-d');
         if ($day < today()) throw new InvalidArgumentException('In die Vergangenheit lässt sich nichts verschieben.');
 
+        if ($row['origin'] === 'study' && preg_match('/^tms-(\d+)$/', (string)$row['uid'], $m)) {
+            return ['kind' => 'study', 'change' => TmsPlan::move((int)$m[1], $day, $ns->format('H:i'))];
+        }
         if ($row['origin'] === 'plan') {
             if (!preg_match('/^plan-(\d{4}-\d{2}-\d{2})-(\d+)$/', (string)$row['uid'], $m)) throw new InvalidArgumentException('Trainingseinheit nicht erkannt');
             $nr = 0;

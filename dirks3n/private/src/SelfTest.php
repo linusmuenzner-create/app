@@ -317,6 +317,82 @@ final class SelfTest
         }
         self::check('Ziel: 80 % ergeben 125 von 156 Punkten', Tms::pctToPoints(80) === 125, (string)Tms::pctToPoints(80));
         self::club();
+        self::learn();
+    }
+
+    /** 21) Update 9: Lernbereich – Stoff, Prioritäten, Import, SM-2, Plan, Simulation, Test, XP */
+    private static function learn(): void
+    {
+        if (!TmsPlan::available()) { self::check('Lernbereich: Tabellen vorhanden', false, 'Migration 8 fehlt'); return; }
+        $units = TmsStoff::all();
+        $abs = array_filter($units, fn($u) => $u['kind'] === 'abschnitt');
+        $sims = array_filter($units, fn($u) => $u['kind'] === 'simulation');
+        self::check('Lernen: Stoff angelegt (4 Nat-Bücher, Abschnitte mit Seiten, Simulationen)', count(array_unique(array_column($abs, 'book'))) === 4 && count($abs) > 80 && count($sims) > 40,
+            count($abs) . ' Abschnitte, ' . count($sims) . ' Simulationen');
+        $fl = array_filter($sims, fn($u) => $u['subtest'] === 'fl');
+        $res = array_filter($sims, fn($u) => $u['reserved']);
+        self::check('Lernen: Fakten lernen 24× und Simulationen für Phase C reserviert', count($fl) === 24 && count($res) >= 14, count($fl) . ' FL, ' . count($res) . ' reserviert');
+        $bad = array_filter($abs, fn($u) => $u['page_from'] === null || $u['page_to'] === null || $u['page_to'] < $u['page_from']);
+        self::check('Lernen: jeder Abschnitt hat gültige Seiten', !$bad, $bad ? implode(', ', array_map(fn($u) => $u['book'] . ' ' . $u['code'], array_slice($bad, 0, 3))) : '');
+
+        // Prioritäten
+        $o = Priority::setOrder(['lernen', 'termine', 'training', 'arbeit']);
+        self::check('Prioritäten: Reihenfolge speichern, Lernen schlägt Training', $o[0] === 'lernen' && Priority::outranks('lernen', 'training') && !Priority::outranks('arbeit', 'lernen'));
+        self::check('Prioritäten: Arbeit und Fußball zählen als fix', Priority::isFixed(['origin' => 'app', 'category' => 'arbeit', 'fixed' => 1]) && Priority::isFixed(['origin' => 'app', 'category' => 'football_match', 'fixed' => 0]));
+        Priority::setOrder(Priority::DEFAULT);
+
+        // Plan
+        $r = TmsPlan::generate(today(), 'Selbsttest');
+        $first = Db::value("SELECT MIN(day) FROM d3_tms_sessions WHERE status = 'geplant'");
+        self::check('Lernplan: wird erzeugt und startet frühestens am Planstart', $r['sessions'] > 200 && $first >= min(Tms::profile()['plan_start'], max(today(), Tms::profile()['plan_start'])), "{$r['sessions']} Einheiten ab $first, {$r['conflicts']} Konflikte");
+        $early = (int)Db::value("SELECT COUNT(*) FROM d3_tms_sessions s JOIN d3_tms_units u ON u.id = s.unit_id WHERE s.kind = 'simulation' AND u.reserved = 1 AND s.day < ? AND (s.ref_json IS NULL OR s.ref_json NOT LIKE '%gp%')", [TmsPlan::PHASE_C]);
+        self::check('Lernplan: reservierte Simulationen erst in Phase C', $early === 0, "$early zu früh");
+        $long = (int)Db::value("SELECT COUNT(*) FROM d3_tms_sessions WHERE kind IN ('lesen','wiederholen','einleitung') AND (minutes < 25 OR minutes > 60)");
+        self::check('Lernplan: Lerneinheiten 25–60 min', $long === 0, "$long außerhalb");
+        $zt = (int)Db::value("SELECT COUNT(*) FROM d3_tms_sessions WHERE kind = 'zwischentest' AND day = ?", [TmsPlan::ZT_START]);
+        self::check('Lernplan: erster Zwischentest am 27.12.2026', today() > TmsPlan::ZT_START || $zt === 1);
+        $over = 0;
+        foreach (Db::all("SELECT day, SUM(minutes) m FROM d3_tms_sessions WHERE status = 'geplant' AND kind NOT IN ('generalprobe','pause') AND (ref_json IS NULL OR ref_json NOT LIKE '%\"gp\"%') GROUP BY day") as $d) if ((int)$d['m'] > TmsPlan::availOn($d['day']) + 15) $over++;
+        self::check('Lernplan: kein Tag über der eingetragenen Lernzeit', $over === 0, "$over Tage zu voll");
+
+        // Import aus dem Claude-Chat
+        $lesen = Db::one("SELECT * FROM d3_tms_sessions WHERE kind = 'lesen' AND status = 'geplant' ORDER BY day, start_time LIMIT 1");
+        $json = "```json\n" . json_encode(['fach' => 'Test', 'fragen' => [['typ' => 'mc', 'frage' => 'Selbsttest-Frage XY?', 'optionen' => ['A1', 'B1', 'C1', 'D1'], 'loesung' => 'B1', 'erklaerung' => 'weil']],
+            'karten' => [['art' => 'begriff', 'vorne' => 'Selbsttest-Begriff XY', 'hinten' => 'Erklärung']]]) . "\n```";
+        $pv = TmsCards::parse($json, $lesen['book']);
+        $imp = TmsCards::import((int)$lesen['id'], $json);
+        $pv2 = TmsCards::parse($json, $lesen['book']);
+        self::check('Import: JSON aus dem Chat (auch mit ```), Doppelte erkannt', $pv['count']['questions'] === 1 && $pv['count']['cards'] === 1 && $imp['questions'] === 1 && $pv2['count']['dup_q'] === 1 && $pv2['count']['dup_c'] === 1);
+        $err = '';
+        try { TmsCards::parse('kein json', 'bio'); } catch (InvalidArgumentException $e) { $err = $e->getMessage(); }
+        self::check('Import: ungültige Antwort gibt verständliche Meldung', $err !== '', $err);
+
+        // SM-2 und Tippfehler
+        $a = TmsCards::sm2(['ef' => 2.5, 'reps' => 0, 'interval_d' => 0], 4);
+        $b = TmsCards::sm2(['ef' => $a['ef'], 'reps' => $a['reps'], 'interval_d' => $a['interval_d']], 4);
+        $c = TmsCards::sm2(['ef' => $b['ef'], 'reps' => $b['reps'], 'interval_d' => $b['interval_d']], 1);
+        self::check('Karteikarten: SM-2 (1 Tag, 6 Tage, bei Fehler zurück auf 1)', $a['interval_d'] === 1 && $b['interval_d'] === 6 && $c['interval_d'] === 1 && $c['reps'] === 0);
+        self::check('Schreiben: kleiner Tippfehler zählt als richtig', TmsCards::similar('Mitochondirum', 'Mitochondrium')['ok'] && !TmsCards::similar('Ribosom', 'Mitochondrium')['ok']);
+
+        // Test (Übung) mit Auswertung
+        $q = TmsCards::startQuiz('uebung', null, ['n' => 5]);
+        $qid = $q['items'][0]['id'];
+        $opt = array_search('B1', $q['items'][0]['optionen'], true);
+        $ans = TmsCards::quizAnswer($q['id'], $qid, ['option' => $opt === false ? 0 : $opt]);
+        $fin = TmsCards::finishQuiz($q['id']);
+        self::check('Test: Antwort automatisch bewertet und ausgewertet', $fin['status'] === 'fertig' && isset($fin['result']['pct']) && ($opt === false || $ans['answer']['ok']));
+
+        // Simulation eintragen → Ampel/Prognose
+        $sim = Db::one("SELECT id FROM d3_tms_sessions WHERE kind = 'simulation' AND status = 'geplant' ORDER BY day LIMIT 1");
+        if ($sim) {
+            $done = TmsPlan::complete((int)$sim['id'], ['correct' => 15, 'total' => 20, 'wrong' => [2, 5, 9, 11, 19], 'used_min' => 50]);
+            self::check('Simulation: Ergebnis gespeichert (15/20, falsche Nummern)', ($done['session']['result']['pct'] ?? 0) === 75 && count($done['session']['result']['wrong']) === 5);
+        }
+        $x1 = TmsGame::award('selbsttest', 'x1', 5);
+        $x2 = TmsGame::award('selbsttest', 'x1', 5);
+        self::check('XP: werden pro Anlass nur einmal vergeben', $x1 !== null && $x2 === null);
+        $f = TmsScore::forecast();
+        self::check('Prognose: Punkte von 156 mit Bandbreite', $f['total'] === 156 && $f['low'] <= $f['points'] && $f['points'] <= $f['high']);
     }
 
     /** 20) Update 8: Vereinsplan, Abgleich, Verschieben, Trainings von Hand, Bearbeiten, Doppelte */

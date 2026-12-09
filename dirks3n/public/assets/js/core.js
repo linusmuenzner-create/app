@@ -56,7 +56,15 @@
     if (!res.ok) throw new Error(data.error || `Fehler ${res.status}`);
     return data;
   }
-  const post = (action, body = {}, params = {}) => api(action, { method: 'POST', body, params });
+  /** POST mit Doppelklick-Schutz: gleiche Anfrage, die noch läuft, wird nicht ein zweites Mal geschickt */
+  const inflight = new Map();
+  const post = (action, body = {}, params = {}) => {
+    const key = action + '|' + JSON.stringify(body) + '|' + JSON.stringify(params);
+    if (inflight.has(key)) return inflight.get(key);
+    const p = api(action, { method: 'POST', body, params }).finally(() => inflight.delete(key));
+    inflight.set(key, p);
+    return p;
+  };
 
   function spin(btn, text = 'Lädt …') {
     const html = btn.innerHTML;
@@ -470,7 +478,51 @@
     navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.url) location.hash = e.data.url.replace(/^.*#/, '#'); });
   }
 
+  // ------------------------------------------------------------------ Formeln (KaTeX, lokal, erst bei Bedarf geladen)
+  let katexLoading = null;
+  function loadKatex() {
+    if (window.renderMathInElement) return Promise.resolve();
+    if (katexLoading) return katexLoading;
+    const add = (tag, attrs) => new Promise((ok, bad) => { const el = document.createElement(tag); Object.assign(el, attrs); el.onload = ok; el.onerror = bad; document.head.appendChild(el); });
+    katexLoading = add('link', { rel: 'stylesheet', href: 'assets/vendor/katex/katex.min.css?v=0.16.11' })
+      .then(() => add('script', { src: 'assets/vendor/katex/katex.min.js?v=0.16.11' }))
+      .then(() => add('script', { src: 'assets/vendor/katex/auto-render.min.js?v=0.16.11' }))
+      .catch(() => { katexLoading = null; });
+    return katexLoading;
+  }
+  /** Rendert $…$ und $$…$$ in einem Element (z. B. Karteikarte, Frage) */
+  async function math(el) {
+    if (!el || !/\$|\\\(|\\\[/.test(el.textContent)) return;
+    await loadKatex();
+    if (!window.renderMathInElement) return;
+    try {
+      window.renderMathInElement(el, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }, { left: '\\(', right: '\\)', display: false }, { left: '\\[', right: '\\]', display: true }], throwOnError: false });
+    } catch (e) { /* Formel bleibt als Text stehen */ }
+  }
+
+  // ------------------------------------------------------------------ Konfetti (Level-up, Abzeichen)
+  function confetti(ms = 2200) {
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const cv = document.createElement('canvas');
+    cv.className = 'confetti';
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+    document.body.appendChild(cv);
+    const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr);
+    const cols = [css('--c-learn'), css('--c-train'), css('--c-food'), css('--c-cal'), css('--accent-dot')].filter(Boolean);
+    const parts = Array.from({ length: 140 }, () => ({ x: innerWidth / 2 + (Math.random() - 0.5) * 80, y: innerHeight * 0.35, vx: (Math.random() - 0.5) * 9, vy: -Math.random() * 9 - 3,
+      r: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.3, w: 5 + Math.random() * 5, h: 8 + Math.random() * 6, c: cols[Math.floor(Math.random() * cols.length)] || '#a855f7' }));
+    const t0 = performance.now();
+    (function frame(t) {
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      parts.forEach((p) => { p.vy += 0.22; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.globalAlpha = Math.max(0, 1 - (t - t0) / ms); ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); ctx.restore(); });
+      if (t - t0 < ms) requestAnimationFrame(frame); else cv.remove();
+    })(t0);
+  }
+
   window.D3 = {
+    math, confetti,
     subnav, TRAINING_NAV,
     $app, $tabbar, state, esc, fmt, hm, isoDay, parseDay, addDays, today, dayLabel, signed, mmss, kg, WD, relTime, toast, api, post, spin,
     P, ico, KIND, TYPE_ICON, TYPE_LABEL, BLOCK_ICON, srcLabel, C, css, alpha, statusOf, destroyCharts, chartDefaults, baseOptions, chart,

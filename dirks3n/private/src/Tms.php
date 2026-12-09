@@ -43,6 +43,7 @@ final class Tms
     {
         $p = (array)Settings::get('tms', []);
         $p += ['test_date' => self::TEST_DATE, 'target_pct' => 85, 'plan_start' => '2026-12-14'];
+        $p['plan_start'] = '2026-12-14';
         $p['target_correct'] = self::pctToPoints((float)$p['target_pct']);
         return $p;
     }
@@ -53,13 +54,14 @@ final class Tms
         if (isset($in['target_pct']) && $in['target_pct'] !== '') $p['target_pct'] = max(10, min(100, (int)$in['target_pct']));
         if (isset($in['test_date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$in['test_date'])) $p['test_date'] = $in['test_date'];
         Settings::set('tms', $p);
+        TmsPlan::markDirty('Ziel geändert');
         return self::profile();
     }
 
     /** Gelernte Minuten an einem Tag (für die Gewohnheit „Gelernt (TMSnat)“) – kommt mit dem Lernplan (Phase 5) */
     public static function minutesOn(string $day): float
     {
-        return 0.0;
+        return TmsPlan::minutesOn($day);
     }
 
     // ------------------------------------------------------------------ Fehler (vorerst nur aus dem Einstufungstest)

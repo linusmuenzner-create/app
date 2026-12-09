@@ -29,10 +29,49 @@ final class Auth
         session_start();
     }
 
+    private static ?int $checked = null;
+
+    /** Angemeldeter Benutzer – prüft bei jeder Anfrage, ob es ihn noch gibt und das Passwort nicht geändert wurde */
     public static function userId(): ?int
     {
         self::startSession();
-        return isset($_SESSION['uid']) ? (int)$_SESSION['uid'] : null;
+        if (!isset($_SESSION['uid'])) return null;
+        $uid = (int)$_SESSION['uid'];
+        if (self::$checked === $uid) return $uid;
+        try {
+            $hash = Db::value('SELECT password_hash FROM d3_users WHERE id = ?', [$uid]);
+        } catch (Throwable $e) {
+            return $uid; // Datenbank kurz weg: Sitzung nicht wegwerfen
+        }
+        if ($hash === null || $hash === false || (isset($_SESSION['pwv']) && !hash_equals((string)$_SESSION['pwv'], self::pwVersion((string)$hash)))) {
+            $_SESSION = [];
+            return null;
+        }
+        if (!isset($_SESSION['pwv'])) $_SESSION['pwv'] = self::pwVersion((string)$hash);
+        self::$checked = $uid;
+        return $uid;
+    }
+
+    private static function pwVersion(string $hash): string
+    {
+        return substr(hash('sha256', $hash), 0, 16);
+    }
+
+    /** Passwort ändern (altes Passwort nötig). Andere angemeldete Geräte werden dadurch abgemeldet. */
+    public static function changePassword(int $uid, string $current, string $new): void
+    {
+        $hash = (string)Db::value('SELECT password_hash FROM d3_users WHERE id = ?', [$uid]);
+        if ($hash === '' || !password_verify($current, $hash)) {
+            usleep(300000);
+            throw new InvalidArgumentException('Das aktuelle Passwort stimmt nicht.');
+        }
+        if (mb_strlen($new) < 10) throw new InvalidArgumentException('Das neue Passwort muss mindestens 10 Zeichen haben.');
+        if ($new === $current) throw new InvalidArgumentException('Das neue Passwort ist dasselbe wie das alte.');
+        $nh = self::hashPassword($new);
+        Db::run('UPDATE d3_users SET password_hash = ? WHERE id = ?', [$nh, $uid]);
+        session_regenerate_id(true);
+        $_SESSION['pwv'] = self::pwVersion($nh);
+        app_log('Passwort geändert');
     }
 
     public static function requireLogin(): int
@@ -99,10 +138,12 @@ final class Auth
             return 'Benutzername oder Passwort falsch.';
         }
         if (password_needs_rehash($hash, defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_BCRYPT)) {
-            Db::run('UPDATE d3_users SET password_hash = ? WHERE id = ?', [self::hashPassword($password), $user['id']]);
+            $user['password_hash'] = self::hashPassword($password);
+            Db::run('UPDATE d3_users SET password_hash = ? WHERE id = ?', [$user['password_hash'], $user['id']]);
         }
         session_regenerate_id(true);
         $_SESSION['uid'] = (int)$user['id'];
+        $_SESSION['pwv'] = self::pwVersion((string)$user['password_hash']);
         $_SESSION['csrf'] = bin2hex(random_bytes(32));
         return null;
     }

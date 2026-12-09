@@ -299,6 +299,23 @@ Der Test legt einen Plan in der Zukunft an und setzt danach alles zurück – de
 
 Getestet in der Entwicklungsumgebung (Chromium, 390 × 844, dunkel; KI simuliert) – nicht auf einem echten iPhone.
 
+## 25. Lernbereich TMSnat – Update 9
+1. Profil → Selbsttest: 83/83 grün.
+2. Lernen → Heute: Countdown, Level, „Dein erster Lerntag“ (vor dem 14.12.) bzw. „Heute“.
+3. Lernen → Stoff: 4 geschätzte Enden prüfen und speichern → Plan wird angepasst.
+4. Lernen → Stärken: Prognose, Top 10, Ampel antippen und ändern, unklare Zuordnungen bestätigen.
+5. Eine Lese-Einheit öffnen → Start → „Erledigt“ (bis Seite) → Prompt kopieren → in Claude einfügen → JSON zurück → Vorschau → Importieren.
+6. Lernen → Karten: alle 5 Modi einmal durchspielen; eine Karte als „schwierig“ markieren, eine bearbeiten.
+7. „Fragen üben“ → Fragen beantworten → Auswerten → Zusammenfassung.
+8. Eine Simulation öffnen → Timer → falsche Nummern antippen → Speichern → Statistik zeigt sie.
+9. Profil → Prioritäten: Reihenfolge ziehen, speichern. Lernen → Heute: „Automatisch verschoben“ → „Zurück“.
+10. Kalender: Termin „Arbeit / Schicht“ anlegen (fix ist an), wöchentlich wiederholen.
+11. Kalender → Woche planen: Lern-Check-in ausfüllen → „Lernwoche planen“.
+12. Profil → Passwort ändern (danach mit neuem Passwort anmelden).
+13. Hell/Dunkel umschalten: Lernen, Karten, Statistik gut lesbar.
+
+Getestet in der Entwicklungsumgebung (Chromium, 390 × 844) – nicht auf einem echten iPhone.
+
 ## Wenn etwas nicht klappt
 - Fehlertexte stehen in `private/logs/app.log` und `private/logs/php-error.log` (per FTP herunterladen).
 - Schick mir die letzten Zeilen (ohne Passwörter/Tokens/Schlüssel).

@@ -115,7 +115,8 @@ final class DayPlanner
      */
     public static function place(string $day, int $minutes, string $prefer = '', array $excludeUids = []): ?string
     {
-        $wins = self::free($day, $excludeUids);
+        // Prioritäten: Hat Lernen Vorrang vor Training, sind Lernblöcke belegt; sonst darf Training sie überdecken (der Lernplan weicht dann aus)
+        $wins = self::free($day, $excludeUids, 20, Priority::outranks('lernen', 'training'));
         if (!$wins) return null;
         $avoid = [];
         foreach (Calendar::eventsForDay($day) as $e) {

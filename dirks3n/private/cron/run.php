@@ -121,12 +121,29 @@ function d3_run_cron(string $job): string
         }
     }
 
-    // 5c) Sonntags-Planung: Erinnerung (der neue Lernplan hängt sich ab 14.12.2026 hier an)
+    // 5c) Sonntags-Planung (Erinnerung) und Lernplan (Verpasstes neu verteilen, Push vor Lerneinheiten)
     if ($job === 'study' || $job === 'weekplan' || ($all && $timeLeft() > 10)) {
         try {
             foreach (WeekPlan::cron() as $l) $log[] = $l;
+            // Lernplan: Verpasstes neu verteilen (einmal am Tag oder nach Änderungen)
+            if ($hour >= 4 && TmsPlan::available()) {
+                $r = TmsPlan::ensureFresh();
+                if ($r) $log[] = "Lernplan: {$r['sessions']} Einheiten verteilt ({$r['reason']})";
+                // Erinnerung kurz vor einer Lerneinheit
+                if (WebPush::hasSubscriptions()) {
+                    foreach (TmsPlan::day($day) as $s) {
+                        if ($s['status'] !== 'geplant' || !$s['time'] || in_array($s['kind'], ['pause', 'fl_wieder'], true)) continue;
+                        $ts = strtotime("$day {$s['time']}");
+                        if (time() < $ts - 10 * 60 || time() > $ts + 5 * 60) continue;
+                        $key = 'tms-' . $s['id'];
+                        if (Db::value('SELECT sent_key FROM d3_push_sent WHERE sent_key = ?', [$key])) continue;
+                        Db::run('INSERT IGNORE INTO d3_push_sent (sent_key) VALUES (?)', [$key]);
+                        WebPush::sendAll($s['title'], mb_substr($s['detail'], 0, 120), '#/lernen/einheit/' . $s['id'], $key);
+                    }
+                }
+            }
         } catch (Throwable $e) {
-            $log[] = 'Wochenplanungs-Fehler: ' . $e->getMessage();
+            $log[] = 'Wochenplanungs-/Lernplan-Fehler: ' . $e->getMessage();
         }
     }
 
