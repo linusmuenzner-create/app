@@ -8,7 +8,9 @@ declare(strict_types=1);
  */
 final class Migrate
 {
-    public const LATEST = 6;
+    public const LATEST = 7;
+    /** Name der Sicherung vor dem jeweils neuesten Umbau */
+    private const BACKUP_LABEL = [7 => 'vor-lernumbau'];
     private static bool $checked = false;
 
     public const SQL_NUTRITION = "CREATE TABLE IF NOT EXISTS d3_nutrition (
@@ -135,7 +137,7 @@ final class Migrate
         if ($cur >= self::LATEST) return [];
         $done = [];
         try {
-            Backup::create('vor-update-' . self::LATEST);
+            Backup::create(self::BACKUP_LABEL[self::LATEST] ?? 'vor-update-' . self::LATEST);
         } catch (Throwable $e) {
             app_log('Sicherung vor Migration fehlgeschlagen: ' . $e->getMessage());
             return []; // ohne Sicherung kein Umbau
@@ -219,7 +221,57 @@ final class Migrate
                 self::addColumn('d3_workout_overrides', 'merged_into', "BIGINT UNSIGNED NULL");
                 self::addColumn('d3_workout_overrides', 'edited', "TINYINT(1) NOT NULL DEFAULT 0");
                 break;
+            case 7: // Lernumbau: alter Lernbereich ins Archiv (umbenennen, nichts löschen), Einstufungstest bleibt
+                self::lernumbau();
+                break;
         }
+    }
+
+
+    /** Alte Lern-Tabellen, die ins Archiv umbenannt werden (d3_study_x → d3_alt_study_x) */
+    public const OLD_STUDY_TABLES = ['sources', 'items', 'usage', 'tests', 'answers', 'weeks', 'blocks', 'sessions', 'errors', 'daily'];
+
+    private static function lernumbau(): void
+    {
+        // 1) Tabellen, die bisher nur der alte Lernbereich angelegt hat, gehören zur App selbst
+        $sql = (string)file_get_contents(D3_PRIVATE . '/sql/update9.sql');
+        foreach (array_filter(array_map('trim', explode(';', preg_replace('/^--.*$/m', '', $sql)))) as $stmt) {
+            if (stripos($stmt, 'CREATE TABLE') === 0) Db::pdo()->exec($stmt);
+        }
+        foreach ([['d3_workout_overrides', 'activity', 'VARCHAR(80) NULL'], ['d3_workout_overrides', 'category', 'VARCHAR(20) NULL'],
+            ['d3_workout_overrides', 'start_at', 'DATETIME NULL'], ['d3_workout_overrides', 'distance_km', 'DOUBLE NULL'],
+            ['d3_workout_overrides', 'avg_hr', 'DOUBLE NULL'], ['d3_workout_overrides', 'location', 'VARCHAR(120) NULL'],
+            ['d3_workout_overrides', 'intervals_json', 'TEXT NULL'], ['d3_workout_overrides', 'hidden', 'TINYINT(1) NOT NULL DEFAULT 0'],
+            ['d3_workout_overrides', 'merged_into', 'BIGINT UNSIGNED NULL'], ['d3_workout_overrides', 'edited', 'TINYINT(1) NOT NULL DEFAULT 0']] as [$t, $c, $d]) {
+            self::addColumn($t, $c, $d);
+        }
+        // 2) Fehler aus dem 90-min-Einstufungstest übernehmen (nur diese)
+        if (Aggregator::hasTable('d3_study_errors') && !(int)Db::value("SELECT COUNT(*) FROM d3_tms_mistakes WHERE source = 'einstufung'")) {
+            foreach (Db::all("SELECT subtest, task_ref, cause, note, created_at FROM d3_study_errors WHERE note LIKE 'pt:%' ORDER BY id") as $e) {
+                if (!preg_match('/^pt:([^:]+):(\d+)\s*(.*)$/', (string)$e['note'], $m)) continue;
+                $topic = preg_replace('/^Einstufung \S+ · /u', '', (string)$e['task_ref']);
+                Db::run("INSERT INTO d3_tms_mistakes (source, run_id, task_code, subtest, topic, cause, note, created_at) VALUES ('einstufung',?,?,?,?,?,?,?)",
+                    [(int)$m[2], $m[1], $e['subtest'], $topic, $e['cause'], trim($m[3], ' ()'), $e['created_at']]);
+            }
+        }
+        // 3) Alte Tabellen umbenennen (Daten bleiben vollständig erhalten)
+        foreach (self::OLD_STUDY_TABLES as $t) {
+            if (Aggregator::hasTable("d3_study_$t") && !Aggregator::hasTable("d3_alt_study_$t")) Db::run("RENAME TABLE d3_study_$t TO d3_alt_study_$t");
+        }
+        Aggregator::resetTableCache();
+        // 4) Einstellungen: Ziel übernehmen, alte Schlüssel ins Archiv
+        $old = Settings::get('study', null);
+        if ($old !== null) {
+            Settings::set('alt_study', $old);
+            $tms = (array)Settings::get('tms', []);
+            if (!empty($old['target_pct']) && !isset($tms['target_pct'])) $tms['target_pct'] = (int)$old['target_pct'];
+            if (!empty($old['test_date']) && !isset($tms['test_date'])) $tms['test_date'] = (string)$old['test_date'];
+            Settings::set('tms', $tms);
+        }
+        Db::run("DELETE FROM d3_settings WHERE k = 'study' OR k IN ('study_adapt_day', 'study_review_week') OR k LIKE 'study\\_place\\_warnings%'");
+        if (Aggregator::hasTable('d3_push_sent')) Db::run("DELETE FROM d3_push_sent WHERE sent_key LIKE 'study-%' OR sent_key LIKE 'studytest-%'");
+        // 5) Nur automatisch geplante Lerneinheiten aus dem Kalender entfernen
+        Db::run("DELETE FROM d3_calendar_events WHERE origin = 'study'");
     }
 
     public static function hasColumn(string $table, string $col): bool

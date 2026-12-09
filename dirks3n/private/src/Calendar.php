@@ -284,12 +284,6 @@ final class Calendar
             if (!preg_match('/^duty-(\d+)$/', (string)$row['uid'], $m)) throw new InvalidArgumentException('Vereinsplan-Einheit nicht erkannt');
             return ['kind' => 'duty', 'change' => ClubPlan::move((int)$m[1], $day, 'user', 'Im Kalender verschoben', $ns->format('H:i'))];
         }
-        if ($row['origin'] === 'study') {
-            if (!preg_match('/^study-(\d+)$/', (string)$row['uid'], $m)) throw new InvalidArgumentException('Lernblock nicht erkannt');
-            StudyPlan::moveBlock((int)$m[1], $day, $ns->format('H:i'), 'Im Kalender verschoben');
-            if (class_exists('CoachContext')) CoachContext::invalidate();
-            return ['kind' => 'study'];
-        }
         if ((int)$row['repeat_weekly'] === 1 && $scope === 'one') {
             // nur dieser Termin: Ausnahme in der Serie + Einzeltermin
             $occDay = substr($occStart, 0, 10);

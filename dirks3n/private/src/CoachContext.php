@@ -109,21 +109,12 @@ final class CoachContext
         ]);
     }
 
+    /** Lernen: Einstufungstest + Testtag (der neue Lernplan kommt ab 14.12.2026 dazu) */
     private static function study(): ?array
     {
-        if (!Aggregator::hasTable('d3_study_sources') || !Study::profile()['onboarding_done']) return null;
-        $f = StudyTrack::forecast();
-        $mon = now()->modify('monday this week')->format('Y-m-d');
-        $sun = now()->modify('sunday this week')->format('Y-m-d');
-        $plan = (int)Db::value("SELECT COALESCE(SUM(minutes),0) FROM d3_study_blocks WHERE day BETWEEN ? AND ? AND status <> 'ausgelassen'", [$mon, $sun]);
-        $done = (int)Db::value('SELECT COALESCE(SUM(minutes),0) FROM d3_study_sessions WHERE DATE(started_at) BETWEEN ? AND ?', [$mon, $sun]);
-        return [
-            'test_date' => Study::profile()['test_date'], 'forecast' => "{$f['low']}–{$f['high']} von {$f['total']}", 'target' => $f['target'], 'status' => $f['status'],
-            'week_min' => ['planned' => $plan, 'done' => $done],
-            'einstufung_fertig' => StudyTest::placementDone(), // ohne Einstufung: keine Lernblöcke planen, auf den Test hinweisen
-            'open_blocks_7d' => (int)Db::value("SELECT COUNT(*) FROM d3_study_blocks WHERE day BETWEEN ? AND ? AND status = 'geplant'", [today(), now()->modify('+7 days')->format('Y-m-d')]),
-            'backlog' => (int)Db::value("SELECT COUNT(*) FROM d3_study_blocks WHERE day < ? AND day >= ? AND status = 'geplant'", [today(), now()->modify('-7 days')->format('Y-m-d')]),
-        ];
+        $pt = PlacementTest::overview();
+        if (!$pt['available']) return null;
+        return ['test_date' => Tms::profile()['test_date'], 'einstufung_fertig' => (bool)$pt['done_id'], 'lernplan' => 'noch nicht aktiv (startet 14.12.2026)'];
     }
 
     /** Woche ab heute: Termine (datensparsam), Einheiten, Lernblöcke, Fußball-Phase, freie Zeit */
@@ -143,7 +134,7 @@ final class CoachContext
                     'category' => $e['category'], 'with_travel' => trim((string)$e['location']) !== '' ? true : null,
                 ], fn($v) => $v !== null && $v !== '');
             }
-            $study = Aggregator::hasTable('d3_study_blocks') ? array_map(fn($b) => array_filter(['id' => $b['id'], 'time' => $b['time'], 'min' => $b['minutes'], 'what' => $b['kind_name'] . ' ' . $b['short'], 'status' => $b['status'] !== 'geplant' ? $b['status'] : null]), StudyPlan::day($d)) : [];
+            $study = [];
             $free = DayPlanner::forPrompt($d);
             $out[] = array_filter([
                 'day' => $d, 'weekday' => Calendar::WEEKDAYS[(int)(new DateTimeImmutable($d))->format('N')],

@@ -236,16 +236,9 @@ final class SelfTest
             }
         }
 
-        // 16) Lernen: ohne Einstufung kein Lernplan; kurze Einstufung hat alle 7 Untertests und ca. 1 h
-        if (Aggregator::hasTable('d3_study_tests')) {
-            $blocked = false;
-            if (!StudyTest::placementDone()) {
-                try { StudyPlan::generateWeek((new DateTimeImmutable('monday this week'))->format('Y-m-d')); } catch (InvalidArgumentException $e) { $blocked = true; }
-            }
-            $plan = StudyTest::PLANS['einstufung1h'];
-            $min = array_sum(array_map(fn($k, $n) => $k === 'fl' ? 13 : $n * Study::SUBTESTS[$k][3] / Study::SUBTESTS[$k][2], array_keys($plan), $plan));
-            self::check('Lernen: Lernplan erst nach der Einstufung, Einstufung ca. 1 h (7 Untertests)', (StudyTest::placementDone() || $blocked) && count($plan) === 7 && $min >= 50 && $min <= 70, round($min) . ' min');
-        }
+        // 16) Lernumbau: alter Lernbereich im Archiv, neuer Lernbereich hat seine Grunddaten
+        self::check('Lernen: alter Lernbereich ist archiviert (keine d3_study_*-Tabellen mehr aktiv)', !Aggregator::hasTable('d3_study_sources') && !Aggregator::hasTable('d3_study_blocks'));
+        self::check('Lernen: TMSnat hat 7 Untertests und 156 Aufgaben', count(Tms::SUBTESTS) === 7 && array_sum(array_column(Tms::SUBTESTS, 2)) === Tms::TOTAL_TASKS);
 
         // 17) Mobility: Programm zählt höchstens 1 Einheit pro Tag, Progressionen sind vollständig
         if (Yoga::available()) {
@@ -319,10 +312,10 @@ final class SelfTest
                 ($tot['correct'] ?? '?') . '/48');
             [$lo, $hi] = PlacementTest::band(24, 48);
             self::check('Einstufung: Bandbreite 24/48 plausibel (ca. 40–60 %)', $lo >= 38 && $lo <= 42 && $hi >= 58 && $hi <= 62, "{$lo}–{$hi} %");
-            $err = (int)(Db::one("SELECT COUNT(*) AS n FROM d3_study_errors WHERE note LIKE ?", ["pt:%:$id %"])['n'] ?? 0);
+            $err = (int)Db::value("SELECT COUNT(*) FROM d3_tms_mistakes WHERE source = 'einstufung' AND run_id = ?", [$id]);
             self::check('Einstufung: falsche/geratene Aufgaben landen im Fehler-Speicher', $err >= 1, "$err Einträge");
         }
-        self::check('Ziel: 80 % ergeben 125 von 156 Punkten', Study::pctToPoints(80) === 125, (string)Study::pctToPoints(80));
+        self::check('Ziel: 80 % ergeben 125 von 156 Punkten', Tms::pctToPoints(80) === 125, (string)Tms::pctToPoints(80));
         self::club();
     }
 

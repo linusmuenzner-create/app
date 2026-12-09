@@ -371,16 +371,12 @@ final class PlacementTest
         try {
             $res = self::evaluate($r);
             Db::run("UPDATE d3_pt_runs SET status = 'fertig', finished_at = NOW(), result_json = ? WHERE id = ?", [json_encode($res, JSON_UNESCAPED_UNICODE), $id]);
-            self::toStudy($r, $res);
+            self::toMistakes($r, $res);
             Db::commit();
         } catch (Throwable $e) {
             Db::rollBack();
             throw $e;
         }
-        try {
-            StudyTrack::updateForecast();
-            StudyTest::afterPlacementPublic();
-        } catch (Throwable $e) { app_log('Nach Einstufung: ' . $e->getMessage()); }
         return self::result($id);
     }
 
@@ -471,17 +467,17 @@ final class PlacementTest
             $var += $N * $N * max(0.04, $p * (1 - $p)) / $s['n'];
             $covered += $N;
         }
-        $rest = Study::TOTAL_TASKS - $covered;
+        $rest = Tms::TOTAL_TASKS - $covered;
         $pAll = $tot['correct'] / max(1, $tot['n']);
         $proj += $rest * $pAll;
         $var += $rest * $rest * (max(0.04, $pAll * (1 - $pAll)) / max(1, $tot['n']) + 0.15 ** 2);
         $sd = sqrt($var);
-        $prof = Study::profile();
+        $prof = Tms::profile();
         $target = $prof['target_correct'];
-        $projection = ['points' => (int)round($proj), 'low' => (int)max(0, floor($proj - 1.28 * $sd)), 'high' => (int)min(Study::TOTAL_TASKS, ceil($proj + 1.28 * $sd)),
-            'total' => Study::TOTAL_TASKS, 'untested' => $rest, 'target' => $target, 'target_pct' => $prof['target_pct'] ?? ($target ? (int)round($target / 1.56) : null)];
+        $projection = ['points' => (int)round($proj), 'low' => (int)max(0, floor($proj - 1.28 * $sd)), 'high' => (int)min(Tms::TOTAL_TASKS, ceil($proj + 1.28 * $sd)),
+            'total' => Tms::TOTAL_TASKS, 'untested' => $rest, 'target' => $target, 'target_pct' => $prof['target_pct']];
         $projection['gap'] = $target !== null ? $target - $projection['points'] : null;
-        $projection['pct'] = (int)round($proj / Study::TOTAL_TASKS * 100);
+        $projection['pct'] = (int)round($proj / Tms::TOTAL_TASKS * 100);
 
         $causesCount = [];
         foreach ($tasks as $t) if (!$t['ok']) $causesCount[$t['suggest']] = ($causesCount[$t['suggest']] ?? 0) + 1;
@@ -521,28 +517,14 @@ final class PlacementTest
         return array_slice($s, 0, 5);
     }
 
-    /** Ergebnis in den Lernbereich übernehmen: Prognose, Einstufung erledigt, Fehler-Speicher */
-    private static function toStudy(array $r, array $res): void
+    /** Falsche und geratene Aufgaben in den Fehler-Speicher des Lernbereichs */
+    private static function toMistakes(array $r, array $res): void
     {
-        Study::ensureTables();
-        $per = [];
-        foreach ($res['per_group'] as $g => $s) {
-            $per[$g] = ['name' => $s['name'], 'short' => $s['short'], 'label' => 'eigen', 'correct' => $s['correct'], 'total' => $s['n'], 'pct' => $s['pct'], 'open' => 0,
-                'sec_per_task' => $s['avg_sec'], 'target_sec' => $s['task_target_sec']];
-        }
-        $parts = array_map(fn($g) => ['no' => 0, 'subtest' => $g['grp'], 'name' => $g['name'], 'short' => $g['short'], 'tasks' => count($g['task_ids']), 'minutes' => $g['minutes'], 'label' => 'eigen', 'segments' => [], 'instruction' => 'Einstufungstest in der App'], $r['groups']);
-        $study = ['per_subtest' => $per, 'causes' => $res['error_types'], 'original_pct' => null, 'nachbau_pct' => $res['total']['pct'],
-            'correct' => $res['total']['correct'], 'total' => $res['total']['n'], 'compare' => [],
-            'strengths' => array_values(array_map(fn($x) => $x['short'], array_filter($per, fn($x) => $x['pct'] >= 70))),
-            'weaknesses' => array_values(array_map(fn($x) => $x['short'], array_filter($per, fn($x) => $x['pct'] < 55))), 'pt_run' => (int)$r['id']];
-        Db::run("INSERT INTO d3_study_tests (kind, status, planned_day, parts_json, result_json, started_at, finished_at) VALUES ('einstufung90', 'fertig', ?, ?, ?, ?, NOW())",
-            [today(), json_encode($parts, JSON_UNESCAPED_UNICODE), json_encode($study, JSON_UNESCAPED_UNICODE), $r['started_at']]);
         foreach ($res['tasks'] as $t) {
             if ($t['ok'] && $t['confidence'] !== 'geraten') continue;
             $task = self::task($t['task_id']);
-            $why = $t['ok'] ? 'richtig, aber geraten' : 'falsch';
-            StudyTrack::logError($t['grp'], null, 'eigen', 'Einstufung ' . $t['code'] . ' · ' . mb_substr($task['topic'], 0, 50), $t['ok'] ? 'wissen' : (string)$t['suggest'],
-                "pt:{$t['code']}:{$r['id']} ($why)");
+            Tms::addMistake('einstufung', (int)$r['id'], (string)$t['code'], (string)$t['grp'], (string)$task['topic'],
+                $t['ok'] ? 'wissen' : (string)$t['suggest'], $t['ok'] ? 'richtig, aber geraten' : 'falsch');
         }
     }
 
@@ -559,9 +541,7 @@ final class PlacementTest
             $t['error_type'] = $types[(int)$t['task_id']] ?? null;
         }
         unset($t);
-        $f = null;
-        try { $f = StudyTrack::forecast(); } catch (Throwable $e) { /* egal */ }
-        $res['forecast'] = $f ? ['low' => $f['low'], 'mid' => $f['mid'], 'high' => $f['high'], 'status' => $f['status'], 'target' => $f['target'], 'weeks_left' => $f['weeks_left']] : null;
+        $res['forecast'] = null; // kommt mit dem neuen Lernbereich (Phase 7b)
         $res['id'] = $id;
         $res['error_type_names'] = self::ERROR_TYPES;
         $res['groups_meta'] = array_map(fn($g) => ['name' => $g[0], 'short' => $g[1], 'full_tasks' => $g[4]], self::GROUPS);
@@ -578,7 +558,7 @@ final class PlacementTest
             Db::run('INSERT INTO d3_pt_answers (run_id, task_id, grp, pos, error_type) VALUES (?,?,?,0,?)', [$id, $taskId, $grp, $type]);
         }
         $code = (string)Db::value('SELECT code FROM d3_pt_tasks WHERE id = ?', [$taskId]);
-        Db::run('UPDATE d3_study_errors SET cause = ? WHERE note LIKE ?', [$type, "pt:$code:$id %"]);
+        Tms::setMistakeCause($id, $code, $type);
         return ['ok' => true];
     }
 
@@ -586,7 +566,7 @@ final class PlacementTest
     public static function export(int $id): array
     {
         $res = self::result($id);
-        $prof = Study::profile();
+        $prof = Tms::profile();
         $groups = [];
         foreach ($res['per_group'] as $g => $s) {
             $groups[$s['short']] = ['name' => $s['name'], 'richtig' => $s['correct'], 'aufgaben' => $s['n'], 'prozent' => $s['pct'],

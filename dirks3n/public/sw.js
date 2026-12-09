@@ -3,14 +3,14 @@
  * Gesundheitsdaten (api.php) werden NIE zwischengespeichert.
  * Empfängt außerdem Push-Mitteilungen (Erinnerungen, Coach, Monatsbericht).
  */
-const CACHE = 'dirks3n-shell-v23';
-const V = '?v=23';
+const CACHE = 'dirks3n-shell-v24';
+const V = '?v=24';
 const SHELL = [
   './',
   'index.html',
   'manifest.webmanifest',
   'assets/css/app.css' + V,
-  ...['theme', 'core', 'ui', 'heute', 'gewohnheiten', 'training', 'trainhub', 'ernaehrung', 'yoga', 'kalender', 'statistik', 'coach', 'profil', 'lernen', 'einstufung', 'workouts', 'verein'].map((f) => `assets/js/${f}.js${V}`),
+  ...['theme', 'core', 'ui', 'heute', 'gewohnheiten', 'training', 'trainhub', 'ernaehrung', 'yoga', 'kalender', 'statistik', 'coach', 'profil', 'lernen', 'wochenplan', 'einstufung', 'workouts', 'verein'].map((f) => `assets/js/${f}.js${V}`),
   'assets/fonts/inter-latin.woff2',
   'assets/fonts/space-grotesk-latin.woff2',
   'assets/vendor/chart.umd.min.js?v=4.4.7',

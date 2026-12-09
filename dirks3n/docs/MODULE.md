@@ -92,13 +92,11 @@ Oben rechts: Glocke = Mitteilungen, Person = Profil.
 - **Antippen** eines Balkens/Punkts → Tagesdetails: Schlafphasen, Puls je Minute, Schritte je Stunde →
   Stunde antippen → Puls dieser Stunde Minute für Minute.
 
-## Lernen (TMSnat) – 6. Tab
-- Einrichtung im Chat-Stil, Quellen-Liste mit Labels **Original (offiziell)** / **Nachbau (testnah)** (DB-Tabelle, pflegbar).
-- Material nur als Struktur (Kapitel, Aufgabensets mit Anzahl) – Text-Liste oder Inhaltsverzeichnis-Foto (Freigabe nötig).
-- Einstufungstest, Kurztest alle 2 Wochen, 3 Probedurchläufe: App nennt echte Aufgaben + Nummern, Timer pro Untertest, Antwortbogen.
-- Lernplan Woche für Woche (Phasen, Wiederholung, Mischen, Zeitdruck), Blöcke mit genauer Anweisung, Ergebnis nach jedem Block.
-- Fehler-Log, Wiederholungs-Warteschlange, Themen-Landkarte, Lerntimer, Lernkraft, ehrliche Prognose mit Ampel und Plan B.
-- Details: [LERNEN.md](LERNEN.md).
+## Lernen (TMSnat) – 6. Tab (Neuaufbau ab Update 9)
+- Der alte Lernbereich (Update 4–7) ist im Archiv: Tabellen `d3_alt_study_*`, Einstellung `alt_study`. Nichts gelöscht.
+- **Tms.php** – Format (7 Untertests, 156 Aufgaben), Ziel/Testtag (Einstellung `tms`), Fehler-Speicher `d3_tms_mistakes`.
+- **lernen.js** – vorerst Einstufungstest-Karte, Lernplan-Hinweis, Fehler-Log. **wochenplan.js** – Sonntags-Planung.
+- Grundsatz: keine bezahlten KI-Aufrufe im Lernbereich. Details: [UPDATE9.md](UPDATE9.md).
 
 ## Sonntags-Planung
 - Termine frei eintippen → KI erkennt sie → Lernstunden → Vorschau (Termine, Lernen, Training, Yoga, Gewohnheiten) → Bestätigen → Kalender.
@@ -176,36 +174,10 @@ Empfehlung: beide Einweg-Wege kombinieren. Importierte Termine werden nicht zur�
 - Datenbank-Update 4: Tabellen `d3_nutrition` und `d3_train_templates` (vorher automatische Sicherung).
 
 ## Lernen-Tab (Update 5)
-- **StudyTest.php** – neue Testart `einstufung1h` (8 NW, 3 MNG, 3 QFP, 20 FL, 3 TV, 3 DT, 3 APS ≈ 60 min).
-  `placementDone()` = kurze oder lange Einstufung abgeschlossen. Danach plant `StudyPlan::generateWeek` automatisch.
-- **StudyPlan / WeekPlan / Cron** – planen keine Lernblöcke, solange die Einstufung fehlt.
-- **StudyTrack::game()** – Lerntage in Folge, Wochenminuten gegen Plan, Level, Meilensteine.
-- API `study_gate` – kleine Abfrage, ob Onboarding und Einstufung erledigt sind (sperrt die übrigen Seiten).
-
-## Mobility & Yoga (Update 5)
-- **YogaPoses.php** – `ALT` (zweite Stellung für Posen in Bewegung) und `PROGRESSIONS` (9 Familien, leicht → schwer).
-- **Yoga.php** – `PROGRAMS` (5 Programme), `program()/setProgram()`, Zählung nach jeder Einheit, `library()` mit freigeschalteten Stufen.
-  Reihenfolge für die Tages-Einheit: deine Auswahl → Coach → Programm → Standard.
-- **core.js `figureAnim`** – eigene SVG-Animation der Strichfiguren (SMIL), still bei „Bewegung reduzieren“.
-- Fix: `Aggregator::recomputeDay` nutzt verschachtelbare Transaktionen (`Db::begin`).
-
-## Statistik (Update 5)
-- `private/src/StatsOverview.php`: baut den Überblick für die Statistik (Kacheln mit Vorzeitraum-Vergleich, Ziele hochgerechnet,
-  Tageswerte für Raster und Tageszusammenfassung, Lernen nach Untertest, Ernährung pro Tag, Erkenntnisse als Regeln – keine KI).
-- API `stats` liefert zusätzlich `overview`; `day_detail` liefert zusätzlich `study_min` und `nutrition`.
-- `public/assets/js/statistik.js`: Abschnitte über `#/statistik/<abschnitt>` (koerper, training, lernen, ernaehrung).
-
-## Einstufungstest 90 min (Update 7)
-- **private/data/einstufung90.php** – 54 eigene Aufgaben (48 + 6 Reserve) mit Lösung, Lösungsweg, „Warum falsch“, Thema, Schwierigkeit.
-  Tabellen und Diagramme als HTML/SVG (keine Bilder, passt aufs iPhone).
-- **PlacementTest.php** – Aufgabenbank einlesen (`sync`), Durchgang anlegen, starten (mit Sicherung), Antworten speichern,
-  Gruppen-Zeit auf dem Server (abgelaufene Gruppen enden automatisch, die nächste startet), Auswertung
-  (Ratekorrektur, 80-%-Bandbreite, Hochrechnung auf 156, Fehlertypen, Zusammenfassung), Export, Fehler-Speicher.
-  Braucht keine KI.
+- (Die Study-Klassen wurden mit Update 9 entfernt.)
 - **einstufung.js** – Oberfläche: Einführung, Themenliste, Test (eine Aufgabe pro Bildschirm, Warteschlange für Offline-Antworten),
   Ergebnis, Aufgabe wiederholen.
 - Tabellen: `d3_pt_tasks`, `d3_pt_runs`, `d3_pt_answers` (Datenbank-Version 5).
-- **Study.php** – Ziel in Prozent (`target_pct` → `target_correct`), Tages-Höchstzeit, Fahrtzeit, feste Zeiten.
 
 ## Vereinsplan und Trainings von Hand (Update 8)
 - **private/data/vereinsplan_winter2026.php** – Pflicht-Plan Wintervorbereitung 2026/2027 (Einheiten, Ablauf, Wochenraster, Abgleich-Regeln).

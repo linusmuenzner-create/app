@@ -121,47 +121,12 @@ function d3_run_cron(string $job): string
         }
     }
 
-    // 5c) Lernen (TMSnat): morgens Plan anpassen, Sonntags-Erinnerung, Montag Woche planen, Erinnerungen, Wochenreview
-    if (Aggregator::hasTable('d3_study_sources') && ($job === 'study' || ($all && $timeLeft() > 10))) {
+    // 5c) Sonntags-Planung: Erinnerung (der neue Lernplan hängt sich ab 14.12.2026 hier an)
+    if ($job === 'study' || $job === 'weekplan' || ($all && $timeLeft() > 10)) {
         try {
-            if (Study::profile()['onboarding_done']) {
-                if ($job === 'study' || ($hour >= 5 && Settings::get('study_adapt_day') !== $day)) {
-                    Settings::set('study_adapt_day', $day);
-                    $a = StudyPlan::adaptDay($day);
-                    StudyTrack::updateForecast();
-                    if ($a) $log[] = 'Lernplan: ' . implode('; ', $a);
-                }
-                foreach (WeekPlan::cron() as $l) $log[] = $l;
-                // Push kurz vor einem Lernblock bzw. abends vor einem Test
-                if (WebPush::hasSubscriptions()) {
-                    foreach (Db::all("SELECT * FROM d3_study_blocks WHERE day = ? AND status = 'geplant' AND start_time IS NOT NULL", [$day]) as $b) {
-                        $ts = strtotime("$day {$b['start_time']}");
-                        if (time() >= $ts - 10 * 60 && time() <= $ts + 5 * 60) {
-                            $key = 'study-' . $b['id'];
-                            if (!Db::value('SELECT sent_key FROM d3_push_sent WHERE sent_key = ?', [$key])) {
-                                Db::run('INSERT IGNORE INTO d3_push_sent (sent_key) VALUES (?)', [$key]);
-                                WebPush::sendAll($b['title'], mb_substr($b['instruction'], 0, 120), '#/lernen', $key);
-                            }
-                        }
-                    }
-                    $tomorrowTest = Db::one("SELECT * FROM d3_study_blocks WHERE day = ? AND kind = 'test' AND status = 'geplant'", [now()->modify('+1 day')->format('Y-m-d')]);
-                    if ($tomorrowTest && $hour >= 19 && !Db::value('SELECT sent_key FROM d3_push_sent WHERE sent_key = ?', ['studytest-' . $tomorrowTest['id']])) {
-                        Db::run('INSERT IGNORE INTO d3_push_sent (sent_key) VALUES (?)', ['studytest-' . $tomorrowTest['id']]);
-                        Notify::add('info', 'Morgen: ' . $tomorrowTest['title'], 'Früh schlafen, Material bereitlegen, Handy weg während des Tests.', '#/lernen', true);
-                    }
-                }
-                // Sonntag Abend: Wochenreview
-                if ((int)now()->format('N') === 7 && $hour >= 18 && Settings::get('study_review_week') !== $day) {
-                    Settings::set('study_review_week', $day);
-                    $mon = (new DateTimeImmutable('monday this week'))->format('Y-m-d');
-                    if (Db::value('SELECT week_start FROM d3_study_weeks WHERE week_start = ?', [$mon])) {
-                        $r = StudyPlan::weeklyReview($mon);
-                        Notify::add('info', 'Lern-Wochenreview', round($r['done_min'] / 60, 1) . ' von ' . round($r['plan_min'] / 60, 1) . ' h gelernt · Prognose ' . $r['forecast']['low'] . '–' . $r['forecast']['high'] . ' von 156', '#/lernen/auswertung');
-                    }
-                }
-            }
+            foreach (WeekPlan::cron() as $l) $log[] = $l;
         } catch (Throwable $e) {
-            $log[] = 'Lern-Fehler: ' . $e->getMessage();
+            $log[] = 'Wochenplanungs-Fehler: ' . $e->getMessage();
         }
     }
 

@@ -110,7 +110,7 @@ Plan-Befehle ($ops) – Einheiten pro Tag nummeriert (session: 1 = erste, 2 = zw
 - add_session: day, kind, focus, intensity, minutes, time, items (Liste "Name | Detail"), z. B. zweite Einheit wie Yoga/Mobilität oder lockerer Lauf – nur wenn Werte gut und Zeit frei ist; kurz begründen.
 - set_plan: day, session, kind, focus, intensity, minutes, time, items (komplette Einheit neu). Kraft: "Squat | 4 × 6–8" (kein Gewicht), Lauf: "Einlaufen | 10 min | 6:15", "Intervalle | 6 × 2 min | 4:10", Boxen: "Sandsack | 6 × 3 min".
 user_requested = true, wenn der Nutzer die Änderung ausdrücklich will (wird sofort übernommen, mit Rückgängig); false, wenn du sie von dir aus vorschlägst (Nutzer bestätigt).
-Weitere Befehle: add_event (day, from, to, title, category, repeat_weekly), delete_event (event_id), move_study (block_id, day, from), rerate (workout_id, duration_min, rpe, aborted, excluded), remember (pref: like|dislike für exercise; injury|fact mit note) – merkt sich Vorlieben, Verletzungen, Geräte/Orte dauerhaft.
+Weitere Befehle: add_event (day, from, to, title, category, repeat_weekly), delete_event (event_id), rerate (workout_id, duration_min, rpe, aborted, excluded), remember (pref: like|dislike für exercise; injury|fact mit note) – merkt sich Vorlieben, Verletzungen, Geräte/Orte dauerhaft.
 Trainings eintragen/korrigieren: Erzählt der Nutzer von einem Training, das nicht in context.training steht („Ich bin heute 45 Minuten gelaufen“) → log_workout (workout_type: $types; start "YYYY-MM-DD HH:MM" – Uhrzeit schätzen, wenn nur der Tag bekannt ist, und im reply sagen; duration_min; optional distance_km, pace "M:SS", avg_hr, rpe 1–10, note). Steht das Training schon drin und stimmt etwas nicht → edit_workout (workout_id aus context.training plus nur die geänderten Felder). Beides wird NICHT sofort gespeichert: der Nutzer sieht alt/neu und bestätigt. Schreib daher „Bitte bestätige unten“, nie „eingetragen“. Werte nicht erfinden; fehlt die Dauer, frag nach.
 Regeln: Fußball hat Vorrang (kein schweres Beintraining am Tag vor dem Spiel, Erholung danach). Nicht jede freie Minute verplanen (max_planned_min beachten, Puffer lassen). Training nicht direkt vor wichtigen Lernblöcken, Lerntests oder Spielen. Lernzeit nicht streichen, sondern verschieben. Mehrere Einheiten am Tag sind ok, wenn Erholung gut und Zeit da ist. Keine Gewichte, keine Diagnosen. Nur Felder angeben, die zur Aktion gehören. Fehlt dir eine Angabe (z. B. welcher Tag), frag nach statt zu raten.
 TXT;
@@ -131,14 +131,14 @@ TXT;
                     'items' => [
                         'type' => 'object',
                         'properties' => [
-                            'type' => ['type' => 'string', 'enum' => array_merge(PlanOps::OPS, ['suggest_swap', 'add_event', 'delete_event', 'move_study', 'rerate', 'remember', 'log_workout', 'edit_workout'])],
+                            'type' => ['type' => 'string', 'enum' => array_merge(PlanOps::OPS, ['suggest_swap', 'add_event', 'delete_event', 'rerate', 'remember', 'log_workout', 'edit_workout'])],
                             'day' => $str, 'session' => $int, 'to_day' => $str, 'time' => $str, 'reason' => $str, 'user_requested' => $bool,
                             'kind' => ['type' => 'string', 'enum' => Decision::KINDS], 'focus' => $str,
                             'intensity' => ['type' => 'string', 'enum' => Decision::INTENSITIES], 'minutes' => $int,
                             'items' => ['type' => 'array', 'items' => $str], 'yoga_minutes' => $int,
                             'exercise' => $str, 'new' => $str,
                             'from' => $str, 'to' => $str, 'title' => $str, 'category' => ['type' => 'string', 'enum' => array_keys(Calendar::CATEGORIES)],
-                            'repeat_weekly' => $bool, 'event_id' => $int, 'block_id' => $int,
+                            'repeat_weekly' => $bool, 'event_id' => $int,
                             'workout_id' => $int, 'duration_min' => $int, 'rpe' => $int, 'aborted' => $bool, 'excluded' => $bool,
                             'pref' => ['type' => 'string', 'enum' => ['like', 'dislike', 'injury', 'fact']], 'note' => $str,
                             'workout_type' => ['type' => 'string', 'enum' => array_keys(Workouts::TYPES)], 'start' => $str, 'distance_km' => ['type' => 'number'],
@@ -234,11 +234,6 @@ TXT;
             $row = Db::one('SELECT title, start_at FROM d3_calendar_events WHERE id = ?', [(int)$a['event_id']]);
             Calendar::delete((int)$a['event_id']);
             return $row ? ['action' => 'deleted', 'title' => $row['title'], 'start_at' => $row['start_at']] : null;
-        }
-        if ($type === 'move_study' && (int)($a['block_id'] ?? 0) > 0) {
-            $old = Db::one('SELECT day, start_time, title FROM d3_study_blocks WHERE id = ?', [(int)$a['block_id']]);
-            $nb = StudyPlan::moveBlock((int)$a['block_id'], (string)($a['day'] ?? ''), ($a['from'] ?? $a['time'] ?? '') !== '' ? (string)($a['from'] ?? $a['time']) : null, 'Im Chat: ' . (string)($a['reason'] ?? 'verschoben'));
-            return $old ? ['action' => 'moved', 'title' => $old['title'], 'start_at' => $old['day'] . ' ' . substr((string)$old['start_time'], 0, 5) . ' → ' . $nb['day'] . ' ' . ($nb['time'] ?? ''), 'category' => 'lernen'] : null;
         }
         if ($type === 'rerate' && (int)($a['workout_id'] ?? 0) > 0) {
             $corr = [];
@@ -379,7 +374,7 @@ TXT;
                     'editable' => $e['editable'],
                 ], fn($v) => $v !== null && $v !== '');
             }
-            $study = Aggregator::hasTable('d3_study_blocks') ? array_map(fn($b) => ['id' => $b['id'], 'time' => $b['time'], 'min' => $b['minutes'], 'title' => $b['title'], 'status' => $b['status']], StudyPlan::day($d)) : [];
+            $study = []; // neuer Lernplan ab 14.12.2026
             $out[] = ['day' => $d, 'weekday' => Calendar::WEEKDAYS[(int)(new DateTimeImmutable($d))->format('N')], 'events' => array_values(array_filter($list, fn($e) => ($e['category'] ?? '') !== 'lernen')), 'study' => $study,
                 'football' => Calendar::footballContext($d)['phase'] ?? ''];
         }

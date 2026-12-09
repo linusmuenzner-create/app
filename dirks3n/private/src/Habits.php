@@ -213,7 +213,7 @@ final class Habits
             'training' => (float)($vals['training_min'] ?? 0) - (float)($vals['yoga_min'] ?? 0),
             'steps' => (float)($vals['steps'] ?? 0),
             'sleep' => (float)($vals['sleep_min'] ?? 0) / 60,
-            'study' => StudyTrack::minutesOn($day),
+            'study' => Tms::minutesOn($day), // ab dem neuen Lernplan echte Lernminuten, bis dahin 0
         ];
         $n = 0;
         foreach ($habits as $h) {

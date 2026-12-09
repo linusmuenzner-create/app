@@ -41,7 +41,6 @@ final class Rating
     public static function forWorkout(int $id, string $reason = ''): ?array
     {
         self::ensureTable();
-        Study::ensureTables();
         $w = Analysis::workoutDetail($id, false);
         if (!$w) return null;
         $row = Db::one('SELECT * FROM d3_workout_ratings WHERE workout_id = ?', [$id]);
@@ -162,7 +161,6 @@ final class Rating
     /** Bewertung neu starten (Chat oder Knopf), optional mit Korrekturen */
     public static function rerate(int $id, array $corr = [], string $reason = 'Neu bewertet'): array
     {
-        Study::ensureTables();
         if (!Db::value('SELECT id FROM d3_workouts WHERE id = ?', [$id])) throw new InvalidArgumentException('Training nicht gefunden');
         if ($corr) {
             $cur = Db::one('SELECT * FROM d3_workout_overrides WHERE workout_id = ?', [$id]) ?? [];

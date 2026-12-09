@@ -1,3 +1,16 @@
+# dirks3n – Fortschritt (Lernbereich neu)
+
+Stand: Mi, 09.12.2026. Ziel: TMSnat 08.05.2027, Lernplan ab Mo 14.12.2026. Reihenfolge: 0 → 3 → 4 → 5 → 6 → 7 → 1 → 2 → 4b/7b/8.
+
+| Phase | Inhalt | Status |
+| --- | --- | --- |
+| 0 | Alten Lernbereich archivieren, Einstufungstest erhalten | fertig |
+| 3 | Stoffstruktur (Bücher, Kapitel, Simulationen) + Prüfansicht | offen |
+| 4 | Einstufung auswerten, Lernbedarf, Ergebnis-Seite | offen |
+| 5 | Regelbasierter Lernplan, Sonntags-Check-in, Dashboard | offen |
+
+---
+
 # dirks3n – Fortschritt (Update 8)
 
 Stand: Mo, 07.12.2026, abends. Der Einstufungstest am Mi, 09.12.2026 (Update 7) hat Vorrang und ist fertig (siehe unten).

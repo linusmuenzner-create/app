@@ -149,7 +149,7 @@
         ${ov.study.minutes > 0 ? '<div class="chart-box"><canvas id="ch-study" role="img" aria-label="Lernzeit pro Tag"></canvas></div><div class="legend"><span class="muted">Balken antippen → Tagesdetails</span></div>' : '<div class="empty">In diesem Zeitraum noch nichts gelernt</div>'}</section>
       ${subs.length ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('list', 'sm')}Nach Untertest</div></div>
         ${subs.map((x) => `<div class="ov-goal"><div class="ov-goal-top"><span>${esc(x.label)}</span><b class="num">${hm(x.minutes)} h</b></div><div class="pbar"><i style="width:${Math.round((x.minutes / max) * 100)}%"></i></div></div>`).join('')}</section>` : ''}
-      <a class="btn block" href="#/lernen/auswertung">${ico('chart', 'sm')}Ausführliche Lern-Auswertung</a>`;
+      <a class="btn block" href="#/lernen">${ico('book', 'sm')}Zum Lernbereich</a>`;
   }
   function drawStudy(ov) {
     const el = document.getElementById('ch-study'); if (!el) return;

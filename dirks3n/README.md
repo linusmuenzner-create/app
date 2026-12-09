@@ -5,7 +5,7 @@ PWA (HTML/CSS/JS) + PHP 8 + MySQL – läuft auf Shared Hosting (ALL-INKL), ohne
 **Stand:** Heute (Bereitschaft, Tagesplan, Gewohnheiten), Training (alle Quellen, Detail-Analyse),
 Yoga (geführter Timer, eigene Posen-Figuren), Kalender mit Fußball-Logik und Coach-Chat,
 Statistik mit Tagesdetails (Minuten-Puls, Schlafphasen), Push-Mitteilungen, hell/dunkel.
-**Lernen** (TMSnat-Vorbereitung mit Lernplan, Tests, Prognose – siehe `docs/LERNEN.md`), Sonntags-Wochenplanung,
+**Lernen** (TMSnat, wird ab Update 9 neu aufgebaut – siehe `docs/UPDATE9.md`), Sonntags-Wochenplanung,
 Trainingsbewertung 1–100 mit Doppelprüfung.
 Datenquellen: Fitbit Charge 6 (Google Health API), Lyfta (Kraft), Apple Health (Kurzbefehl, Läufe aus Strava).
 KI: Google Gemini (kostenloser Tarif) über eine austauschbare KI-Schicht; ohne KI planen feste Regeln.

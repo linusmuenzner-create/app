@@ -363,7 +363,7 @@
     const ev = find(key); if (!ev) return;
     if (ev.editable) { eventSheet(ev); return; }
     const when = ev.all_day ? 'ganztägig' : `${ev.start_at.slice(11, 16)} – ${ev.end_at.slice(11, 16)}`;
-    const link = ev.origin === 'plan' ? ['#/heute', 'Zum Plan'] : (ev.origin === 'study' ? ['#/lernen/plan', 'Zum Lernplan'] : null);
+    const link = ev.origin === 'plan' ? ['#/heute', 'Zum Plan'] : (ev.origin === 'study' ? ['#/lernen', 'Zum Lernen'] : null);
     sheet(`<div class="ev-detail l-${ev.layer}"><span class="lbar"></span><div><h2>${esc(ev.title)}</h2>
       <div class="secondary">${esc(dayLabel(ev.start_at.slice(0, 10), { weekday: 'long', day: 'numeric', month: 'long' }))} · ${esc(when)}</div></div></div>
       ${ev.location ? `<p class="small">${esc(ev.location)}</p>` : ''}

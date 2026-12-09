@@ -98,7 +98,7 @@ try {
         case 'day_detail':
             $dd = validDay($_GET['day'] ?? today());
             $out = Analysis::dayDetail($dd);
-            $out['study_min'] = Aggregator::hasTable('d3_study_sessions') ? (int)round(StudyTrack::minutesOn($dd)) : null;
+            $out['study_min'] = null; // kommt mit dem neuen Lernbereich zurück
             $out['nutrition'] = Nutrition::available() ? array_intersect_key(Nutrition::day($dd), array_flip(['kcal', 'protein', 'targets', 'entries'])) : null;
             Http::json($out);
 
@@ -540,24 +540,15 @@ try {
             Http::json(['ok' => true]);
 
         // ------------------------------------------------------------ Lernen (TMSnat)
-        case 'study':
-            Study::ensureTables();
-            $prof = Study::profile();
-            $tests = StudyTest::list();
-            $next = array_values(array_filter($tests, fn($t) => $t['status'] !== 'fertig'));
-            $nextBlock = Db::one("SELECT * FROM d3_study_blocks WHERE kind = 'test' AND status = 'geplant' AND day >= ? ORDER BY day LIMIT 1", [today()]);
-            Http::json([
-                'profile' => $prof, 'format' => Study::SUBTESTS, 'format_source' => Study::FORMAT_SOURCE, 'total_tasks' => Study::TOTAL_TASKS, 'net_minutes' => Study::NET_MINUTES,
-                'forecast' => $prof['onboarding_done'] ? StudyTrack::forecast() : null,
-                'today' => StudyPlan::day(today()), 'today_minutes' => StudyTrack::minutesOn(today()),
-                'due' => StudyTrack::due()['count'], 'score' => StudyTrack::score(today()),
-                'history' => Db::all('SELECT day, minutes, plan_minutes, score, forecast_low, forecast_mid, forecast_high FROM d3_study_daily WHERE day >= ? ORDER BY day', [now()->modify('-90 days')->format('Y-m-d')]),
-                'next_test' => $nextBlock ? StudyPlan::presentBlock($nextBlock + ['item_title' => null, 'source_name' => null, 'link' => null]) : null,
-                'open_tests' => $next, 'tests' => array_slice(array_values(array_filter($tests, fn($t) => $t['status'] === 'fertig')), 0, 20),
-                'original_check' => StudyTrack::originalCheck(), 'week' => StudyPlan::week((new DateTimeImmutable('monday this week'))->format('Y-m-d')),
-                'causes' => Study::CAUSES, 'kinds' => StudyPlan::KINDS, 'statuses' => Study::STATUS, 'item_kinds' => Study::ITEM_KINDS,
-                'placement' => StudyTest::placement(), 'game' => $prof['onboarding_done'] ? StudyTrack::game() : null, 'pt' => PlacementTest::overview(),
-            ]);
+        case 'tms':
+            Http::json(['profile' => Tms::profile(), 'format' => Tms::SUBTESTS, 'pt' => PlacementTest::overview(),
+                'mistakes' => Aggregator::hasTable('d3_tms_mistakes') ? (int)Db::value('SELECT COUNT(*) FROM d3_tms_mistakes') : 0]);
+
+        case 'tms_profile':
+            Http::json(['profile' => $method === 'POST' ? Tms::saveProfile(Http::body()) : Tms::profile()]);
+
+        case 'tms_mistakes':
+            Http::json(['mistakes' => Tms::mistakes(), 'causes' => Tms::CAUSES]);
 
         // ------------------------------------------------------------ Einstufungstest 90 min (Update 7)
         case 'pt':
@@ -662,126 +653,6 @@ try {
         case 'wo_proposal_undo':
             Http::json(Workouts::undoProposal((string)($post()['token'] ?? '')));
 
-        case 'study_gate':
-            Study::ensureTables();
-            $pl = StudyTest::placement();
-            $pf = Study::profile();
-            Http::json(['onboarding_done' => (bool)$pf['onboarding_done'] && (int)$pf['goal_version'] >= 7, 'placement' => $pl, 'format' => Study::SUBTESTS, 'pt' => PlacementTest::overview()]);
-
-        case 'study_profile':
-            if ($method === 'POST') Study::saveProfile(Http::body());
-            Http::json(['profile' => Study::profile(), 'coverage' => Study::coverage(), 'sources' => array_map(fn($x) => ['name' => $x['name'], 'label' => $x['label'], 'active' => $x['active']], Study::sources())]);
-
-        case 'study_sources':
-            Http::json(['sources' => Study::sources(), 'coverage' => Study::coverage(), 'pool' => StudyTest::pool(), 'format' => Study::SUBTESTS,
-                'item_kinds' => Study::ITEM_KINDS, 'statuses' => Study::STATUS, 'photo_ok' => Ai::photosAllowed('toc_photo')]);
-
-        case 'study_source_save':
-            Http::json(Study::saveSource($post()));
-
-        case 'study_source_delete':
-            Study::deleteSource((int)($post()['id'] ?? 0));
-            Http::json(['ok' => true]);
-
-        case 'study_item_save':
-            Http::json(['item' => Study::saveItem($post())]);
-
-        case 'study_item_delete':
-            Study::deleteItem((int)($post()['id'] ?? 0));
-            Http::json(['ok' => true]);
-
-        case 'study_item_state':
-            $b = $post();
-            StudyTrack::setItemState((int)($b['id'] ?? 0), isset($b['status']) ? (string)$b['status'] : null, isset($b['confidence']) ? (int)$b['confidence'] : null);
-            Http::json(['ok' => true]);
-
-        case 'study_import':
-            $b = $post();
-            Http::json(Study::importLines((int)($b['source_id'] ?? 0), (string)($b['text'] ?? '')));
-
-        case 'study_photo':
-            $b = $post();
-            Http::json(Study::importPhoto((int)($b['source_id'] ?? 0), (string)($b['mime'] ?? ''), (string)($b['data'] ?? '')));
-
-        case 'study_test_preview':
-            Http::json(StudyTest::preview((string)($_GET['kind'] ?? 'einstufung')));
-
-        case 'study_test_create':
-            $b = $post();
-            Http::json(StudyTest::create((string)($b['kind'] ?? ''), isset($b['day']) ? validDay($b['day']) : null));
-
-        case 'study_test':
-            Http::json(StudyTest::get((int)($_GET['id'] ?? 0)));
-
-        case 'study_test_answer':
-            $b = $post();
-            StudyTest::answer((int)($b['id'] ?? 0), (int)($b['part'] ?? 0), (int)($b['task'] ?? 0), (array)($b['data'] ?? []));
-            Http::json(['ok' => true]);
-
-        case 'study_test_key':
-            $b = $post();
-            Http::json(StudyTest::applyKey((int)($b['id'] ?? 0), (int)($b['part'] ?? 0), (string)($b['key'] ?? '')));
-
-        case 'study_test_finish':
-            Http::json(StudyTest::finish((int)($post()['id'] ?? 0)));
-
-        case 'study_test_cancel':
-            StudyTest::cancel((int)($post()['id'] ?? 0));
-            Http::json(['ok' => true]);
-
-        case 'study_week':
-            $monday = (new DateTimeImmutable(validDay($_GET['day'] ?? today())))->modify('monday this week')->format('Y-m-d');
-            Http::json(StudyPlan::week($monday) + ['roadmap' => StudyPlan::roadmap()]);
-
-        case 'study_generate':
-            $b = $post();
-            $monday = (new DateTimeImmutable(validDay($b['day'] ?? today())))->modify('monday this week')->format('Y-m-d');
-            Http::json(StudyPlan::generateWeek($monday, isset($b['hours']) && $b['hours'] !== '' ? (float)$b['hours'] : null, !empty($b['force'])));
-
-        case 'study_block_result':
-            $b = $post();
-            Http::json(StudyTrack::blockResult((int)($b['id'] ?? 0), $b));
-
-        case 'study_block_move':
-            $b = $post();
-            Http::json(['block' => StudyPlan::moveBlock((int)($b['id'] ?? 0), (string)($b['day'] ?? ''), ($b['time'] ?? '') !== '' ? (string)$b['time'] : null, (string)($b['reason'] ?? ''))]);
-
-        case 'study_block_test':
-            Http::json(StudyPlan::startTestBlock((int)($post()['id'] ?? 0)));
-
-        case 'study_session':
-            $b = $post();
-            Http::json(StudyTrack::addSession((string)($b['started_at'] ?? ''), (float)($b['minutes'] ?? 0), (string)($b['subtest'] ?? 'allg'),
-                isset($b['item_id']) ? (int)$b['item_id'] : null, isset($b['block_id']) ? (int)$b['block_id'] : null, (string)($b['note'] ?? '')));
-
-        case 'study_due':
-            Http::json(StudyTrack::due() + ['causes' => Study::CAUSES]);
-
-        case 'study_errors':
-            Http::json(['errors' => StudyTrack::errors(($_GET['all'] ?? '') !== '1'), 'causes' => Study::CAUSES]);
-
-        case 'study_error_review':
-            $b = $post();
-            StudyTrack::reviewError((int)($b['id'] ?? 0), !empty($b['ok']));
-            Http::json(StudyTrack::due());
-
-        case 'study_item_review':
-            $b = $post();
-            StudyTrack::reviewItem((int)($b['id'] ?? 0), (int)($b['confidence'] ?? 3));
-            Http::json(StudyTrack::due());
-
-        case 'study_error_add':
-            $b = $post();
-            StudyTrack::logError((string)($b['subtest'] ?? 'allg'), null, (string)($b['label'] ?? ''), (string)($b['ref'] ?? ''), (string)($b['cause'] ?? 'wissen'), (string)($b['note'] ?? ''));
-            Http::json(['ok' => true]);
-
-        case 'study_review':
-            $period = ($_GET['period'] ?? 'week') === 'month' ? 'month' : 'week';
-            $from = $period === 'week' ? (new DateTimeImmutable('monday this week'))->format('Y-m-d') : now()->format('Y-m-01');
-            if (isset($_GET['from'])) $from = validDay($_GET['from']);
-            $to = $period === 'week' ? (new DateTimeImmutable($from))->modify('+6 days')->format('Y-m-d') : (new DateTimeImmutable($from))->modify('last day of this month')->format('Y-m-d');
-            Http::json(StudyTrack::review($from, $to) + ['period' => $period, 'body' => StudyTrack::bodyLink(), 'forecast' => StudyTrack::forecast()]);
-
         // ------------------------------------------------------------ Sonntags-Planung
         case 'weekplan':
             Http::json(WeekPlan::get(isset($_GET['week']) ? validDay($_GET['week']) : null));
@@ -796,7 +667,7 @@ try {
 
         case 'weekplan_build':
             $b = $post();
-            Http::json(WeekPlan::build(validDay($b['week'] ?? WeekPlan::nextMonday()), (float)($b['hours'] ?? 0)));
+            Http::json(WeekPlan::build(validDay($b['week'] ?? WeekPlan::nextMonday())));
 
         case 'weekplan_confirm':
             $b = $post();
@@ -878,18 +749,6 @@ function doneToday(string $day, ?array $dec): ?array
     return ['workout' => $main, 'rating' => $r];
 }
 
-/** Lernen auf der Startseite: heutige Blöcke, fällige Wiederholungen, Ampel */
-function studySummary(): ?array
-{
-    if (!Aggregator::hasTable('d3_study_sources')) return null;
-    $p = Study::profile();
-    if (!$p['onboarding_done']) return ['onboarding' => true];
-    $f = StudyTrack::forecast();
-    $next = Db::one("SELECT day, title FROM d3_study_blocks WHERE kind = 'test' AND status = 'geplant' AND day >= ? ORDER BY day LIMIT 1", [today()]);
-    return ['onboarding' => false, 'blocks' => StudyPlan::day(today()), 'minutes' => StudyTrack::minutesOn(today()), 'due' => StudyTrack::due()['count'],
-        'status' => $f['status'], 'low' => $f['low'], 'high' => $f['high'], 'target' => $f['target'], 'next_test' => $next];
-}
-
 function todayPayload(string $day): array
 {
     $readiness = Readiness::forDay($day);
@@ -940,7 +799,7 @@ function todayPayload(string $day): array
         'lyfta' => ['configured' => Lyfta::configured(), 'pushed' => $pushed],
         'unread' => Notify::unread(),
         'done_today' => $isToday ? doneToday($day, $dec) : null,
-        'study' => $isToday ? studySummary() : null,
+        'study' => $isToday ? ['pt' => PlacementTest::overview()] : null,
         'nutrition' => $isToday ? (function () { try { return Nutrition::day(today()); } catch (Throwable $e) { return null; } })() : null,
         'week_planning' => $isToday && (int)now()->format('N') === 7 && Aggregator::hasTable('d3_week_plans')
             && !Db::value("SELECT week_start FROM d3_week_plans WHERE week_start = ? AND status = 'bestaetigt'", [(new DateTimeImmutable('monday next week'))->format('Y-m-d')]),

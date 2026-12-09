@@ -246,20 +246,12 @@
     </section>`;
   }
 
-  /** Lernen heute (kompakt) */
+  /** Lernen heute: bis der neue Lernplan steht nur der Hinweis auf den Einstufungstest */
   function studyCard(d) {
-    const s = d.study;
-    if (!s || !d.is_today) return '';
-    if (s.onboarding) return `<a class="banner" href="#/lernen">${ico('target')}<div class="grow"><b>TMSnat-Lernplan einrichten</b><br><span class="small secondary">2 Minuten – dann plant dirks3n deine Lernblöcke.</span></div>${ico('next', 'sm')}</a>`;
-    const A = { auf_kurs: ['Auf Kurs', 'good'], gefaehrdet: ['Gefährdet', 'warning'], ausser_kurs: ['Außer Kurs', 'critical'], kein_ziel: ['ohne Ziel', 'none'] }[s.status] || ['', 'none'];
-    const open = s.blocks.filter((b) => b.status === 'geplant');
-    const planned = s.blocks.reduce((x, b) => x + b.minutes, 0);
-    return `<a class="card fade-in" href="#/lernen" style="display:block;color:inherit;font-weight:inherit">
-      <div class="card-head"><div class="card-title">${ico('flag', 'sm')}Lernen heute</div><span class="status ${A[1]}" style="font-size:13px">${A[0]} · ${s.low}–${s.high}</span></div>
-      ${s.blocks.length ? `<div class="small secondary">${fmt(s.minutes)} / ${fmt(planned)} min · ${open.length ? `nächster Block: <b>${esc(open[0].time || '')} ${esc(open[0].kind_name)} · ${esc(open[0].short || '')}</b>` : 'alle Blöcke erledigt'}</div>` : '<div class="small secondary">Heute keine Lernblöcke geplant.</div>'}
-      ${s.due ? `<div class="small" style="margin-top:4px">${s.due} Wiederholung${s.due === 1 ? '' : 'en'} fällig</div>` : ''}
-      ${s.next_test ? `<div class="small muted" style="margin-top:4px">Nächster Test: ${esc(s.next_test.title)} am ${esc(dayLabel(s.next_test.day, { weekday: 'short', day: 'numeric', month: 'numeric' }))}</div>` : ''}
-    </a>`;
+    const pt = d.study && d.study.pt;
+    if (!pt || !pt.available || !d.is_today || pt.done_id) return '';
+    if (pt.open_id) return `<a class="banner" href="#/einstufung">${ico('play')}<div class="grow"><b>Einstufungstest läuft</b><br><span class="small secondary">Weitermachen – die Zeit läuft.</span></div>${ico('next', 'sm')}</a>`;
+    return `<a class="banner" href="#/einstufung">${ico('flag')}<div class="grow"><b>Einstufungstest (90 min)</b><br><span class="small secondary">Bis 14.12. machen – danach startet dein Lernplan.</span></div>${ico('next', 'sm')}</a>`;
   }
 
   function yogaCard(d) {

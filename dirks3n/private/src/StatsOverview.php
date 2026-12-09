@@ -108,7 +108,7 @@ final class StatsOverview
 
     private static function subName(string $k): string
     {
-        return (string)(Study::SUBTESTS[$k][0] ?? ($k === 'sonst' ? 'Sonstiges' : strtoupper($k)));
+        return (string)(Tms::SUBTESTS[$k][0] ?? ($k === 'sonst' ? 'Sonstiges' : strtoupper($k)));
     }
 
     private static function food(string $start, string $end): array
