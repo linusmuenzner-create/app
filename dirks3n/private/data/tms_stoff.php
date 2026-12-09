@@ -29,7 +29,7 @@ return [
                 ['7.4', 'Genexpressionskontrolle, Epigenetik, Gentechnik', 243, 267], ['7.5', 'Krebsentstehung', 268, 278], ['7.6', 'Humangenetik', 279, 286]]],
             ['8', 'Vererbung und Evolution', 287, 330, [
                 ['8.1', 'Erbgänge und Mendel', 289, 301], ['8.2', 'Chromosomale und nicht-chromosomale Vererbung', 302, 309],
-                ['8.3', 'Mutationen', 310, 313], ['8.4', 'Evolution', 314, 321], ['8.5', 'Phylogenetik', 322, 330, true]]],
+                ['8.3', 'Mutationen', 310, 313], ['8.4', 'Evolution', 314, 321], ['8.5', 'Phylogenetik', 322, 322]]],
         ]],
         'chemie' => ['name' => 'Chemie', 'intro' => [7, 8], 'chapters' => [
             ['2', 'Atomaufbau', 9, 28, [['2.1', 'Grundlagen', 11, 15], ['2.2', 'Radioaktivität', 16, 21], ['2.3', 'Elektronenhülle', 22, 28]]],
@@ -46,7 +46,7 @@ return [
             ['9', 'Organische Chemie', 163, 188, [['9.1', 'Kohlenwasserstoffe', 165, 174], ['9.2', 'Funktionelle Gruppen', 175, 188]]],
             ['10', 'Naturstoffe', 189, 220, [
                 ['10.1', 'Kohlenhydrate', 190, 196], ['10.2', 'Aminosäuren und Proteine', 197, 202], ['10.3', 'Nukleinsäuren', 203, 206],
-                ['10.4', 'Lipide', 207, 211], ['10.5', 'Vitamine', 212, 220, true]]],
+                ['10.4', 'Lipide', 207, 211], ['10.5', 'Vitamine', 212, 212]]],
         ]],
         'physik' => ['name' => 'Physik', 'intro' => [7, 8], 'chapters' => [
             ['2', 'Größen und Einheiten', 9, 16, [['2.1', 'Grundgrößen', 10, 12], ['2.2', 'Abgeleitete Größen', 13, 16]]],
@@ -62,7 +62,7 @@ return [
                 ['6.5', 'Wechselstrom', 112, 114], ['6.6', 'Magnetfeld', 115, 119], ['6.7', 'Elektromagnetische Wellen', 120, 122]]],
             ['7', 'Optik', 123, 145, [
                 ['7.1', 'Geometrische Optik', 124, 127], ['7.2', 'Linsen und optische Geräte', 128, 132], ['7.3', 'Spiegel', 133, 135],
-                ['7.4', 'Optik des Auges', 136, 140], ['7.5', 'Welle-Teilchen-Dualismus', 141, 145, true]]],
+                ['7.4', 'Optik des Auges', 136, 140], ['7.5', 'Welle-Teilchen-Dualismus', 141, 141]]],
         ]],
         'mathe' => ['name' => 'Mathematik', 'intro' => [7, 8], 'chapters' => [
             ['2', 'Rechenoperationen und Gleichungen', 9, 70, [
@@ -75,7 +75,7 @@ return [
             ['5', 'Vektoren', 117, 132, [['5.1', 'Grundbegriffe', 119, 122], ['5.2', 'Grundrechenarten', 123, 127], ['5.3', 'Betrag', 128, 132]]],
             ['6', 'Funktionen', 133, 160, [
                 ['6.1', 'Grundbegriffe', 135, 137], ['6.2', 'Umgang mit Funktionen', 138, 141], ['6.3', 'Wichtige Funktionen', 142, 149],
-                ['6.4', 'Transformation', 150, 152], ['6.5', 'Differentialrechnung', 153, 160, true]]],
+                ['6.4', 'Transformation', 150, 152], ['6.5', 'Differentialrechnung', 153, 153]]],
         ]],
     ],
 

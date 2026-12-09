@@ -8,7 +8,7 @@ declare(strict_types=1);
  */
 final class Migrate
 {
-    public const LATEST = 8;
+    public const LATEST = 9;
     /** Name der Sicherung vor dem jeweils neuesten Umbau */
     private const BACKUP_LABEL = [7 => 'vor-lernumbau', 8 => 'vor-lernumbau'];
     private static bool $checked = false;
@@ -228,6 +228,16 @@ final class Migrate
                 self::runCreates();
                 self::addColumn('d3_calendar_events', 'fixed', "TINYINT(1) NOT NULL DEFAULT 0");
                 TmsStoff::seed();
+                break;
+            case 9: // Deine Angaben nach Update 9: echte Seitenenden, Zuordnungen bestätigt, Prioritäten
+                foreach ([['bio', '8.5', 322], ['chemie', '10.5', 212], ['physik', '7.5', 141], ['mathe', '6.5', 153]] as [$b, $c, $p]) {
+                    Db::run('UPDATE d3_tms_units SET page_to = ?, est_end = 0 WHERE book = ? AND code = ? AND est_end = 1', [$p, $b, $c]);
+                }
+                $m = (array)Settings::get('tms_map', []);
+                foreach (array_keys(TmsScore::UNCLEAR) as $code) $m['_checked'][$code] = true;
+                Settings::set('tms_map', $m);
+                Settings::set('priorities', Priority::DEFAULT);
+                TmsPlan::markDirty('Seiten und Prioritäten übernommen');
                 break;
         }
     }

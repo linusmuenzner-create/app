@@ -10,7 +10,7 @@ declare(strict_types=1);
 final class Priority
 {
     public const GROUPS = ['termine' => 'Termine', 'lernen' => 'Lernen', 'training' => 'Training', 'arbeit' => 'Arbeit'];
-    public const DEFAULT = ['termine', 'lernen', 'training', 'arbeit'];
+    public const DEFAULT = ['termine', 'arbeit', 'training', 'lernen'];
 
     public static function order(): array
     {

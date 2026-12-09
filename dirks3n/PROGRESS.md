@@ -101,4 +101,4 @@ Stand: Mo, 07.12.2026, abends. Ziel: Einstufungstest am **Mi, 09.12.2026**.
 | 2 | Prioritäten, Kategorie Arbeit, „fix“, Verschiebungen mit Rückgängig | fertig |
 
 Selbsttest 83/83. Browser-Test aller Lern-Seiten ohne JS-Fehler (Chromium, 390 × 844). Nicht auf echtem iPhone getestet.
-Offen für dich: geschätzte Seitenenden prüfen, 3 unklare Zuordnungen bestätigen, Lernzeiten und Prioritäten einstellen.
+Deine Angaben übernommen (Migration 9): Seitenenden, Zuordnungen bestätigt, Prioritäten Termine › Arbeit › Training › Lernen. Offen: Schichten im Kalender eintragen.

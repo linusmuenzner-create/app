@@ -15,7 +15,7 @@ Claude-Chat; die App plant alles mit festen Regeln.
 3. Auf dem Server **löschen** (nur Aufräumen, sie werden nicht mehr geladen – Liste auch in `LIESMICH-UPDATE-9.txt`):
    `private/src/Study.php`, `private/src/StudyPlan.php`, `private/src/StudyTest.php`, `private/src/StudyTrack.php`,
    `private/sql/study.sql`, `docs/LERNEN.md`.
-4. App öffnen und anmelden. Beim ersten Öffnen laufen die Datenbank-Updates 7 und 8 automatisch:
+4. App öffnen und anmelden. Beim ersten Öffnen laufen die Datenbank-Updates 7, 8 und 9 automatisch:
    - alte Lern-Tabellen werden **umbenannt** (`d3_study_…` → `d3_alt_study_…`), nichts wird gelöscht,
    - neue Tabellen `d3_tms_…` werden angelegt und der Stoff (Bücher, Kapitel, Seiten, Simulationen) eingetragen,
    - der Kalender bekommt das Feld „fix“.
@@ -23,26 +23,17 @@ Claude-Chat; die App plant alles mit festen Regeln.
 5. Profil → „Selbsttest starten“: alles grün (83 Prüfungen).
 6. iPhone: App einmal ganz schließen und neu öffnen (neue Version 25 wird geladen).
 
-## Das musst du noch eintragen oder prüfen
-1. **Geschätzte Seitenenden prüfen** (Lernen → Stoff, gelbe Hinweisbox). Bei diesen Abschnitten stand in
-   deiner Liste „Ende?“ – die App hat die Seite in Klammern genommen:
-   - Biologie 8.5 Phylogenetik: S. 322–**330**
-   - Chemie 10.5 Vitamine: S. 212–**220**
-   - Physik 7.5 Welle-Teilchen-Dualismus: S. 141–**145**
-   - Mathe 6.5 Differentialrechnung: S. 153–**160**
-   Im Buch nachsehen, richtige letzte Seite eintragen, Häkchen „Ende nur geschätzt“ entfernen.
-2. **Unklare Zuordnungen** aus dem Einstufungstest bestätigen (Lernen → Stärken, ganz oben):
-   - NW-M4 Exponentieller Zerfall: Mathe 6.3 oder Chemie 2.2?
-   - NW-B1 Ort des Citratzyklus: Bio 2.5 oder 2.4?
-   - NW-B3 Meiose: Bio 6.2 oder 3.1?
-   Jeweils den passenden Abschnitt wählen oder „Passt“ tippen.
-3. **Lernzeit pro Tag** (Lernen → Einstellungen): Standard Mo–Fr 120 min (14:00–21:30), Sa 180, So 150
-   (09:00–20:00). Bitte an deinen Alltag anpassen – der Plan wird danach neu verteilt.
-4. **Prioritäten** (Profil → Prioritäten): Standard Termine › Lernen › Training › Arbeit. Ziehen oder Pfeile.
-5. **Arbeit/Schichten** im Kalender eintragen: Kategorie „Arbeit / Schicht“, „Wiederholen“ = wöchentlich.
-   Arbeit ist automatisch „fix“ (wird nie verschoben).
-6. Optional: Ziel in % und Testtag (Lernen → Einstellungen; Standard 85 %, ein früher eingetragenes Ziel wurde übernommen).
-7. Optional: Analyse-Prompt-Vorlage anpassen (Lernen → Einstellungen).
+## Schon übernommen (deine Angaben)
+- Seitenenden: Bio 8.5 bis S. 322, Chemie 10.5 bis S. 212, Physik 7.5 bis S. 141, Mathe 6.5 bis S. 153.
+- Unklare Zuordnungen (NW-M4, NW-B1, NW-B3): Vorschlag der App bestätigt. Änderbar unter Lernen → Stärken.
+- Lernzeit: Standard Mo–Fr 120 min (14:00–21:30), Sa 180, So 150 (09:00–20:00).
+- Prioritäten: **Termine › Arbeit › Training › Lernen**. Lernen weicht also allem anderen aus
+  (erst kürzen, dann in eine Lücke am selben Tag, dann auf den nächsten Tag).
+Das stellt Datenbank-Update 9 beim ersten Öffnen automatisch ein.
+
+## Das musst du noch eintragen
+- **Arbeit/Schichten** im Kalender: Kategorie „Arbeit / Schicht“, „Wiederholen“ = wöchentlich (automatisch „fix“).
+- Optional: Analyse-Prompt-Vorlage anpassen (Lernen → Einstellungen).
 
 ## So funktioniert es im Alltag
 - **Lernen → Heute**: Countdown, Level/XP, Serie, Wochenring, Ampel „Auf Kurs?“, Einheiten heute und
