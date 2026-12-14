@@ -241,6 +241,8 @@ final class Migrate
                 break;
             case 10: // Update 10: Regelwerk (Protokoll), Wissensbasis, Foto-Analyse; feinere Prioritäten (deine Wahl: Training vor Lernen)
                 self::runCreates('update10.sql');
+                self::addColumn('d3_tms_questions', 'origin', "VARCHAR(8) NOT NULL DEFAULT 'chat'");
+                self::addColumn('d3_tms_cards', 'origin', "VARCHAR(8) NOT NULL DEFAULT 'chat'");
                 Settings::set('priorities', Priority::DEFAULT);
                 if (class_exists('Knowledge')) Knowledge::seed();
                 TmsPlan::markDirty('Update 10: Regelwerk und genaue Lernzeiten');

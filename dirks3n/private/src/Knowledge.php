@@ -263,8 +263,8 @@ final class Knowledge
             $norm = TmsCards::norm($p['front']);
             if (Db::value('SELECT id FROM d3_tms_cards WHERE book = ? AND norm = ?', [$p['book'], $norm])) { $dup++; continue; }
             $art = $p['kind'] === 'begriff' ? 'begriff' : ($p['kind'] === 'regel' ? 'regel' : 'formel');
-            Db::run('INSERT INTO d3_tms_cards (unit_id, book, chapter, art, vorne, hinten, norm, due) VALUES (NULL,?,?,?,?,?,?,?)',
-                [$p['book'], $p['chapter'], $art, $p['front'], $p['back'], $norm, today()]);
+            Db::run('INSERT INTO d3_tms_cards (unit_id, book, chapter, art, vorne, hinten, norm, due, origin) VALUES (NULL,?,?,?,?,?,?,?,?)',
+                [$p['book'], $p['chapter'], $art, $p['front'], $p['back'], $norm, today(), 'wissen']);
             $n++;
         }
         return ['added' => $n, 'duplicates' => $dup];

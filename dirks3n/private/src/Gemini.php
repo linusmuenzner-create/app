@@ -26,7 +26,7 @@ final class Gemini
     public static function model(string $purpose): string
     {
         $m = (array)cfg('gemini_models', []);
-        $light = ['translate', 'food_photo', 'calendar_chat'];
+        $light = ['translate', 'food_photo', 'calendar_chat', 'study_check'];
         if (isset($m[$purpose])) {
             return (string)$m[$purpose];
         }

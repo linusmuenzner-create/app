@@ -173,6 +173,16 @@ function d3_run_cron(string $job): string
         }
     }
 
+    // 5e) Update 10: Foto-Analyse – wartende Fotos auswerten (wenn wieder Gemini-Anfragen frei sind), alte Fotos löschen
+    if (class_exists('PhotoCheck') && PhotoCheck::available() && ($job === 'photo' || $all) && $timeLeft() > 20) {
+        try {
+            $pc = PhotoCheck::cron();
+            if ($pc['analysed'] || $pc['deleted']) $log[] = "Foto-Analyse: {$pc['analysed']} ausgewertet, {$pc['deleted']} Fotos gelöscht";
+        } catch (Throwable $e) {
+            $log[] = 'Foto-Analyse-Fehler: ' . $e->getMessage();
+        }
+    }
+
     // 6) Gewohnheiten: automatisch abhaken + Erinnerungen
     if (Habits::available() && ($job === 'habits' || $all)) {
         try {

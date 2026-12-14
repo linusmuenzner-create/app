@@ -54,6 +54,7 @@
     if (sub === 'karten' || sub === 'test' || sub === 'fragen') return D.learnCards(args);
     if (sub === 'statistik') return D.learnStats(args);
     if (sub === 'wissen') return D.learnKnowledge(args);
+    if (sub === 'foto') return D.learnPhoto(args);
     $app.innerHTML = topbar() + nav('#/lernen') + '<div class="skeleton" style="height:150px"></div><div class="skeleton"></div>';
     const d = await api('tms_home');
     const p = d.profile; const g = d.game;
@@ -101,6 +102,7 @@
       <div class="row" style="gap:8px;flex-wrap:wrap">
         <a class="btn ghost" href="#/lernen/abzeichen">${ico('medal', 'sm')}Abzeichen (${g.badges.length}/${g.badges_all.length})</a>
         ${d.mistakes ? `<a class="btn ghost" href="#/lernen/fehler">${ico('warn', 'sm')}Fehler-Log (${d.mistakes})</a>` : ''}
+        <a class="btn ghost" href="#/lernen/foto">${ico('camera', 'sm')}Foto-Analyse</a>
         <a class="btn ghost" href="#/wochenplanung">${ico('calendar', 'sm')}Sonntags-Planung</a></div>`;
     bindMoves();
     const lb = document.getElementById('lBack');
@@ -157,6 +159,7 @@
       <div id="doneArea"></div>
       ${s.status === 'erledigt' ? resultCard(s) : ''}
       <div id="importArea"></div>
+      ${['lesen', 'simulation', 'generalprobe', 'hinweise', 'einleitung'].includes(s.kind) ? `<a class="btn ghost block" href="#/lernen/foto/neu/${s.id}" style="margin-top:10px">${ico('camera', 'sm')}${s.book && ['bio', 'chemie', 'physik', 'mathe'].includes(s.book) ? 'Foto der Seite auswerten (Lernfragen)' : 'Foto der Lösungen auswerten (Fehler)'}</a>` : ''}
       ${open ? `<div class="row" style="gap:8px;margin-top:10px"><button class="btn ghost grow" id="mvBtn">${ico('calendar', 'sm')}Verschieben</button><button class="btn ghost grow" id="skipBtn">${ico('skip', 'sm')}Heute nicht</button></div>` : ''}`;
 
     // Timer

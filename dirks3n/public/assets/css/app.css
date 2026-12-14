@@ -1198,3 +1198,33 @@ button.chip { font: inherit; cursor: pointer; }
 .kb-steps { margin: 4px 0; padding-left: 20px; }
 .kb-prev { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
 .kb-topic .grow, .kb-items .grow { min-width: 0; overflow-wrap: anywhere; }
+
+/* Update 10: Foto-Analyse */
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.photo-grid .ph { background: var(--surface-2); border-radius: 12px; padding: 8px; display: grid; gap: 6px; min-width: 0; }
+.photo-grid .ph.bad { outline: 2px solid var(--warning); }
+.photo-grid img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 8px; }
+.photo-review { display: grid; gap: 12px; }
+.photo-side { display: flex; gap: 8px; overflow-x: auto; }
+.photo-side img { height: 260px; width: auto; max-width: 85vw; border-radius: 12px; object-fit: contain; background: var(--surface-2); }
+@media (min-width: 900px) {
+  .photo-review { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .photo-side { position: sticky; top: 12px; flex-direction: column; max-height: calc(100vh - 24px); overflow-y: auto; }
+  .photo-side img { height: auto; width: 100%; max-width: none; }
+}
+.photo-items { min-width: 0; }
+.photo-item { overflow-wrap: anywhere; }
+.photo-item.off { opacity: .62; }
+.photo-item textarea, .photo-item select { width: 100%; margin: 2px 0 6px; }
+.photo-item .checks { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); display: grid; gap: 3px; }
+.conf { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.conf.hi { background: color-mix(in srgb, var(--good) 22%, transparent); color: var(--good); }
+.conf.mid { background: color-mix(in srgb, var(--warning) 22%, transparent); color: var(--warning); }
+.conf.lo { background: color-mix(in srgb, var(--critical) 22%, transparent); color: var(--critical); }
+.formula { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; background: var(--surface-2); padding: 2px 6px; border-radius: 6px; }
+.bad-t { color: var(--critical); }
+.tag.bad { background: color-mix(in srgb, var(--critical) 20%, transparent); color: var(--critical); }
+.tag.ki { background: var(--lime-soft); color: var(--accent-text); margin-right: 6px; }
+.photo-item input[type=checkbox], #kbForm input[type=checkbox] { width: 20px; height: 20px; flex: none; padding: 0; margin: 2px 0 0; }
+.formula-ok { align-items: flex-start; }
+.aufg-head .tag { flex: none; }

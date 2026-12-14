@@ -342,6 +342,7 @@ final class SelfTest
         self::learn();
         self::scheduler();
         self::knowledge();
+        self::photo();
     }
 
     // ------------------------------------------------------------------ Update 10: Regelwerk (keine Überschneidungen)
@@ -570,6 +571,66 @@ final class SelfTest
         $cc = Knowledge::coachSummary();
         self::check('Wissensbasis: Coach bekommt Kurzfassung', !empty($cc['wichtigste_themen']) && !empty($cc['strategien']));
         Knowledge::reset();
+    }
+
+    /** Update 10: Foto-Analyse ohne KI – feste Regeln, Qualitätsprüfung an Testbildern, Sicherheit, Speichern/Melden */
+    private static function photo(): void
+    {
+        if (!PhotoCheck::available()) { self::check('Foto-Analyse: Tabellen vorhanden', false, 'Migration 10 fehlt'); return; }
+        $calc = [['2 · 3,5', 7.0], ['0,5·2·10^2', 100.0], ['10^-3 * 5', 0.005], ['4/3·π·2³', 33.51], ['sqrt(16)+1', 5.0], ['-log(10^-7)', 7.0]];
+        $bad = array_filter($calc, fn($c) => abs((RuleCheck::calc($c[0]) ?? -1e9) - $c[1]) > 0.01);
+        self::check('Regeln: Nachrechnen (Komma, Potenzen, π, Wurzel, log)', !$bad && RuleCheck::calc('1/0') === null && RuleCheck::calc('system()') === null, implode(', ', array_column($bad, 0)));
+        self::check('Regeln: Rechenfehler wird erkannt', RuleCheck::recalc('40*3', 150)['ok'] === false && RuleCheck::recalc('40*3', 120)['ok'] === true);
+        $units = [['N', 'kg m/s^2', true], ['J/(mol K)', 'J/mol/K', true], ['m/s²', 'N/kg', true], ['mmol/L', 'M', true], ['V', 'W/A', true], ['dpt', '1/m', true], ['J', 'N', false], ['m/s', 's', false]];
+        $bu = array_filter($units, fn($u) => RuleCheck::sameUnit($u[0], $u[1])['ok'] !== $u[2]);
+        self::check('Regeln: Einheiten vergleichen (abgeleitete Einheiten, Vorsilben)', !$bu && RuleCheck::sameUnit('xyz', 'm')['ok'] === null, implode(', ', array_map(fn($u) => "$u[0]/$u[1]", $bu)));
+        $eq = [['2 H2 + O2 -> 2 H2O', true], ['H2 + O2 -> H2O', false], ['Ca(OH)2 + 2 HCl -> CaCl2 + 2 H2O', true], ['MnO4- + 8 H+ + 5 e- -> Mn2+ + 4 H2O', true],
+            ['NH3 + H2O ⇌ NH4+ + OH-', true], ['Fe3+ -> Fe2+', false], ['H2SO4 -> 2 H+ + SO4^2-', true], ['N2 + H2 -> NH3', false]];
+        $be = array_filter($eq, fn($e) => RuleCheck::balanced($e[0])['ok'] !== $e[1]);
+        self::check('Regeln: Reaktionsgleichungen (Klammern, Ionen, Elektronen)', !$be, implode(' | ', array_column($be, 0)));
+        self::check('Regeln: Lösungsschlüssel lesen', RuleCheck::answerKey('1A 2 C, 3) d 4: E 10B') === [1 => 'A', 2 => 'C', 3 => 'D', 4 => 'E', 10 => 'B']);
+        if (function_exists('imagecreatetruecolor')) {
+            require_once D3_PRIVATE . '/tests/PhotoEval.php';
+            $q = PhotoEval::qualityOnly();
+            $wrong = array_keys(array_filter($q, fn($x) => $x['accepted'] !== $x['expected']));
+            self::check('Foto: Qualitätsprüfung an ' . count($q) . ' Testbildern (unscharf, dunkel, klein abgelehnt; gute durch)', !$wrong, implode(', ', $wrong));
+        }
+        // Sicherheit: Regelverstoß oder "falsch" in Stufe 2 drückt die Sicherheit, ohne Stufe 2 höchstens 60
+        $base = ['conf_model' => 90, 'rules' => []];
+        self::check('Foto: Sicherheit kombiniert Stufe 1, Stufe 2 und Regeln',
+            PhotoCheck::confidence($base + ['check' => ['verdict' => 'ok']], true, true) === 100 && PhotoCheck::confidence($base + ['check' => ['verdict' => 'falsch']], true, true) <= 25
+            && PhotoCheck::confidence($base + ['check' => null], false, true) <= 60 && PhotoCheck::confidence(['conf_model' => 90, 'check' => ['verdict' => 'ok'], 'rules' => [['name' => 'Nachrechnen', 'ok' => false]]], true, true) <= 15
+            && PhotoCheck::confidence($base + ['check' => ['verdict' => 'ok']], true, false) <= 40);
+        // Speichern ohne KI: erfundener, geprüfter Auftrag
+        $unit = Db::one("SELECT id, chapter FROM d3_tms_units WHERE kind = 'abschnitt' AND book = 'physik' ORDER BY sort LIMIT 1");
+        $items = [['ref' => 'q1', 'kind' => 'frage', 'typ' => 'rechnen', 'frage' => 'Selbsttest: Kraft bei 2 kg und 3 m/s²?', 'optionen' => [], 'loesung' => '6 N', 'erklaerung' => 'F = m · a',
+            'formel' => 'F = m · a', 'ausdruck' => '2*3', 'wert' => 6.0, 'einheit' => 'N', 'erwartete_einheit' => 'N', 'conf_model' => 80],
+            ['ref' => 'g1', 'kind' => 'gleichung', 'text' => '2 H2 + O2 -> 2 H2O', 'beschreibung' => 'Selbsttest Knallgas', 'formel' => '2 H2 + O2 -> 2 H2O', 'conf_model' => 80]];
+        foreach ($items as &$it) { $it['rules'] = PhotoCheck::rules($it); $it['check'] = ['verdict' => 'ok', 'reason' => '', 'fix' => '']; $it['conf'] = PhotoCheck::confidence($it, true, true); $it['take'] = true; }
+        unset($it);
+        Db::run("INSERT INTO d3_photo_jobs (mode, book, unit_id, label, status, result_json) VALUES ('nat', 'physik', ?, 'Selbsttest', 'pruefen', ?)", [$unit['id'], json_encode(['readable' => true, 'items' => $items])]);
+        $jid = (int)Db::pdo()->lastInsertId();
+        $needConfirm = false;
+        try { PhotoCheck::save($jid, [['ref' => 'q1', 'take' => true]]); } catch (InvalidArgumentException $e) { $needConfirm = str_contains($e->getMessage(), 'Formel'); }
+        $r = PhotoCheck::save($jid, [['ref' => 'q1', 'take' => true, 'formel_ok' => true], ['ref' => 'g1', 'take' => true, 'formel_ok' => true]]);
+        $q = Db::one("SELECT * FROM d3_tms_questions WHERE frage LIKE 'Selbsttest: Kraft%' ORDER BY id DESC LIMIT 1");
+        self::check('Foto: Formel muss bestätigt werden, dann Lernfrage (KI) + Karte gespeichert', $needConfirm && $r['saved']['fragen'] === 1 && $r['saved']['karten'] === 1
+            && $q && $q['origin'] === 'foto' && TmsCards::presentQuestion($q)['origin_label'] === 'Lernfrage (KI)' && $q['due'] === today());
+        PhotoCheck::feedback($jid, 'q1', 'falsch', 'Selbsttest');
+        self::check('Foto: Melden sperrt die gespeicherte Frage und zählt im Genauigkeitsbericht', (int)Db::value('SELECT flagged FROM d3_tms_questions WHERE id = ?', [$q['id']]) === 1
+            && (PhotoCheck::report()['total']['n'] ?? 0) >= 1);
+        // Probemodus speichert nie
+        Db::run("INSERT INTO d3_photo_jobs (mode, book, label, trial, status, result_json) VALUES ('nat', 'physik', 'Selbsttest Probe', 1, 'pruefen', ?)", [json_encode(['readable' => true, 'items' => $items])]);
+        $tid = (int)Db::pdo()->lastInsertId();
+        $blocked = false;
+        try { PhotoCheck::save($tid, [['ref' => 'q1', 'take' => true, 'formel_ok' => true]]); } catch (InvalidArgumentException $e) { $blocked = true; }
+        self::check('Foto: Probemodus speichert nichts', $blocked);
+        // Simulation: die eingetragene Lösung entscheidet, nicht die KI
+        $sim = (new ReflectionMethod(PhotoCheck::class, 'itemsStrategy'));
+        $sim->setAccessible(true);
+        $its = $sim->invoke(null, ['aufgaben' => [['nr' => 1, 'antwort_foto' => 'B', 'richtig' => true, 'konfidenz' => 90], ['nr' => 2, 'antwort_foto' => 'C', 'richtig' => false, 'konfidenz' => 90]]], [1 => 'A', 2 => 'C', 3 => 'D']);
+        $by = array_column($its, 'richtig', 'nr');
+        self::check('Foto: Simulation – Lösungsschlüssel schlägt KI, fehlende Aufgabe wird gemeldet', $by[1] === false && $by[2] === true && array_key_exists(3, $by) && $by[3] === null);
     }
 
     private static function learn(): void

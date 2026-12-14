@@ -684,6 +684,45 @@ try {
             TmsPlan::markDirty('Ampel geändert');
             Http::json(['ok' => true]);
 
+        // Update 10: Foto-Analyse (nur Gemini)
+        case 'photo_new':
+            $b = $post();
+            @set_time_limit(120);
+            Http::json(['job' => PhotoCheck::create($b, array_slice((array)($b['images'] ?? []), 0, PhotoCheck::MAX_IMAGES + 1))]);
+        case 'photo_job':
+            Http::json(['job' => PhotoCheck::get((int)($_GET['id'] ?? 0))]);
+        case 'photo_jobs':
+            Http::json(['jobs' => PhotoCheck::list(), 'report' => PhotoCheck::report(), 'consent' => Ai::photosAllowed('study_photo'),
+                'gemini' => ['configured' => Gemini::configured(), 'available' => Gemini::available(), 'reason' => Gemini::unavailableReason(),
+                    'requests_today' => Gemini::configured() ? Gemini::requestsToday() : 0, 'daily_limit' => Gemini::dailyLimit()],
+                'subtests' => array_map(fn($s) => $s[1], array_diff_key(Tms::SUBTESTS, ['nw' => 1])), 'books' => TmsStoff::BOOKS]);
+        case 'photo_retry':
+            @set_time_limit(120);
+            Http::json(['job' => PhotoCheck::analyse((int)($post()['id'] ?? 0))]);
+        case 'photo_save':
+            $b = $post();
+            Http::json(PhotoCheck::save((int)($b['id'] ?? 0), (array)($b['items'] ?? [])));
+        case 'photo_discard':
+            Http::json(['job' => PhotoCheck::discard((int)($post()['id'] ?? 0))]);
+        case 'photo_feedback':
+            $b = $post();
+            Http::json(PhotoCheck::feedback((int)($b['id'] ?? 0), (string)($b['ref'] ?? ''), (string)($b['verdict'] ?? ''), (string)($b['note'] ?? '')));
+        case 'photo_trial_done':
+            Http::json(['report' => PhotoCheck::finishTrial((int)($post()['id'] ?? 0))]);
+        case 'photo_eval':
+            $post();
+            @set_time_limit(300);
+            require_once D3_PRIVATE . '/tests/PhotoEval.php';
+            Http::json(PhotoEval::run());
+        case 'photo_image':
+            $f = PhotoCheck::imagePath((int)($_GET['id'] ?? 0), (int)($_GET['n'] ?? 0));
+            if (!$f) Http::json(['error' => 'Foto bereits gelöscht'], 404);
+            header('Content-Type: image/jpeg');
+            header('Cache-Control: private, no-store');
+            header('X-Content-Type-Options: nosniff');
+            readfile($f);
+            exit;
+
         // Update 10: TMSnat-Wissensbasis
         case 'kb':
             Http::json(Knowledge::present());

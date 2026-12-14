@@ -91,7 +91,7 @@
         box.innerHTML = `<div class="kb-prev"><b>Version ${esc(p.version)} vom ${esc(p.date)}</b> (jetzt: ${esc(p.current.version)} vom ${esc(p.current.date)})
           <div class="small">${p.counts.topics} Themen · ${p.counts.items} Formeln/Begriffe · ${p.counts.strategies} Strategien · ${p.counts.sources} Quellen</div>
           ${p.changes.length ? `<div class="small" style="margin-top:6px"><b>Geänderte Wichtigkeiten:</b><br>${p.changes.slice(0, 20).map((c) => `${esc(c.topic)}: ${c.from === null ? 'neu' : c.from} → ${c.to === null ? 'entfällt' : c.to}`).join('<br>')}</div>` : ''}
-          ${p.errors.length ? `<div class="small" style="color:var(--danger);margin-top:6px"><b>Fehler:</b> ${p.errors.map(esc).join('; ')}</div>` : ''}
+          ${p.errors.length ? `<div class="small" style="color:var(--critical);margin-top:6px"><b>Fehler:</b> ${p.errors.map(esc).join('; ')}</div>` : ''}
           ${p.warnings.length ? `<div class="small" style="color:var(--warning);margin-top:6px">${p.warnings.slice(0, 10).map(esc).join('<br>')}</div>` : ''}
           ${p.errors.length ? '' : `<button class="btn primary block" id="kbApply" style="margin-top:10px">Übernehmen</button>`}</div>`;
         const ab = document.getElementById('kbApply');
@@ -100,7 +100,7 @@
           const done = spin(ab, '');
           try { await post('kb_import', { json, apply: true }); toast('Wissensbasis aktualisiert – der Lernplan wird neu verteilt'); render(['wissen', 'update']); } catch (ex) { toast(ex.message, 6000); done(); }
         };
-      } catch (ex) { box.innerHTML = `<p class="small" style="color:var(--danger)">${esc(ex.message)}</p>`; }
+      } catch (ex) { box.innerHTML = `<p class="small" style="color:var(--critical)">${esc(ex.message)}</p>`; }
     });
     $app.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', async () => {
       if (!confirm('Diese Version aktivieren?')) return;

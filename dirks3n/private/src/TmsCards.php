@@ -151,7 +151,8 @@ final class TmsCards
     public static function presentQuestion(array $q, bool $withSolution = true): array
     {
         $o = ['id' => (int)$q['id'], 'book' => $q['book'], 'book_name' => TmsStoff::bookName($q['book']), 'chapter' => $q['chapter'], 'typ' => $q['typ'], 'frage' => $q['frage'],
-            'optionen' => json_decode((string)$q['optionen_json'], true) ?: [], 'difficult' => (int)$q['difficult'], 'flagged' => (int)$q['flagged'], 'unit_id' => $q['unit_id'] !== null ? (int)$q['unit_id'] : null];
+            'optionen' => json_decode((string)$q['optionen_json'], true) ?: [], 'difficult' => (int)$q['difficult'], 'flagged' => (int)$q['flagged'], 'unit_id' => $q['unit_id'] !== null ? (int)$q['unit_id'] : null,
+            'origin' => (string)($q['origin'] ?? 'chat'), 'origin_label' => ($q['origin'] ?? '') === 'foto' ? (isset(TmsStoff::BOOKS[$q['book']]) ? 'Lernfrage (KI)' : 'Übung (KI)') : null];
         if ($withSolution) { $o['loesung'] = $q['loesung']; $o['erklaerung'] = (string)$q['erklaerung']; }
         return $o;
     }

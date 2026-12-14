@@ -342,7 +342,7 @@
     $app.innerHTML = `${topbar()}${back}<header class="header" style="margin-top:4px"><div><div class="eyebrow">${d.questions.length} Fragen${f.wrong ? ' · zuletzt falsch beantwortet' : ''}</div><h1>Fragen<span class="accent">.</span></h1></div></header>
       ${d.questions.length ? `<button class="btn primary block" id="qz" style="margin-bottom:10px">${ico('play', 'sm')}Diese Fragen üben</button>` : ''}
       <input id="srch" placeholder="Suchen …" style="margin-bottom:10px">
-      <section class="card" id="lst">${d.questions.map((q) => `<div class="unit-row tap" data-q="${q.id}"><span class="ampel" style="background:var(--f-${esc(q.book)})"></span><span class="grow"><b>${esc(q.frage)}</b><div class="small secondary">${esc(q.loesung)}</div></span><span class="tag">${esc(q.typ)}</span></div>`).join('') || '<p class="small muted">Keine Fragen.</p>'}</section>`;
+      <section class="card" id="lst">${d.questions.map((q) => `<div class="unit-row tap" data-q="${q.id}"><span class="ampel" style="background:var(--f-${esc(q.book)})"></span><span class="grow"><b>${esc(q.frage)}</b><div class="small secondary">${esc(q.loesung)}</div></span>${q.origin_label ? `<span class="tag ki">${esc(q.origin_label)}</span>` : ''}<span class="tag">${esc(q.typ)}</span></div>`).join('') || '<p class="small muted">Keine Fragen.</p>'}</section>`;
     D.math(document.getElementById('lst'));
     document.getElementById('srch').addEventListener('input', (e) => { const s = norm(e.target.value); $app.querySelectorAll('[data-q]').forEach((r) => { r.hidden = s && !norm(r.textContent).includes(s); }); });
     $app.querySelectorAll('[data-q]').forEach((r) => r.addEventListener('click', () => editQuestion(d.questions.find((q) => q.id === Number(r.dataset.q)), renderQuestionList)));
@@ -374,7 +374,7 @@
     $app.innerHTML = `${topbar()}<a class="backlink" href="#/lernen">${ico('prev', 'sm')}Lernen</a>
       <div class="row" style="justify-content:space-between;margin:6px 2px"><b>${esc(QUIZ_NAME[q.kind] || 'Test')}</b><span class="small secondary">${q.items.filter((x) => x.answered).length} / ${q.items.length}</span></div>${dots}
       <section class="card f-${esc(it.book)}" style="border-left:4px solid var(--fc);margin-top:10px"><div class="small secondary">${esc(it.book_name)} · Kap. ${esc(it.chapter)} · ${it.typ === 'mc' ? 'Multiple Choice' : it.typ === 'rechnen' ? 'Rechnen' : 'Frei'}</div>
-        <div class="pt-stem" style="margin-top:6px">${esc(it.frage)}</div>${body}
+        ${it.origin_label ? `<span class="tag ki">${esc(it.origin_label)}</span>` : ''}<div class="pt-stem" style="margin-top:6px">${esc(it.frage)}</div>${body}
         <div class="row" style="gap:6px;margin-top:10px"><button class="btn sm ghost" id="qd">${ico('star', 'sm')}${it.difficult ? 'nicht mehr schwierig' : 'schwierig'}</button><button class="btn sm ghost" id="qf">${ico('warn', 'sm')}falsch generiert</button></div></section>
       <div class="pt-nav"><button class="btn ghost" id="pv" ${i === 0 ? 'disabled' : ''}>${ico('prev', 'sm')}Zurück</button>
         ${allDone ? `<button class="btn primary" id="fin">${ico('check', 'sm')}Auswerten</button>` : `<button class="btn primary" id="nx">${i === q.items.length - 1 ? 'Zur ersten offenen' : 'Weiter'}${ico('next', 'sm')}</button>`}</div>
