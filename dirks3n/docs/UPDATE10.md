@@ -19,9 +19,8 @@ Inhalt:
 2. **Dateien hochladen:** Den Inhalt des ZIP per FTP in den App-Ordner laden und bestehende Dateien
    überschreiben. Im ZIP sind **nur geänderte und neue Dateien**. `private/config.php`, Sicherungen,
    Logs und Uploads sind nicht dabei und bleiben, wie sie sind.
-3. **Ordner prüfen:** `private/uploads/photo/` muss existieren und für PHP beschreibbar sein (Rechte 755 oder
-   775). Die Datei `private/uploads/photo/.htaccess` muss mit hochgeladen sein. Sie sperrt den Ordner
-   zusätzlich, obwohl `private/` sowieso nicht öffentlich ist.
+3. **Ordner prüfen:** `private/uploads/` muss für PHP beschreibbar sein (wie bisher). Den Unterordner
+   `photo/` mit einer sperrenden `.htaccess` legt die App beim ersten Foto selbst an.
 4. **App öffnen und anmelden.** Datenbank-Update 10 läuft automatisch. Es wird **nichts gelöscht**:
    - Es legt 4 neue Tabellen an: `d3_schedule_log`, `d3_knowledge`, `d3_photo_jobs` und `d3_photo_feedback`.
    - Es ergänzt die Spalte `origin` (Herkunft) in `d3_tms_questions` und `d3_tms_cards`.
