@@ -51,11 +51,27 @@
     if (cf) {
       let rating = ci.checkin ? ci.checkin.rating : 3;
       cf.querySelectorAll('[data-r]').forEach((b) => b.addEventListener('click', () => { rating = Number(b.dataset.r); cf.querySelectorAll('[data-r]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }));
+      // Update 10: einfach schreiben („Mo 90, Di 17–18:30, Sa frei“) → Felder ausfüllen; gespeichert wird erst mit „Lernwoche planen“
+      const apply = (p, from) => {
+        Object.entries(p.avail || {}).forEach(([d, m]) => { cf['av' + d].value = m; cf['av' + d].classList.add('prefilled'); });
+        for (let i = 1; i <= 7; i++) if (p.avail && p.avail[i] !== undefined) { const wn = (p.windows || {})[i]; cf['wf' + i].value = wn ? wn[0] : ''; cf['wt' + i].value = wn ? wn[1] : ''; }
+        if (p.windows && Object.keys(p.windows).length) cf.querySelector('#ciWin').open = true;
+        const n = Object.keys(p.avail || {}).length;
+        document.getElementById('ciParseOut').innerHTML = `<div class="${(p.unparsed || []).length ? 'warn' : 'small'}">${(p.unparsed || []).length ? ico('warn', 'sm') : ''}<span>${n} Tag${n === 1 ? '' : 'e'} übernommen${from ? ' ' + esc(from) : ''}. ${(p.unparsed || []).length ? 'Nicht verstanden: „' + (p.unparsed || []).map(esc).join('“, „') + '“. ' : ''}Bitte prüfen und dann „Lernwoche planen“.</span></div>`;
+      };
+      document.getElementById('ciParse').onclick = async () => {
+        const txt = cf.ciText.value.trim(); if (!txt) return;
+        try { const p = await post('tms_checkin_parse', { text: txt }); if (!Object.keys(p.avail || {}).length) { toast('Keine Tage erkannt. Beispiel: Mo 90, Di 17-18:30, Sa frei', 6000); return; } apply(p); } catch (ex) { toast(ex.message, 6000); }
+      };
+      let pre = null;
+      try { pre = JSON.parse(sessionStorage.getItem('d3_avail_prefill') || 'null'); } catch (e) { pre = null; }
+      if (pre && pre.week === w.week_start) { try { sessionStorage.removeItem('d3_avail_prefill'); } catch (e) { /* egal */ } cf.ciText.value = pre.text || ''; apply(pre, 'aus dem Coach-Chat'); cf.scrollIntoView({ block: 'center' }); }
       cf.addEventListener('submit', async (e) => {
         e.preventDefault(); const b = cf.querySelector('button[type=submit]'); const done = spin(b, 'Plane die Lernwoche …');
         const avail = {}; for (let i = 1; i <= 7; i++) avail[i] = Number(cf['av' + i].value);
+        const windows = {}; for (let i = 1; i <= 7; i++) { const f = cf['wf' + i].value, t = cf['wt' + i].value; if (f && t) windows[i] = [f, t]; }
         const hard = [...cf.querySelectorAll('[name=hard]:checked')].map((x) => Number(x.value));
-        try { const r = await post('tms_checkin', { week: w.week_start, avail, hard, rating, note: cf.note.value }); toast(`Lernwoche geplant: ${r.sessions || 0} Einheiten${r.conflicts ? `, ${r.conflicts} Konflikte` : ''}`, 5000); window.D3.celebrate && window.D3.celebrate({ xp: [{ xp: 10 }] }); renderWeekPlan(); } catch (ex) { toast(ex.message, 7000); done(); }
+        try { const r = await post('tms_checkin', { week: w.week_start, avail, windows, hard, rating, note: cf.note.value }); toast(`Lernwoche geplant: ${r.sessions || 0} Einheiten${r.conflicts ? `, ${r.conflicts} Konflikte` : ''}`, 5000); window.D3.celebrate && window.D3.celebrate({ xp: [{ xp: 10 }] }); renderWeekPlan(); } catch (ex) { toast(ex.message, 7000); done(); }
       });
     }
     const ok = document.getElementById('wpOk');
@@ -71,7 +87,13 @@
         <div class="segment" style="margin-bottom:8px">${[1, 2, 3, 4, 5].map((r) => `<button type="button" data-r="${r}" aria-pressed="${(ci.checkin ? ci.checkin.rating : 3) === r}">${['', 'schlecht', 'mäßig', 'okay', 'gut', 'super'][r]}</button>`).join('')}</div>
         ${ci.units.length ? `<div class="small secondary" style="margin-bottom:4px">Was war schwer? (kommt öfter zur Wiederholung)</div><div class="chips">${ci.units.map((u) => `<label class="chip check"><input type="checkbox" name="hard" value="${u.id}" ${u.hard ? 'checked' : ''}>${esc(u.label)}</label>`).join('')}</div>` : ''}
         <div class="small secondary" style="margin:8px 0 4px">Lernzeit nächste Woche (Minuten pro Tag)</div>
-        <div class="vp-times" style="grid-template-columns:repeat(7,1fr)">${[1, 2, 3, 4, 5, 6, 7].map((i) => `<label style="text-align:center;font-size:12px">${WDN[i]}<input name="av${i}" type="number" inputmode="numeric" min="0" max="600" step="15" value="${ci.avail[i]}"></label>`).join('')}</div>
+        <label class="field" style="margin-bottom:6px"><span>Einfach schreiben (optional)</span><textarea name="ciText" rows="2" maxlength="800" placeholder="z. B. Mo 90, Di 17-18:30, Mi 1,5 h, Sa frei, So 2 h"></textarea></label>
+        <button type="button" class="btn sm ghost" id="ciParse">${ico('check', 'sm')}Übernehmen</button><div id="ciParseOut" style="margin-top:6px"></div>
+        <div class="vp-times" style="grid-template-columns:repeat(7,1fr)">${[1, 2, 3, 4, 5, 6, 7].map((i) => `<label style="text-align:center;font-size:12px">${WDN[i]}<input name="av${i}" type="number" inputmode="numeric" min="0" max="600" step="5" value="${ci.avail[i]}"></label>`).join('')}</div>
+        <p class="small muted" style="margin:4px 0 0">Der Plan füllt genau diese Minuten (ohne die Pausen zwischen den Blöcken).</p>
+        <details id="ciWin" style="margin-top:6px"${ci.windows && Object.values(ci.windows).some((x) => x.set) ? ' open' : ''}><summary class="small secondary">Uhrzeiten nur für diese Woche (optional)</summary>
+          ${[1, 2, 3, 4, 5, 6, 7].map((i) => { const x = (ci.windows || {})[i] || { set: false, win: ['', ''] }; return `<div class="row ci-win"><span class="small" style="width:28px">${WDN[i]}</span><input type="time" name="wf${i}" value="${x.set ? esc(x.win[0]) : ''}" aria-label="${WDN[i]} von"><span class="small muted">bis</span><input type="time" name="wt${i}" value="${x.set ? esc(x.win[1]) : ''}" aria-label="${WDN[i]} bis"><span class="small muted ci-std">${x.set ? '' : 'sonst ' + esc(x.win[0]) + '–' + esc(x.win[1])}</span></div>`; }).join('')}
+        </details>
         <label class="field" style="margin-top:8px"><span>Notiz (optional)</span><input name="note" maxlength="500" value="${esc(ci.checkin ? ci.checkin.note : '')}" placeholder="z. B. Mittwoch Klausur, wenig Zeit"></label>
         <button type="submit" class="btn primary block">${ico('book', 'sm')}Lernwoche planen</button></form>`;
   }

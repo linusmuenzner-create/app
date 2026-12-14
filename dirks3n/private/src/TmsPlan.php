@@ -24,7 +24,7 @@ final class TmsPlan
     public const KINDS = [
         'hinweise' => 'Hinweise lesen', 'lesen' => 'Lesen', 'einleitung' => 'Strategie lernen', 'simulation' => 'Simulation',
         'fl_ein' => 'Fakten lernen: Einprägen', 'fl_wieder' => 'Fakten lernen: Wiedergabe', 'karten' => 'Karteikarten', 'wiederholen' => 'Wiederholen',
-        'natfragen' => 'Nat-Fragen', 'zwischentest' => 'Zwischentest', 'boss' => 'Wochen-Boss', 'generalprobe' => 'Generalprobe', 'pause' => 'Pause', 'leicht' => 'Locker wiederholen',
+        'natfragen' => 'Nat-Fragen', 'strategie' => 'Strategie-Training', 'zwischentest' => 'Zwischentest', 'boss' => 'Wochen-Boss', 'generalprobe' => 'Generalprobe', 'pause' => 'Pause', 'leicht' => 'Locker wiederholen',
     ];
     private const STRAT = ['mng', 'qfp', 'dt', 'aps', 'tv'];
 
@@ -47,7 +47,7 @@ final class TmsPlan
         foreach ((array)($s['windows'] ?? []) as $d => $w) {
             if ($d >= 1 && $d <= 7 && preg_match('/^\d{2}:\d{2}$/', (string)($w[0] ?? '')) && preg_match('/^\d{2}:\d{2}$/', (string)($w[1] ?? '')) && $w[1] > $w[0]) $win[(int)$d] = [$w[0], $w[1]];
         }
-        return ['avail' => $avail, 'windows' => $win, 'week_avail' => (array)($s['week_avail'] ?? [])];
+        return ['avail' => $avail, 'windows' => $win, 'week_avail' => (array)($s['week_avail'] ?? []), 'week_windows' => (array)($s['week_windows'] ?? [])];
     }
 
     public static function saveSettings(array $in): array
@@ -66,15 +66,88 @@ final class TmsPlan
     }
 
     /** Verfügbare Minuten für eine bestimmte Woche (Sonntags-Check-in) überschreiben */
-    public static function setWeekAvail(string $monday, array $avail): void
+    public static function setWeekAvail(string $monday, array $avail, ?array $windows = null): void
     {
         $s = (array)Settings::get('tms_plan', []);
         $w = [];
         foreach ($avail as $d => $m) if ((int)$d >= 1 && (int)$d <= 7) $w[(int)$d] = max(0, min(600, (int)$m));
         $s['week_avail'][$monday] = $w;
+        // Update 10: Lernfenster nur für diese Woche (z. B. „Di 17–18:30“)
+        if ($windows !== null) {
+            $ww = [];
+            foreach ($windows as $d => $x) {
+                $f = (string)($x[0] ?? $x['from'] ?? ''); $t = (string)($x[1] ?? $x['to'] ?? '');
+                if ((int)$d < 1 || (int)$d > 7 || $f === '' || $t === '') continue;
+                if (!preg_match('/^\d{2}:\d{2}$/', $f) || !preg_match('/^\d{2}:\d{2}$/', $t) || $t <= $f) throw new InvalidArgumentException('Lernfenster ' . (['', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][(int)$d] ?? $d) . ': „bis“ muss nach „von“ liegen.');
+                $ww[(int)$d] = [$f, $t];
+            }
+            $s['week_windows'][$monday] = $ww;
+        }
         // alte Wochen aufräumen
-        foreach (array_keys((array)$s['week_avail']) as $k) if ($k < (new DateTimeImmutable('monday this week'))->modify('-21 days')->format('Y-m-d')) unset($s['week_avail'][$k]);
+        $old = (new DateTimeImmutable('monday this week'))->modify('-21 days')->format('Y-m-d');
+        foreach (['week_avail', 'week_windows'] as $key) foreach (array_keys((array)($s[$key] ?? [])) as $k) if ($k < $old) unset($s[$key][$k]);
         Settings::set('tms_plan', $s);
+    }
+
+    /** Lernfenster eines Tages: Wochen-Ausnahme vom Sonntag, sonst das feste Fenster */
+    public static function windowOn(string $day): array
+    {
+        $s = self::settings();
+        $wd = (int)(new DateTimeImmutable($day))->format('N');
+        $mon = (new DateTimeImmutable($day))->modify('monday this week')->format('Y-m-d');
+        return $s['week_windows'][$mon][$wd] ?? $s['windows'][$wd];
+    }
+
+    /**
+     * Update 10: Freitext → Minuten/Fenster je Wochentag. Versteht z. B. „Mo 90, Di 17-18:30, Mi 1,5 h, Sa frei, Mo–Fr 60, So 2 Stunden“.
+     * Regelbasiert (keine KI). Rückgabe: avail[1..7] (nur erkannte Tage), windows[1..7], unparsed (nicht verstandene Teile).
+     */
+    public static function parseAvail(string $text): array
+    {
+        $names = ['montag' => 1, 'mo' => 1, 'dienstag' => 2, 'di' => 2, 'mittwoch' => 3, 'mi' => 3, 'donnerstag' => 4, 'do' => 4, 'freitag' => 5, 'fr' => 5,
+            'samstag' => 6, 'sa' => 6, 'sonnabend' => 6, 'sonntag' => 7, 'so' => 7];
+        $alt = implode('|', array_map('preg_quote', array_keys($names)));
+        $t = mb_strtolower(str_replace(["\r", "\n", ';'], [' ', ',', ','], $text));
+        $t = preg_replace('/\b(wochenende)\b/u', 'sa-so', $t);
+        $t = preg_replace('/\b(werktags|unter der woche)\b/u', 'mo-fr', $t);
+        $t = preg_replace('/\b(täglich|jeden tag|alle tage)\b/u', 'mo-so', $t);
+        $avail = []; $windows = []; $unparsed = [];
+        // in Abschnitte je Tag (oder Tagesbereich) zerlegen
+        $re = '/(?<![a-zäöü])((?:' . $alt . ')\.?(?:\s*(?:-|–|bis)\s*(?:' . $alt . ')\.?)?(?:\s*(?:,|und|\+|&)\s*(?:' . $alt . ')\.?(?![a-zäöü]))*)(?![a-zäöü])/u';
+        $parts = preg_split($re, $t, -1, PREG_SPLIT_DELIM_CAPTURE);
+        $lead = trim((string)array_shift($parts), " ,.:");
+        if ($lead !== '') $unparsed[] = $lead;
+        for ($i = 0; $i + 1 < count($parts); $i += 2) {
+            $daysTxt = $parts[$i]; $val = trim((string)$parts[$i + 1], " ,.:");
+            $days = [];
+            foreach (preg_split('/\s*(?:,|und|\+|&)\s*/u', $daysTxt) as $chunk) {
+                if (preg_match('/(' . $alt . ')\.?\s*(?:-|–|bis)\s*(' . $alt . ')/u', $chunk, $m)) {
+                    for ($d = $names[$m[1]]; ; $d = $d % 7 + 1) { $days[] = $d; if ($d === $names[$m[2]] || count($days) > 7) break; }
+                } elseif (preg_match('/(' . $alt . ')/u', $chunk, $m)) $days[] = $names[$m[1]];
+            }
+            if ($val === '') {
+                // „Mo, Di 60“: Tag ohne eigenen Wert übernimmt den nächsten Wert
+                if ($i + 2 < count($parts)) { $parts[$i + 2] = $daysTxt . ',' . $parts[$i + 2]; continue; }
+                $unparsed[] = $daysTxt; continue;
+            }
+            $min = null; $win = null;
+            if (preg_match('/\b(frei|nichts|keine?|0)\b/u', $val) && !preg_match('/\d{1,2}[:.]\d{2}|\d+\s*(h|std|min)/u', $val)) $min = 0;
+            elseif (preg_match('/(\d{1,2})(?:[:.](\d{2}))?\s*(?:uhr)?\s*(?:-|–|bis)\s*(\d{1,2})(?:[:.](\d{2}))?\s*(?:uhr)?/u', $val, $m) && (int)$m[1] <= 23 && (int)$m[3] <= 24) {
+                $f = sprintf('%02d:%02d', (int)$m[1], (int)($m[2] ?? 0)); $to = sprintf('%02d:%02d', min(23, (int)$m[3]), (int)$m[3] >= 24 ? 59 : (int)($m[4] ?? 0));
+                if ($to > $f) { $win = [$f, $to]; $len = self::toMin($to) - self::toMin($f); $min = $len - self::BREAK * intdiv(max(0, $len - 1), 60); }
+            } elseif (preg_match('/(\d+(?:[.,]\d+)?)\s*(h|std|stunden?)\b(?:\s*(\d+)\s*(?:min|minuten)?)?/u', $val, $m)) {
+                $min = (int)round((float)str_replace(',', '.', $m[1]) * 60) + (int)($m[3] ?? 0);
+            } elseif (preg_match('/(\d+)\s*(?:min|minuten|m\b)?/u', $val, $m)) {
+                $min = (int)$m[1];
+            }
+            if ($min === null || !$days) { $unparsed[] = trim($daysTxt . ' ' . $val); continue; }
+            foreach ($days as $d) {
+                $avail[$d] = max(0, min(600, $min));
+                if ($win) $windows[$d] = $win; else unset($windows[$d]);
+            }
+        }
+        ksort($avail); ksort($windows);
+        return ['avail' => $avail, 'windows' => $windows, 'unparsed' => array_values(array_filter($unparsed, fn($x) => trim($x) !== ''))];
     }
 
     public static function availOn(string $day): int
@@ -137,7 +210,7 @@ final class TmsPlan
         $key = $day . (int)$fallback . (int)$meals;
         if (isset(self::$slotsCache[$key])) return self::$slotsCache[$key];
         $wd = (int)(new DateTimeImmutable($day))->format('N');
-        $w = self::settings()['windows'][$wd];
+        $w = self::windowOn($day);
         $sw = DayPlanner::sleepWindow($day);
         $start = max(self::toMin($w[0]), $sw['wake'] + 30);
         $end = min(self::toMin($w[1]), $sw['bed'] - 30);
@@ -310,6 +383,9 @@ final class TmsPlan
             $score = TmsScore::compute();
             $repeatList = self::repeatList($score);
             $repIdx = 0;
+            $drillIdx = 0;
+            $doneSims = [];
+            foreach ($units as $u) if ($u['kind'] === 'simulation' && $u['done']) $doneSims[$u['subtest']][] = $u;
 
             $placedCount = 0;
             $minutes = 0;
@@ -329,7 +405,7 @@ final class TmsPlan
                 $items = $carry;
                 $carry = [];
                 $weekCap = 0;
-                foreach ($days as $dd) $weekCap += (int)round(self::availOn($dd) * (1 - self::BUFFER));
+                foreach ($days as $dd) $weekCap += self::availOn($dd);
                 $frac = count($days) / 7;
 
                 // --- Nat lesen
@@ -445,7 +521,8 @@ final class TmsPlan
                 $lastTwo = [(new DateTimeImmutable($testDay))->modify('-2 days')->format('Y-m-d'), (new DateTimeImmutable($testDay))->modify('-1 day')->format('Y-m-d')];
                 foreach ($days as $di => $day) {
                     $wd = (int)(new DateTimeImmutable($day))->format('N');
-                    $cap = (int)round(self::availOn($day) * (1 - self::BUFFER));
+                    // Update 10: genau die am Sonntag eingetragenen Minuten (kein Puffer-Abzug mehr)
+                    $cap = self::availOn($day);
                     foreach ($fixedByDay[$day] ?? [] as $f) $cap -= (int)$f['minutes'];
                     $dayItems = [];
                     if (in_array($day, $lastTwo, true)) {
@@ -464,7 +541,7 @@ final class TmsPlan
                         // Wochen-Inhalte gleichmäßig verteilen: Anteil dieses Tages
                         $restDays = array_slice($days, $di);
                         $restCap = 0;
-                        foreach ($restDays as $rd) $restCap += (int)round(self::availOn($rd) * (1 - self::BUFFER));
+                        foreach ($restDays as $rd) $restCap += self::availOn($rd);
                         $share = $restCap > 0 ? $cap / $restCap : 1;
                         $want = array_sum(array_column($weekItems, 'minutes')) * $share;
                         $lastBook = null;
@@ -473,13 +550,13 @@ final class TmsPlan
                             // nächster Eintrag: anderes Fach als zuvor, lange Simulationen lieber an Tagen mit viel Zeit
                             $idx = null;
                             foreach ($weekItems as $k => $it) {
-                                if ($it['minutes'] + $used > $cap + 10) continue;
+                                if ($it['minutes'] + $used > $cap) continue;
                                 if ($it['type'] === 'simulation' && $it['minutes'] > 45 && $cap < 100 && count($restDays) > 1) continue;
                                 if ($it['book'] === $lastBook && count($weekItems) > 1) continue;
                                 $idx = $k; break;
                             }
                             if ($idx === null) {
-                                foreach ($weekItems as $k => $it) if ($it['minutes'] + $used <= $cap + 10) { $idx = $k; break; }
+                                foreach ($weekItems as $k => $it) if ($it['minutes'] + $used <= $cap) { $idx = $k; break; }
                             }
                             if ($idx === null) break;
                             if ($used >= $want && count($restDays) > 1 && $used > 0) break;
@@ -493,11 +570,18 @@ final class TmsPlan
                             $used += $it['minutes'];
                             $lastBook = $it['book'];
                         }
+                        // Rest der eingetragenen Zeit genau auffüllen (Kurzübungen, sonst Karteikarten verlängern)
+                        $dayItems = self::fillGap($dayItems, $cap - $used, $score, $drillIdx, $doneSims);
                     }
-                    $left = self::placeDay($day, $dayItems, $old, $placedCount, $minutes);
+                    $before = $minutes;
+                    $left = self::placeDay($day, $dayItems, $old, $placedCount, $minutes, max(0, $cap));
+                    $placedDay = $minutes - $before;
+                    if ($cap > 0 && $placedDay < $cap - 5 && $day > today() && !in_array($day, $lastTwo, true)) {
+                        self::$conflicts[] = ['day' => $day, 'text' => 'Nur ' . $placedDay . ' von ' . $cap . ' Minuten Lernzeit passen in deine freien Zeiten (Termine, Training, Schlaf). Lernfenster für diesen Tag erweitern?'];
+                    }
                     // nicht untergebracht → zurück an den Anfang (Lesen in die Warteschlange, Rest in die Woche)
                     foreach (array_reverse($left) as $it) {
-                        if (in_array($it['type'], ['karten', 'boss', 'leicht'], true)) continue;
+                        if (in_array($it['type'], ['karten', 'boss', 'leicht', 'strategie'], true)) continue;
                         if ($it['type'] === 'zwischentest') { self::$conflicts[] = ['day' => $day, 'text' => 'Zwischentest hatte keinen Platz – bitte selbst einen Termin wählen.']; continue; }
                         array_unshift($weekItems, $it);
                     }
@@ -610,8 +694,52 @@ final class TmsPlan
         return null;
     }
 
+    /**
+     * Update 10: Lücke bis zur eingetragenen Tageszeit füllen. Ab 10 min Kurzübungen (Strategie-Training, schwächster Untertest zuerst),
+     * kleinere Reste verlängern Karteikarten bzw. die letzte Übung.
+     */
+    private static function fillGap(array $dayItems, int $gap, array $score, int &$drillIdx, array $doneSims): array
+    {
+        if ($gap <= 0) return $dayItems;
+        $drills = self::drillOrder($score, $doneSims);
+        $guard = 0;
+        while ($gap >= 10 && $drills && $guard++ < 8) {
+            $d = $drills[$drillIdx % count($drills)];
+            $drillIdx++;
+            $m = min($d['minutes'], $gap);
+            if ($gap - $m > 0 && $gap - $m < 10) $m = $gap;   // kein Mini-Rest
+            $dayItems[] = ['type' => 'strategie', 'book' => 'drill:' . $d['subtest'], 'drill' => $d, 'minutes' => $m];
+            $gap -= $m;
+        }
+        if ($gap > 0) {
+            foreach (['karten', 'strategie', 'natfragen', 'wiederholen'] as $kind) {
+                foreach (array_reverse(array_keys($dayItems)) as $k) if ($dayItems[$k]['type'] === $kind) { $dayItems[$k]['minutes'] += $gap; return $dayItems; }
+            }
+            $dayItems[] = ['type' => 'karten', 'book' => 'karten', 'minutes' => max(5, $gap)];
+        }
+        return $dayItems;
+    }
+
+    /** Kurzübungen nach Bedarf sortiert; Übungen mit Material nur, wenn es schon bearbeitete Simulationen gibt */
+    private static function drillOrder(array $score, array $doneSims): array
+    {
+        if (!class_exists('Knowledge')) return [];
+        $needsSim = ['kopf90', 'nachrechnen', 'skizze', 'achsen'];
+        $out = [];
+        foreach (Knowledge::drills() as $x) {
+            $st = $x[0];
+            $mat = $doneSims[$st] ?? [];
+            if (in_array($x[1], $needsSim, true) && !$mat) continue;
+            $need = $st === 'nw' ? 1.5 : (float)($score['strategy'][$st]['need'] ?? 1);
+            $out[] = ['subtest' => $st, 'key' => $x[1], 'title' => $x[2], 'minutes' => $x[3], 'text' => $x[4], 'steps' => $x[5], 'sources' => $x[6], 'need' => $need,
+                'material' => array_map(fn($u) => 'Simulation ' . $u['sim_no'] . ' (S. ' . $u['page_from'] . '–' . $u['page_to'] . ')', array_slice(array_reverse($mat), 0, 3))];
+        }
+        usort($out, fn($a, $b) => $b['need'] <=> $a['need']);
+        return $out;
+    }
+
     /** Einträge eines Tages in freie Zeit legen. Rückgabe: was nicht passte. */
-    private static function placeDay(string $day, array $items, array $old, int &$count, int &$minutes): array
+    private static function placeDay(string $day, array $items, array $old, int &$count, int &$minutes, ?int $target = null): array
     {
         if (!$items) return [];
         $slots = self::slots($day);
@@ -634,7 +762,8 @@ final class TmsPlan
         foreach ($flItems as $f) {
             $mid = null;
             foreach ($items as $k => $it) if ($it['type'] === 'simulation' && $it['unit']['subtest'] === 'tv') { $mid = $it; array_splice($items, $k, 1); break; }
-            if (!$mid) foreach ($items as $k => $it) if (!in_array($it['type'], ['karten', 'leicht', 'zwischentest'], true) && $it['minutes'] >= 25 && $it['minutes'] <= 60) { $mid = $it; array_splice($items, $k, 1); break; }
+            if (!$mid) foreach ($items as $k => $it) if ($it['type'] === 'strategie' && $it['minutes'] >= 10) { $mid = $it; array_splice($items, $k, 1); break; }
+            if (!$mid) foreach ($items as $k => $it) if (!in_array($it['type'], ['karten', 'leicht', 'zwischentest', 'strategie'], true) && $it['minutes'] >= 25 && $it['minutes'] <= 60) { $mid = $it; array_splice($items, $k, 1); break; }
             if (!$mid) $mid = ['type' => 'karten', 'book' => 'karten', 'minutes' => 20, 'between' => true];
             $total = 6 + 2 + $mid['minutes'] + 2 + 7;
             $at = self::take($slots, $total);
@@ -676,6 +805,22 @@ final class TmsPlan
             }
             if ($at === null) { $left[] = $it; continue; }
             $rows[] = self::rowFor($it, $day, $at);
+        }
+        // Update 10: nie mehr als die eingetragene Zeit (z. B. Karteikarten zwischen Fakten lernen) – kürzbare Einträge kürzen
+        if ($target !== null) {
+            $over = array_sum(array_column($rows, 'minutes')) - $target;
+            foreach (['strategie', 'karten', 'natfragen'] as $kind) {
+                foreach ($rows as $k => $r) {
+                    if ($over <= 0) break 2;
+                    if ($r['kind'] !== $kind) continue;
+                    if ($kind === 'strategie' && $r['minutes'] <= $over) { $over -= $r['minutes']; unset($rows[$k]); continue; }
+                    $cut = min($over, $r['minutes'] - 10);
+                    if ($cut <= 0) continue;
+                    $rows[$k]['minutes'] -= $cut;
+                    $over -= $cut;
+                }
+            }
+            $rows = array_values($rows);
         }
         usort($rows, fn($a, $b) => $a['start'] <=> $b['start']);
         foreach ($rows as $r) { self::insert($r); $count++; $minutes += $r['minutes']; }
@@ -735,12 +880,28 @@ final class TmsPlan
                 $r['page_from'] = $parts[0][1];
                 $r['page_to'] = $last[2];
                 $r['ref'] = ['parts' => array_map(fn($p) => ['unit_id' => $p[0]['id'], 'from' => $p[1], 'to' => $p[2]], $parts)];
+                // Update 10: konkreter Block – Wichtigkeit laut Wissensbasis, Merkpunkte, Zielzeit, Foto-Hinweis
+                $pagesN = $last[2] - $parts[0][1] + 1;
+                $r['ref']['pages'] = $pagesN;
+                $r['ref']['min_per_page'] = round((int)$it['minutes'] / max(1, $pagesN), 1);
+                $r['ref']['tasks'] = 'Nach dem Lesen: 3 eigene Fragen formulieren und ohne Buch beantworten. Formeln aus diesen Seiten auf Karteikarten.';
+                if (class_exists('Knowledge')) {
+                    $f = Knowledge::focusFor($first['book'], array_map(fn($p) => $p[0]['code'], $parts));
+                    if ($f['importance'] !== null) { $r['ref']['importance'] = $f['importance']; $r['ref']['why'] = mb_substr($f['why'], 0, 220); }
+                    if ($f['focus']) $r['ref']['focus'] = $f['focus'];
+                }
+                $r['ref']['photo'] = true;
                 $r['plan_key'] = 'l:' . $first['id'] . ':' . $parts[0][1];
                 break;
             case 'einleitung':
                 $r['title'] = $sn($u['subtest']) . ': Strategie lernen';
                 $r['detail'] = $sn($u['subtest']) . "-Buch Einleitung S. {$u['page_from']}–{$u['page_to']} lesen. Die Strategie danach in 3 Sätzen für dich zusammenfassen und „Strategie gelernt“ abhaken.";
                 [$r['page_from'], $r['page_to']] = [$u['page_from'], $u['page_to']];
+                if (class_exists('Knowledge') && ($ks = Knowledge::strategies($u['subtest']))) {
+                    $k = $ks[0];
+                    $r['ref'] = ['strategy' => ['title' => $k[1], 'text' => mb_substr($k[2], 0, 400), 'steps' => array_slice((array)$k[3], 0, 5), 'evidence' => $k[4],
+                        'sources' => array_map(fn($x) => Knowledge::sourceName($x), (array)$k[5])], 'mini' => 'Danach 2 Aufgaben aus Simulation 1 nur mit dieser Strategie probieren (ohne Zeitdruck).'];
+                }
                 $r['plan_key'] = 'e:' . $u['id'];
                 break;
             case 'simulation':
@@ -750,7 +911,9 @@ final class TmsPlan
                 $r['detail'] = $sn($u['subtest']) . "-Buch S. {$u['page_from']}–{$u['page_to']}" . ($texts ? ' (Texte: ' . implode(', ', $texts) . ')' : '')
                     . ". Zeit: genau $lim min wie im Test, Timer in der App. Danach mit den Lösungen ab S. {$u['sol_page']} vergleichen und Ergebnis eintragen.";
                 [$r['page_from'], $r['page_to']] = [$u['page_from'], $u['page_to']];
-                $r['ref'] = ['limit' => $lim, 'tasks' => TmsStoff::SIM_TASKS[$u['subtest']], 'texts' => $texts];
+                $r['ref'] = ['limit' => $lim, 'tasks' => TmsStoff::SIM_TASKS[$u['subtest']], 'texts' => $texts, 'label' => 'NACHBAU',
+                    'label_text' => 'Übungsbuch des Verlags (' . $sn($u['subtest']) . '-Buch S. ' . $u['page_from'] . '–' . $u['page_to'] . ') – keine Original-TMS-Aufgaben. Original-Aufgaben gibt es nur in den offiziellen Test-Infos.'];
+                if (class_exists('Knowledge') && ($ks = Knowledge::strategies($u['subtest']))) $r['ref']['strategy_hint'] = $ks[0][1];
                 $r['plan_key'] = 's:' . $u['id'];
                 break;
             case 'fl_ein':
@@ -797,6 +960,17 @@ final class TmsPlan
                 $r['detail'] = '30–40 Nat-Fragen (etwa 60 % aus den letzten zwei Wochen, 40 % älter) + Blick auf deine Simulationen. Danach aktualisiert die App Ampel und Plan.';
                 $r['subtest'] = 'nw';
                 $r['plan_key'] = 'z:' . $day;
+                break;
+            case 'strategie':
+                $d = $it['drill'];
+                $r['subtest'] = $d['subtest'];
+                $r['book'] = '';
+                $r['title'] = ($d['subtest'] === 'nw' ? 'Nat' : $sn($d['subtest'])) . ': ' . $d['title'];
+                $r['detail'] = mb_substr($d['text'], 0, 590);
+                $r['ref'] = ['drill' => $d['key'], 'steps' => $d['steps'], 'material' => $d['material'], 'label' => 'EIGENE ÜBUNG',
+                    'label_text' => 'Übungsform aus der Wissensbasis, keine Original-TMS-Aufgabe' . ($d['material'] ? '; Material: schon bearbeitete Simulationen aus deinem Übungsbuch (Nachbau)' : ''),
+                    'sources' => array_map(fn($s) => Knowledge::sourceName($s), $d['sources'])];
+                $r['plan_key'] = 'd:' . $d['subtest'] . ':' . $d['key'] . ':' . $day . ':' . $start;
                 break;
             case 'boss':
                 $r['title'] = 'Wochen-Boss';

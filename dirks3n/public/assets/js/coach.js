@@ -65,12 +65,19 @@
         + (m.changes || []).map((c) => changeCard(c)).join('')
         + (m.swap && m.swap.options ? `<div class="swapbox"><div class="small secondary">Statt <b>${esc(m.swap.exercise)}</b>:</div><div class="opt-list">${m.swap.options.map((o) =>
           `<button class="opt" data-swap='${esc(JSON.stringify({ day: m.swap.day, session: m.swap.session, exercise: m.swap.exercise, new: o.name }))}'><b>${esc(o.name)}</b><span class="small muted">${esc(o.equipment || '')}${o.known ? ' · schon gemacht' : ''}${o.disliked ? ' · früher abgelehnt' : ''}</span></button>`).join('')}</div></div>` : '')
-        + (m.workouts || []).map((p) => D.workoutProposal(p)).join('');
+        + (m.workouts || []).map((p) => D.workoutProposal(p)).join('')
+        + (m.avail_prefill ? `<button class="btn sm primary" type="button" data-prefill='${esc(JSON.stringify(m.avail_prefill))}'>${ico('book', 'sm')}Im Lern-Check-in prüfen</button>` : '');
       if (extra) html += `<div class="msg-extra">${extra}</div>`;
       return html;
     }).join('');
     bindChanges(chat, renderCoach);
     D.bindWorkoutProposals(chat, renderCoach);
+    chat.querySelectorAll('[data-prefill]').forEach((b) => b.addEventListener('click', () => {
+      const p = JSON.parse(b.dataset.prefill);
+      try { sessionStorage.setItem('d3_avail_prefill', JSON.stringify(p)); } catch (e) { /* privat: Formular bleibt leer */ }
+      D.state.wpWeek = p.week;
+      location.hash = '#/wochenplanung';
+    }));
     chat.querySelectorAll('[data-swap]').forEach((b) => b.addEventListener('click', async () => {
       const o = JSON.parse(b.dataset.swap);
       b.disabled = true;

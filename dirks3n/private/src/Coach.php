@@ -30,7 +30,8 @@ final class Coach
             }
             return ['id' => (int)$r['id'], 'role' => $r['role'], 'content' => $r['content'], 'at' => $r['created_at'],
                 'events' => $meta['events'] ?? [], 'changes' => $changes, 'swap' => $meta['swap'] ?? null, 'errors' => $meta['errors'] ?? [],
-                'workouts' => array_values(array_filter(array_map(fn($t) => Workouts::proposal((string)$t), (array)($meta['workouts'] ?? []))))];
+                'workouts' => array_values(array_filter(array_map(fn($t) => Workouts::proposal((string)$t), (array)($meta['workouts'] ?? [])))),
+                'avail_prefill' => $meta['avail_prefill'] ?? null];
         }, $rows));
     }
 
@@ -54,6 +55,13 @@ final class Coach
     {
         $text = trim(mb_substr($text, 0, 1500));
         if ($text === '') throw new InvalidArgumentException('Bitte schreib etwas.');
+        // Update 10: Lernzeiten für die Woche („Lernen: Mo 90, Di 17–18:30, Sa frei“) regelbasiert erkennen – ohne KI-Anfrage.
+        // Der Coach trägt nichts selbst ein: das Formular im Lern-Check-in wird vorausgefüllt, du bestätigst dort.
+        if ($pre = self::availPrefill($text)) {
+            self::store('user', $text, null);
+            self::store('assistant', $pre['reply'], ['avail_prefill' => $pre['prefill']]);
+            return self::messages();
+        }
         if (!Ai::available()) throw new InvalidArgumentException('Der Coach ist gerade nicht verfügbar: ' . Ai::unavailableReason() . '. Änderungen gehen auch direkt im Training-Tab und im Kalender.');
         self::store('user', $text, null);
         $payload = ['now' => now()->format('Y-m-d H:i') . ' (' . Calendar::WEEKDAYS[(int)now()->format('N')] . ')', 'context' => CoachContext::build(true), 'chat' => self::transcript()];
@@ -84,6 +92,27 @@ final class Coach
         self::store('assistant', $reply !== '' ? $reply : 'Erledigt.', ['events' => $out['events'], 'batches' => $out['batches'], 'swap' => $out['swap'], 'errors' => $out['errors'], 'workouts' => $out['workouts']]);
         CoachContext::invalidate();
         return self::messages();
+    }
+
+    /** Lernzeit-Nachricht erkennen und für den Sonntags-Check-in aufbereiten (null = keine Lernzeit-Nachricht) */
+    public static function availPrefill(string $text): ?array
+    {
+        if (!class_exists('TmsPlan') || !TmsPlan::available()) return null;
+        if (!preg_match('/\blern(en|zeit|zeiten|woche|plan)?\b|zum lernen|für tms/iu', $text)) return null;
+        $p = TmsPlan::parseAvail($text);
+        if (count($p['avail']) < 1) return null;
+        $wd = ['', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+        $lines = [];
+        foreach ($p['avail'] as $d => $m) $lines[] = $wd[$d] . ' ' . ($m === 0 ? 'frei' : (isset($p['windows'][$d]) ? $p['windows'][$d][0] . '–' . $p['windows'][$d][1] . ' (' . $m . ' min)' : $m . ' min'));
+        $week = WeekPlan::nextMonday();
+        if ((int)now()->format('N') <= 5 && !preg_match('/nächste|kommende/iu', $text)) $week = (new DateTimeImmutable('monday this week'))->format('Y-m-d');
+        $missing = array_values(array_diff([1, 2, 3, 4, 5, 6, 7], array_keys($p['avail'])));
+        $reply = 'Erkannte Lernzeiten für die Woche ab ' . (new DateTimeImmutable($week))->format('j.n.') . ': ' . implode(', ', $lines) . '.'
+            . ($missing ? ' Nicht genannt (bleibt wie eingestellt): ' . implode(', ', array_map(fn($d) => $wd[$d], $missing)) . '.' : '')
+            . ($p['unparsed'] ? ' Nicht verstanden: „' . implode('“, „', array_map(fn($x) => mb_substr($x, 0, 60), $p['unparsed'])) . '“.' : '')
+            . ($p['windows'] ? ' Bei Uhrzeiten ist pro volle Stunde 10 min Pause abgezogen.' : '')
+            . ' Ich trage noch nichts ein: Öffne den Lern-Check-in, prüfe die Werte und bestätige dort.';
+        return ['reply' => $reply, 'prefill' => ['week' => $week, 'avail' => $p['avail'], 'windows' => $p['windows'], 'text' => mb_substr($text, 0, 500)]];
     }
 
     private static function friendlyError(string $e): string

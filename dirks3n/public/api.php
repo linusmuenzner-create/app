@@ -763,7 +763,7 @@ try {
         case 'tms_checkin':
             $b = $post();
             $mon = validDay($b['week'] ?? WeekPlan::nextMonday());
-            TmsPlan::setWeekAvail($mon, (array)($b['avail'] ?? []));
+            TmsPlan::setWeekAvail($mon, (array)($b['avail'] ?? []), isset($b['windows']) ? (array)$b['windows'] : null);
             foreach (array_slice((array)($b['hard'] ?? []), 0, 30) as $unitId) Db::run('UPDATE d3_tms_units SET hard = 1 WHERE id = ?', [(int)$unitId]);
             $ci = (array)Settings::get('tms_checkins', []);
             $ci[$mon] = ['rating' => max(1, min(5, (int)($b['rating'] ?? 3))), 'note' => mb_substr(trim((string)($b['note'] ?? '')), 0, 500), 'at' => now()->format('Y-m-d H:i:s')];
@@ -772,6 +772,9 @@ try {
             $r = TmsPlan::generate(today(), 'Sonntags-Check-in');
             TmsGame::award('checkin', $mon, 10);
             Http::json($r + ['week' => TmsPlan::week($mon)]);
+        case 'tms_checkin_parse':
+            // Update 10: „Mo 90, Di 17–18:30, Sa frei“ → Formularwerte (nur Vorschlag, nichts wird gespeichert)
+            Http::json(TmsPlan::parseAvail(mb_substr((string)($post()['text'] ?? ''), 0, 800)));
         case 'tms_checkin_data':
             $mon = isset($_GET['week']) ? validDay($_GET['week']) : WeekPlan::nextMonday();
             $last = (new DateTimeImmutable($mon))->modify('-7 days')->format('Y-m-d');
@@ -781,7 +784,10 @@ try {
             $wkLast = TmsPlan::week($last);
             $avail = [];
             for ($i = 1; $i <= 7; $i++) $avail[$i] = TmsPlan::availOn((new DateTimeImmutable($mon))->modify('+' . ($i - 1) . ' days')->format('Y-m-d'));
-            Http::json(['week' => $mon, 'last' => ['planned' => $wkLast['planned_min'], 'done' => $wkLast['done_min']], 'units' => array_values($units), 'avail' => $avail,
+            $set = (array)(TmsPlan::settings()['week_windows'][$mon] ?? []);
+            $wins = [];
+            for ($i = 1; $i <= 7; $i++) $wins[$i] = ['set' => isset($set[$i]), 'win' => TmsPlan::windowOn((new DateTimeImmutable($mon))->modify('+' . ($i - 1) . ' days')->format('Y-m-d'))];
+            Http::json(['week' => $mon, 'last' => ['planned' => $wkLast['planned_min'], 'done' => $wkLast['done_min']], 'units' => array_values($units), 'avail' => $avail, 'windows' => $wins,
                 'checkin' => ((array)Settings::get('tms_checkins', []))[$mon] ?? null, 'active' => TmsPlan::available()]);
 
         case 'priorities':

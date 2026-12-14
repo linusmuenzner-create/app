@@ -47,7 +47,10 @@
       ${Object.entries(by).map(([k, g]) => `<section class="card fade-in f-${esc(k)}"><div class="card-title" style="margin-bottom:8px">${esc(g.name)}</div>
         ${g.list.map((s) => `<div class="kb-strat"><b>${esc(s.title)}</b><p class="small" style="margin:4px 0">${esc(s.text)}</p>
           ${s.steps.length ? `<ol class="small kb-steps">${s.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
-          <div class="small muted">${esc(EVID[s.evidence] || s.evidence)}</div>${srcList(s.sources)}</div>`).join('')}</section>`).join('')}`;
+          <div class="small muted">${esc(EVID[s.evidence] || s.evidence)}</div>${srcList(s.sources)}</div>`).join('')}</section>`).join('')}
+      ${(d.drills || []).length ? `<section class="card fade-in"><div class="card-title" style="margin-bottom:4px">${ico('spark', 'sm')}Kurzübungen</div>
+        <p class="small secondary" style="margin:0 0 8px">Eigene Übungsformen (keine Original-TMS-Aufgaben). Der Plan nutzt sie, um deine eingetragene Lernzeit genau zu füllen – schwächster Untertest zuerst.</p>
+        ${d.drills.map((x) => `<div class="kb-strat"><b>${esc(x.subtest_name)}: ${esc(x.title)}</b> <span class="small muted">${x.minutes} min</span><p class="small" style="margin:4px 0">${esc(x.text)}</p>${srcList(x.sources)}</div>`).join('')}</section>` : ''}`;
   }
 
   function structure(d) {

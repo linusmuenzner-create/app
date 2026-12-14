@@ -1228,3 +1228,12 @@ button.chip { font: inherit; cursor: pointer; }
 .photo-item input[type=checkbox], #kbForm input[type=checkbox] { width: 20px; height: 20px; flex: none; padding: 0; margin: 2px 0 0; }
 .formula-ok { align-items: flex-start; }
 .aufg-head .tag { flex: none; }
+
+/* Update 10: Lern-Check-in – Freitext, Wochen-Fenster */
+.vp-times input.prefilled { border-color: var(--accent); }
+.ci-win { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.ci-win input[type=time] { flex: 1 1 90px; min-width: 0; max-width: 130px; padding: 8px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); font: inherit; }
+.ci-std { flex-basis: 100%; padding-left: 34px; margin-top: -2px; }
+.block-extra { margin-top: 10px; display: grid; gap: 8px; }
+.block-extra .lbl-orig { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .04em; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border); color: var(--text-secondary); }
+.block-extra ol, .block-extra ul { margin: 4px 0 0; padding-left: 20px; }

@@ -666,6 +666,36 @@ final class SelfTest
         $over = 0;
         foreach (Db::all("SELECT day, SUM(minutes) m FROM d3_tms_sessions WHERE status = 'geplant' AND kind NOT IN ('generalprobe','pause') AND (ref_json IS NULL OR ref_json NOT LIKE '%\"gp\"%') GROUP BY day") as $d) if ((int)$d['m'] > TmsPlan::availOn($d['day']) + 15) $over++;
         self::check('Lernplan: kein Tag über der eingetragenen Lernzeit', $over === 0, "$over Tage zu voll");
+        // Update 10: genau die Sonntagsminuten (Ausnahmen: heute, letzte zwei Tage, Generalproben, gemeldete Konflikte)
+        $test = Tms::profile()['test_date'];
+        $skip = [today(), (new DateTimeImmutable($test))->modify('-1 day')->format('Y-m-d'), (new DateTimeImmutable($test))->modify('-2 days')->format('Y-m-d')];
+        foreach (TmsPlan::conflicts() as $c) $skip[] = $c['day'];
+        $off = [];
+        foreach (Db::all("SELECT day, SUM(minutes) m, MAX(CASE WHEN kind = 'generalprobe' OR ref_json LIKE '%\"gp\"%' THEN 1 ELSE 0 END) gp FROM d3_tms_sessions WHERE day > ? AND status IN ('geplant','erledigt') GROUP BY day", [today()]) as $d) {
+            if ($d['gp'] || in_array($d['day'], $skip, true)) continue;
+            if ((int)$d['m'] !== TmsPlan::availOn($d['day'])) $off[] = $d['day'] . ': ' . $d['m'] . '/' . TmsPlan::availOn($d['day']);
+        }
+        self::check('Lernplan: jeder Tag genau mit der eingetragenen Lernzeit gefüllt', !$off, implode(', ', array_slice($off, 0, 4)));
+        $drill = Db::one("SELECT ref_json FROM d3_tms_sessions WHERE kind = 'strategie' AND status = 'geplant' LIMIT 1");
+        $simRef = Db::one("SELECT ref_json FROM d3_tms_sessions WHERE kind = 'simulation' AND status = 'geplant' AND ref_json NOT LIKE '%\"gp\"%' LIMIT 1");
+        $readRef = Db::one("SELECT ref_json FROM d3_tms_sessions WHERE kind = 'lesen' AND ref_json LIKE '%importance%' LIMIT 1");
+        $dj = $drill ? json_decode((string)$drill['ref_json'], true) : [];
+        $sj = $simRef ? json_decode((string)$simRef['ref_json'], true) : [];
+        self::check('Lernblöcke konkret: Strategie-Training mit Schritten, Simulation als NACHBAU, Lesen mit Wichtigkeit', !empty($dj['steps']) && ($sj['label'] ?? '') === 'NACHBAU' && $readRef !== null);
+        // Freitext → Minuten/Fenster
+        $p = TmsPlan::parseAvail('Mo 90, Di 17-18:30, Mi 1,5 h, Sa frei, So 2 Stunden');
+        $p2 = TmsPlan::parseAvail('Mo–Fr 60, Wochenende 3h');
+        self::check('Lernzeit-Text: „Mo 90, Di 17-18:30, Mi 1,5 h, Sa frei, So 2 Stunden“ verstanden', $p['avail'] === [1 => 90, 2 => 80, 3 => 90, 6 => 0, 7 => 120] && $p['windows'] === [2 => ['17:00', '18:30']] && !$p['unparsed']
+            && $p2['avail'] === [1 => 60, 2 => 60, 3 => 60, 4 => 60, 5 => 60, 6 => 180, 7 => 180], json_encode($p['avail']) . ' ' . json_encode($p2['avail']));
+        $pre = Coach::availPrefill('Lernzeit nächste Woche: Mo 60, Di frei');
+        self::check('Coach-Chat: Lernzeiten werden als Vorschlag fürs Formular erkannt (ohne KI, nichts gespeichert)', $pre !== null && $pre['prefill']['avail'] === [1 => 60, 2 => 0] && Coach::availPrefill('Samstag 15 Uhr Spiel') === null);
+        $saved = Settings::get('tms_plan', []);
+        $mon = (new DateTimeImmutable('monday next week'))->format('Y-m-d');
+        TmsPlan::setWeekAvail($mon, [2 => 80], [2 => ['17:00', '18:30']]);
+        $tue = (new DateTimeImmutable($mon))->modify('+1 day')->format('Y-m-d');
+        self::check('Lernfenster nur für eine Woche (Di 17:00–18:30), Folgewoche wieder normal', TmsPlan::windowOn($tue) === ['17:00', '18:30'] && TmsPlan::availOn($tue) === 80
+            && TmsPlan::windowOn((new DateTimeImmutable($tue))->modify('+7 days')->format('Y-m-d')) === TmsPlan::settings()['windows'][2]);
+        Settings::set('tms_plan', $saved);
 
         // Import aus dem Claude-Chat
         $lesen = Db::one("SELECT * FROM d3_tms_sessions WHERE kind = 'lesen' AND status = 'geplant' ORDER BY day, start_time LIMIT 1");

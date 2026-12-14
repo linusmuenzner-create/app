@@ -241,6 +241,23 @@ return [
         ['aps', 'Fünf Schritte und Überschlagen', 'Lesen, Größen sammeln, Rechenweg festlegen, rechnen, ankreuzen. Grob überschlagen und auf die Rundungsrichtung achten; Ablenker in den Antworten erkennen.', ['Lesen', 'Gegebene Größen notieren', 'Rechenweg wählen', 'Überschlagen', 'Ankreuzen'], 'erfahrung', ['medgurus']],
     ],
 
+    /**
+     * Kurzübungen (eigene Übungsformen, keine Testaufgaben): [Untertest, Schlüssel, Titel, Minuten, Anleitung, Schritte, Quellen der Strategie]
+     * Der Planer nutzt sie, um die am Sonntag eingetragene Zeit genau zu füllen. Material sind nur schon bearbeitete Simulationen
+     * (NACHBAU aus deinen Übungsbüchern) – reservierte Simulationen für die Generalproben werden nie angefasst.
+     */
+    'drills' => [
+        ['aps', 'kopf90', 'Kopfrechnen im 90-Sekunden-Takt', 20, 'Rechne 10 Aufgaben aus schon bearbeiteten AP-Simulationen noch einmal – ohne Rechner, je 90 Sekunden. Erst überschlagen, dann genau.', ['Aufgaben auswählen (gern die falschen)', 'Timer: 90 s je Aufgabe', 'Überschlag notieren, dann rechnen', 'Abweichung Überschlag/Ergebnis prüfen'], ['medgurus']],
+        ['aps', 'einheiten', 'Einheiten und Dreisatz', 15, '15 Umrechnungen ohne Rechner: mg/g/kg, mL/L, Prozent, Promille, Konzentrationen (mg/mL).', ['5 Masse-Umrechnungen', '5 Volumen/Konzentration', '5 Prozent/Promille', 'Fehler auf eine Karte schreiben'], ['medgurus']],
+        ['qfp', 'umstellen', 'Formeln umstellen', 20, 'Nimm 6 Formeln aus der Wissensbasis (z. B. p = F / A, c = n / V, p · V = n · R · T) und stelle jede nach jeder Größe um. Danach je eine Zahlenaufgabe selbst ausdenken und lösen.', ['6 Formeln wählen', 'Nach jeder Größe umstellen', 'Mit Zahlen prüfen'], ['medgurus']],
+        ['qfp', 'nachrechnen', 'Falsche Quanti-Aufgaben nachrechnen', 25, 'Die falschen Aufgaben deiner letzten Quanti-Simulation ohne Lösung neu rechnen, danach Lösungsweg vergleichen und die Fehlerursache notieren.', ['Falsche Aufgaben heraussuchen', 'Neu rechnen (ohne Lösung)', 'Mit Lösung vergleichen', 'Ursache im Fehler-Log eintragen'], ['medgurus']],
+        ['fl', 'loci', 'Loci-Route trainieren', 15, 'Geh deine feste Route mit 15 Orten im Kopf ab und lege 5 Steckbriefe aus einer schon bearbeiteten FL-Simulation darauf ab. Nach 10 Minuten aus dem Kopf abfragen.', ['Route einmal abgehen', '5 Steckbriefe als Bilder ablegen', '10 min etwas anderes', 'Abfragen und Lücken notieren'], ['medgurus', 'buddies']],
+        ['tv', 'skizze', 'Text als Skizze', 25, 'Einen schon bearbeiteten TV-Text in 8 Minuten als Skizze zusammenfassen (Begriffe, Pfeile, plus/minus). Danach die Fragen nur mit der Skizze beantworten.', ['8 min Skizze', 'Text weglegen', 'Fragen mit Skizze beantworten', 'Was fehlte in der Skizze?'], ['medgurus', 'buddies']],
+        ['mng', 'regelkreis', 'Regelkreis skizzieren', 20, 'Einen Hormon-Regelkreis aus dem Bio-Buch (4.8) mit Förderung (+) und Hemmung (−) skizzieren. Dann 5 Aussagen selbst formulieren und für jede entscheiden: folgt aus der Skizze oder nicht.', ['Regelkreis wählen', 'Skizze mit + und −', '5 Aussagen formulieren', 'Auf "nur", "immer", "nicht" achten'], ['medgurus', 'buddies']],
+        ['dt', 'achsen', 'Achsen zuerst', 15, '5 Diagramme aus schon bearbeiteten DiaTab-Simulationen: je 30 Sekunden Achsen, Einheiten, Legende und eine Kernaussage notieren. Dann eine falsche Aussage selbst bauen.', ['5 Diagramme', 'Je 30 s: Achsen, Einheiten, Kernaussage', 'Eine Falschaussage formulieren'], ['medgurus', 'buddies']],
+        ['nw', 'fehlerfragen', 'Falsche Nat-Fragen wiederholen', 20, 'Alle Nat-Fragen, die du zuletzt falsch hattest, noch einmal beantworten. Bei jeder Antwort die Begründung laut sagen.', ['Karten → Fragen → falsch beantwortet', 'Begründung laut formulieren', 'Unsichere als schwierig markieren'], ['dunlosky']],
+    ],
+
     /** Widersprüche: [Thema, Aussage A, Aussage B, Quellen, Umgang in der App] */
     'contradictions' => [
         ['Zahl der Untertests', '7 Untertests, 156 Aufgaben', 'Manche Anbieter zählen 8 Untertests bzw. 176 Aufgaben (anders gezählt oder mit Einstreuaufgaben)', ['tms', 'medgurus', 'buddies'], 'Die App rechnet mit 7 Untertests und 156 Aufgaben.'],

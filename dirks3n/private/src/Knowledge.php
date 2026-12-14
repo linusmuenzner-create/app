@@ -103,6 +103,12 @@ final class Knowledge
             $strategies[] = [$s[0], $str($s[1], 120), $str($s[2], 1000), array_map(fn($x) => $str($x, 200), (array)$s[3]),
                 in_array($s[4], ['erfahrung', 'studie', 'offiziell'], true) ? $s[4] : 'erfahrung', array_values(array_filter((array)$s[5], fn($x) => isset($sources[$x])))];
         }
+        $drills = [];
+        foreach ((array)($in['drills'] ?? []) as $x) {
+            if (!is_array($x) || count($x) < 7 || !isset(Tms::SUBTESTS[$x[0]])) continue;
+            $drills[] = [$x[0], $str($x[1], 20), $str($x[2], 120), max(10, min(45, (int)$x[3])), $str($x[4], 600), array_map(fn($y) => $str($y, 160), (array)$x[5]),
+                array_values(array_filter((array)$x[6], fn($y) => isset($sources[$y])))];
+        }
         $share = [];
         foreach ($books as $b) $share[$b] = max(0.0, min(1.0, (float)($in['book_share'][$b] ?? 0.25)));
         $data = [
@@ -117,6 +123,7 @@ final class Knowledge
             'topics' => $topics,
             'items' => $items,
             'strategies' => $strategies,
+            'drills' => $drills,
             'contradictions' => array_values(array_filter((array)($in['contradictions'] ?? []), 'is_array')),
         ];
         return ['data' => $data, 'errors' => $err, 'warnings' => $warn];
@@ -220,6 +227,38 @@ final class Knowledge
         return array_values(array_filter(self::data()['strategies'], fn($s) => $s[0] === $subtest || ($withGeneral && $s[0] === 'allg')));
     }
 
+    /** Für einen Lese-Block: Wichtigkeit, Begründung und die wichtigsten Merkpunkte der Abschnitte */
+    public static function focusFor(string $book, array $codes, int $max = 4): array
+    {
+        $imp = null; $why = ''; $topics = [];
+        foreach ($codes as $c) {
+            $t = self::topicFor($book, (string)$c);
+            if (!$t) continue;
+            $topics[$t[1]] = true;
+            if ($imp === null || $t[4] > $imp) { $imp = (int)$t[4]; $why = (string)$t[5]; }
+        }
+        $focus = [];
+        foreach (self::data()['items'] as $it) {
+            if ($it[0] !== $book || !isset($topics[$it[1]]) || $it[5] !== 'unbedingt') continue;
+            $focus[] = $it[3];
+            if (count($focus) >= $max) break;
+        }
+        return ['importance' => $imp, 'why' => $why, 'focus' => $focus];
+    }
+
+    public static function sourceName(string $id): string
+    {
+        return (string)(self::data()['sources'][$id][0] ?? $id);
+    }
+
+    /** Kurzübungen je Untertest (zum genauen Auffüllen der Lernzeit) */
+    public static function drills(?string $subtest = null): array
+    {
+        $all = self::data()['drills'] ?? [];
+        if (!$all) $all = self::validate(self::file())['data']['drills'];   // ältere/importierte Versionen ohne Kurzübungen
+        return array_values(array_filter($all, fn($d) => $subtest === null || $d[0] === $subtest));
+    }
+
     /** Karten-Vorschläge: Einträge, die es noch nicht als Karte gibt (nach Bewertung sortiert) */
     public static function cardProposals(array $ratings = ['unbedingt', 'lohnt']): array
     {
@@ -290,6 +329,7 @@ final class Knowledge
             'topics' => $topics,
             'strategies' => array_map(fn($s) => ['subtest' => $s[0], 'subtest_name' => $names[$s[0]] ?? $s[0], 'title' => $s[1], 'text' => $s[2], 'steps' => $s[3],
                 'evidence' => $s[4], 'sources' => $src($s[5])], $d['strategies']),
+            'drills' => array_map(fn($x) => ['subtest' => $x[0], 'subtest_name' => $names[$x[0]] ?? $x[0], 'title' => $x[2], 'minutes' => $x[3], 'text' => $x[4], 'steps' => $x[5], 'sources' => $src($x[6])], self::drills()),
             'contradictions' => array_map(fn($c) => ['topic' => $c[0], 'a' => $c[1], 'b' => $c[2], 'sources' => $src((array)$c[3]), 'handling' => $c[4]], $d['contradictions']),
             'sources' => array_map(fn($k, $s) => ['id' => $k, 'name' => $s[0], 'url' => $s[1], 'type' => $s[2], 'serious' => $s[3]], array_keys($d['sources']), $d['sources']),
             'proposals' => count(self::cardProposals()),

@@ -13,7 +13,7 @@
   const daysUntil = (day) => Math.max(0, Math.round((new Date(day + 'T12:00:00') - new Date(today() + 'T12:00:00')) / 86400000));
   const AMPEL = { gruen: 'grün', gelb: 'gelb', rot: 'rot' };
   const KIND_ICON = { lesen: 'book', hinweise: 'info', einleitung: 'spark', simulation: 'timer', generalprobe: 'flag', fl_ein: 'clock', fl_wieder: 'timer', karten: 'list', leicht: 'list',
-    wiederholen: 'refresh', natfragen: 'target', zwischentest: 'flag', boss: 'trophy', pause: 'pause' };
+    wiederholen: 'refresh', natfragen: 'target', zwischentest: 'flag', boss: 'trophy', pause: 'pause', strategie: 'spark' };
   const fcls = (s) => (s.book ? 'f-' + s.book : s.subtest ? 'f-' + s.subtest : '');
   D.fcls = fcls;
 
@@ -141,6 +141,26 @@
   const getTimer = (id) => { try { return JSON.parse(localStorage.getItem(TIMER_KEY(id)) || 'null'); } catch (e) { return null; } };
   const setTimer = (id, v) => { try { if (v) localStorage.setItem(TIMER_KEY(id), JSON.stringify(v)); else localStorage.removeItem(TIMER_KEY(id)); } catch (e) { /* privat */ } };
 
+  /** Update 10: konkreter Block – Wichtigkeit, Merkpunkte, Zielzeit, Strategie, Herkunft (ORIGINAL/NACHBAU/EIGENE ÜBUNG) */
+  function blockExtra(s) {
+    const r = s.ref || {};
+    const out = [];
+    if (r.label) out.push(`<div><span class="lbl-orig">${esc(r.label)}</span> <span class="small muted">${esc(r.label_text || '')}</span></div>`);
+    if (r.importance) out.push(`<div class="small"><b>Wichtigkeit für den TMS:</b> ${r.importance} von 5. ${esc(r.why || '')}</div>`);
+    if (r.pages) out.push(`<div class="small"><b>Zielzeit:</b> ${r.pages} Seiten in ${s.minutes} min (etwa ${String(r.min_per_page).replace('.', ',')} min pro Seite)</div>`);
+    if ((r.focus || []).length) out.push(`<div class="small"><b>Darauf achten (Wissensbasis):</b><ul>${r.focus.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`);
+    if (r.tasks && typeof r.tasks === 'string') out.push(`<div class="small"><b>Aufgabe:</b> ${esc(r.tasks)}</div>`);
+    if (r.strategy) out.push(`<div class="small"><b>Strategie: ${esc(r.strategy.title)}</b><br>${esc(r.strategy.text)}${(r.strategy.steps || []).length ? `<ol>${r.strategy.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}<span class="muted">Quelle: ${esc((r.strategy.sources || []).join(', '))} · ${esc({ erfahrung: 'Erfahrungswert', studie: 'Studie', offiziell: 'offiziell' }[r.strategy.evidence] || '')}</span></div>`);
+    if (r.mini) out.push(`<div class="small"><b>Mini-Übung:</b> ${esc(r.mini)}</div>`);
+    if (r.strategy_hint) out.push(`<div class="small"><b>Strategie dabei:</b> ${esc(r.strategy_hint)}</div>`);
+    if (s.kind === 'strategie') {
+      if ((r.steps || []).length) out.push(`<div class="small"><b>Schritte:</b><ol>${r.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>`);
+      if ((r.material || []).length) out.push(`<div class="small"><b>Material:</b> ${esc(r.material.join(', '))}</div>`);
+      if ((r.sources || []).length) out.push(`<div class="small muted">Quelle der Übungsform: ${esc(r.sources.join(', '))}</div>`);
+    }
+    return out.length ? `<div class="block-extra">${out.join('')}</div>` : '';
+  }
+
   async function renderSession(id) {
     $app.innerHTML = topbar() + '<div class="skeleton"></div>';
     const { session: s } = await api('tms_session', { params: { id } });
@@ -152,7 +172,8 @@
       <header class="header" style="margin-top:4px"><div><div class="eyebrow">${esc(dayLabel(s.day, { weekday: 'long', day: 'numeric', month: 'long' }))}${s.time ? ' · ' + esc(s.time) : ''} · ${s.minutes} min</div><h1 style="font-size:26px">${esc(s.title)}</h1></div></header>
       <section class="card ${fcls(s)}" style="border-left:4px solid var(--fc, var(--c-learn))"><div class="card-head"><div class="card-title">${ico(KIND_ICON[s.kind] || 'book', 'sm')}${esc(s.kind_name)}</div><span class="tag">${s.status === 'erledigt' ? 'erledigt' : s.status === 'verpasst' ? 'verschoben' : 'geplant'}</span></div>
         <p style="margin:0">${esc(s.detail)}</p>
-        ${s.unit && s.unit.est_end ? `<p class="small" style="color:var(--warning);margin:8px 0 0">Das Ende dieses Abschnitts ist geschätzt. Wenn es anders ist: in „Stoff“ korrigieren.</p>` : ''}</section>
+        ${s.unit && s.unit.est_end ? `<p class="small" style="color:var(--warning);margin:8px 0 0">Das Ende dieses Abschnitts ist geschätzt. Wenn es anders ist: in „Stoff“ korrigieren.</p>` : ''}
+        ${blockExtra(s)}</section>
       ${open ? `<section class="card" id="timerCard"><div class="card-title">${ico('timer', 'sm')}${isTimed ? `Timer – echtes Zeitlimit ${limit} min` : 'Lernzeit'}</div>
         <div class="timer-big" id="tm">${isTimed ? mmss(limit * 60) : '0:00'}</div>
         <div class="row" style="gap:8px"><button class="btn primary grow" id="tmStart">${ico('play', 'sm')}${t ? 'Läuft' : 'Start'}</button><button class="btn ghost" id="tmReset">${ico('refresh', 'sm')}</button></div></section>` : ''}
