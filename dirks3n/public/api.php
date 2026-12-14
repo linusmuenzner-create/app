@@ -18,7 +18,7 @@ try {
     if ($action === 'session') {
         $uid = Auth::userId();
         Http::json(['loggedIn' => $uid !== null, 'csrf' => Auth::csrfToken(), 'hasUser' => Auth::hasUser(),
-            'needsGoals' => $uid !== null && Goals::needsSetup()]);
+            'needsGoals' => $uid !== null && Goals::needsSetup(), 'v' => D3_APP_VERSION]);
     }
     if ($action === 'login' && $method === 'POST') {
         $b = Http::body();

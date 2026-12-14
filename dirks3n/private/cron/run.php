@@ -28,6 +28,10 @@ function d3_run_cron(string $job): string
 {
     @set_time_limit(150);
     $started = microtime(true);
+    // Sperre: läuft schon ein Cron (z. B. ALL-INKL und cron-job.org gleichzeitig), sofort abbrechen statt doppelt zu arbeiten
+    try {
+        if ((int)Db::value("SELECT GET_LOCK('d3_cron', 0)") !== 1) return "Cron läuft bereits – dieser Aufruf wurde übersprungen.\n";
+    } catch (Throwable $e) { /* ohne Sperre weiter */ }
     Migrate::run();
     $limit = (int)ini_get('max_execution_time');
     $budget = $limit > 0 ? max(15, $limit - 15) : 120;
@@ -83,6 +87,7 @@ function d3_run_cron(string $job): string
 
     // 5) Tagesentscheidung – sobald Schlafdaten da sind (spätestens zur Deadline)
     if ($job === 'decision' || $all) {
+      try {
         if (!Decision::get($day)) {
             $hasSleep = (Aggregator::dayValues($day)['sleep_min'] ?? 0) > 0;
             $deadline = (int)cfg('decision_deadline_hour', 10);
@@ -100,6 +105,9 @@ function d3_run_cron(string $job): string
                 $log[] = "Entscheidung: warte auf Schlafdaten (spätestens $deadline Uhr)";
             }
         }
+      } catch (Throwable $e) {
+        $log[] = 'Entscheidungs-Fehler: ' . $e->getMessage(); // die übrigen Aufgaben laufen trotzdem weiter
+      }
     }
 
     // 5a) Vereinsplan: Pflicht-Einheiten ohne freies Zeitfenster innerhalb der Woche verschieben, Läufe zuordnen (stündlich)
@@ -149,9 +157,13 @@ function d3_run_cron(string $job): string
 
     // 6) Gewohnheiten: automatisch abhaken + Erinnerungen
     if (Habits::available() && ($job === 'habits' || $all)) {
-        $n = Habits::autoComplete($day);
-        $sent = Habits::sendReminders();
-        if ($n || $sent || $job === 'habits') $log[] = "Gewohnheiten: $n automatisch erledigt, $sent Erinnerungen";
+        try {
+            $n = Habits::autoComplete($day);
+            $sent = Habits::sendReminders();
+            if ($n || $sent || $job === 'habits') $log[] = "Gewohnheiten: $n automatisch erledigt, $sent Erinnerungen";
+        } catch (Throwable $e) {
+            $log[] = 'Gewohnheiten-Fehler: ' . $e->getMessage();
+        }
     }
     // 6b) Termin-Erinnerungen (Kalender)
     try {

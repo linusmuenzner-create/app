@@ -202,11 +202,11 @@ final class Decision
     /** Lernlast für die Trainingsplanung (nur Minuten, keine Inhalte) */
     public static function studyLoad(string $day): array
     {
-        if (!Aggregator::hasTable('d3_study_blocks')) return [];
-        $q = fn($d) => (int)Db::value("SELECT COALESCE(SUM(minutes),0) FROM d3_study_blocks WHERE day = ? AND status IN ('geplant','erledigt')", [$d]);
+        if (!Aggregator::hasTable('d3_tms_sessions')) return [];
+        $q = fn($d) => (int)Db::value("SELECT COALESCE(SUM(minutes),0) FROM d3_tms_sessions WHERE day = ? AND status IN ('geplant','erledigt') AND kind <> 'pause'", [$d]);
         $tomorrow = (new DateTimeImmutable($day))->modify('+1 day')->format('Y-m-d');
         return array_filter(['minutes_today' => $q($day), 'minutes_tomorrow' => $q($tomorrow),
-            'test_today' => (bool)Db::value("SELECT id FROM d3_study_blocks WHERE day = ? AND kind = 'test' AND status = 'geplant'", [$day])], fn($v) => $v !== 0 && $v !== false);
+            'test_today' => (bool)Db::value("SELECT id FROM d3_tms_sessions WHERE day = ? AND kind IN ('simulation','zwischentest','boss') AND status = 'geplant' LIMIT 1", [$day])], fn($v) => $v !== 0 && $v !== false);
     }
 
     private static function eventForPrompt(array $e): array

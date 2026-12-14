@@ -1160,3 +1160,6 @@ button.chip { font: inherit; cursor: pointer; }
 .fix-flag { display: flex; gap: 8px; align-items: center; font-size: 14px; }
 /* iPhone: Sheets und Toast nie unter der Home-Leiste */
 .sheet { max-height: calc(100vh - env(safe-area-inset-top) - 24px); overflow-y: auto; }
+
+/* Update 10: Hinweis auf neue App-Version */
+.v-banner{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;padding:12px 14px;border-radius:14px;border:0;background:var(--lime);color:var(--lime-ink);font:inherit;font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.25)}

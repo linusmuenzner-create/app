@@ -356,7 +356,7 @@ final class Workouts
         if ($mode === 'add') {
             $s = $x['start_at'];
             $e = date('Y-m-d H:i:s', strtotime($s) + (int)round($x['duration_min'] * 60));
-            foreach (Aggregator::dedupedWorkouts(date('Y-m-d 00:00:00', strtotime($s)), date('Y-m-d 00:00:00', strtotime($s) + 86400)) as $w) {
+            foreach (Aggregator::dedupedWorkouts(date('Y-m-d 00:00:00', strtotime($s)), (new DateTimeImmutable(substr($s, 0, 10)))->modify('+1 day')->format('Y-m-d 00:00:00')) as $w) {
                 if (self::overlaps($w, ['start_at' => $s, 'end_at' => $e])) { $p['dupe'] = self::brief($w); break; }
             }
         }

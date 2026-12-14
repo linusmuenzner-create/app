@@ -80,7 +80,7 @@ final class Habits
         $part = isset(self::PARTS[$in['part_of_day'] ?? '']) ? $in['part_of_day'] : 'anytime';
         $time = preg_match('/^\d{2}:\d{2}$/', (string)($in['time_of_day'] ?? '')) ? $in['time_of_day'] . ':00' : null;
         $target = isset($in['target_value']) && $in['target_value'] !== '' && $in['target_value'] !== null && (float)$in['target_value'] > 0 ? (float)$in['target_value'] : null;
-        $auto = isset(self::AUTO[$in['auto_source'] ?? '']) ? (string)$in['auto_source'] : '';
+        $auto = isset(self::AUTO[(string)($in['auto_source'] ?? '')]) ? (string)($in['auto_source'] ?? '') : '';
         $thr = $auto !== '' ? ((isset($in['auto_threshold']) && $in['auto_threshold'] !== '' && (float)$in['auto_threshold'] > 0) ? (float)$in['auto_threshold'] : (float)self::AUTO[$auto][1]) : null;
         $color = preg_match('/^#[0-9a-fA-F]{6}$/', (string)($in['color'] ?? '')) ? $in['color'] : self::COLORS[0];
         $emoji = self::iconOf((string)($in['icon'] ?? $in['emoji'] ?? '')); // Feld heißt aus Kompatibilität noch "emoji", enthält aber einen Icon-Namen

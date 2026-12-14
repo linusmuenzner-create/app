@@ -177,7 +177,12 @@ final class Lyfta
         $exercises = (array)($w['exercises'] ?? []);
         $before = Db::value('SELECT performed_at FROM d3_lyfta_workouts WHERE id = ?', [$id]);
         if ($before && $before !== $at) {
-            Db::run("DELETE FROM d3_workouts WHERE source = 'lyfta' AND start_at = ?", [$before]);
+            // Startzeit in Lyfta geändert: vorhandenen Eintrag verschieben statt löschen, damit deine Änderungen (bearbeitet, RPE, Notiz) erhalten bleiben
+            if (Db::value("SELECT id FROM d3_workouts WHERE source = 'lyfta' AND start_at = ?", [$at])) {
+                Db::run("DELETE FROM d3_workouts WHERE source = 'lyfta' AND start_at = ?", [$before]);
+            } else {
+                Db::run("UPDATE d3_workouts SET start_at = ? WHERE source = 'lyfta' AND start_at = ?", [$at, $before]);
+            }
         }
         $pdo = Db::pdo();
         $pdo->beginTransaction();

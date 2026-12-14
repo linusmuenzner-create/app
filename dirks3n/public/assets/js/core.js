@@ -42,17 +42,31 @@
     toast._t = setTimeout(() => { $toast.hidden = true; }, ms);
   }
 
-  async function api(action, { method = 'GET', body = null, params = {} } = {}) {
+  const APP_V = 26; // gleiche Zahl wie D3_APP_VERSION (PHP) und ?v= in index.html
+  async function api(action, { method = 'GET', body = null, params = {} } = {}, retried = false) {
     const qs = new URLSearchParams({ a: action, ...params }).toString();
-    const res = await fetch(`api.php?${qs}`, {
-      method,
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': state.csrf },
-      body: body ? JSON.stringify(body) : (method === 'POST' ? '{}' : null),
-    });
+    let res;
+    try {
+      res = await fetch(`api.php?${qs}`, {
+        method,
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': state.csrf },
+        body: body ? JSON.stringify(body) : (method === 'POST' ? '{}' : null),
+      });
+    } catch (e) {
+      // Safari meldet nur „Load failed“ – verständliche Meldung statt Fachbegriff
+      throw new Error(navigator.onLine === false ? 'Keine Internetverbindung. Bitte später noch einmal versuchen.' : 'Server gerade nicht erreichbar. Bitte noch einmal versuchen.');
+    }
     let data = {};
     try { data = await res.json(); } catch (e) { /* leer */ }
     if (res.status === 401 && action !== 'login') { renderLogin(); throw new Error('Nicht angemeldet'); }
+    // Sicherheits-Token veraltet (z. B. lange im Hintergrund, anderer Tab): neues holen und einmal wiederholen
+    if (res.status === 403 && !retried && /Sicherheits-Token/.test(data.error || '')) {
+      try {
+        const s = await fetch('api.php?a=session', { credentials: 'same-origin' }).then((r) => r.json());
+        if (s.csrf) { state.csrf = s.csrf; if (!s.loggedIn) { renderLogin(s.hasUser); throw new Error('Nicht angemeldet'); } return api(action, { method, body, params }, true); }
+      } catch (e) { if (e.message === 'Nicht angemeldet') throw e; }
+    }
     if (!res.ok) throw new Error(data.error || `Fehler ${res.status}`);
     return data;
   }
@@ -418,6 +432,7 @@
 
   async function route() {
     const parts = (location.hash.replace('#/', '') || 'heute').split('?')[0].split('/').map(decodeURIComponent);
+    state.curHash = location.hash;
     destroyCharts();
     closeSheet();
     state.onRefresh = null;
@@ -451,6 +466,12 @@
     try {
       const s = await api('session');
       state.csrf = s.csrf;
+      // Veraltete App-Dateien (iPhone-Zwischenspeicher): einmal frisch laden
+      if (s.v && s.v !== APP_V && !sessionStorage.getItem('d3-reloaded-' + s.v)) {
+        sessionStorage.setItem('d3-reloaded-' + s.v, '1');
+        try { const r = await navigator.serviceWorker?.getRegistration(); if (r) await r.update(); } catch (e) { /* egal */ }
+        location.reload(); return;
+      }
       if (!s.loggedIn) return renderLogin(s.hasUser);
       if (s.needsGoals) { location.hash = '#/ziele'; route(); return; }
       if (!location.hash) location.hash = '#/heute';
@@ -461,13 +482,28 @@
   }
 
   window.addEventListener('hashchange', () => {
-    if (!state.csrf || $tabbar.hidden) return;
+    if (!state.csrf) return;
+    // Vollbild-Ansicht (Yoga-Player, Einstufungstest): Zurück-Geste darf die Adresse nicht unbemerkt ändern
+    if ($tabbar.hidden) { if (state.curHash && location.hash !== state.curHash) history.replaceState(null, '', state.curHash); return; }
     if (location.hash === '#/heute') state.day = null;
     route();
   });
 
   // Beim Zurückkehren in die App die Heute-Ansicht auffrischen (höchstens jede Minute)
   document.addEventListener('visibilitychange', () => {
+    // Nach längerer Pause: neue Version auf dem Server? Dann Hinweis zum Neuladen
+    if (document.visibilityState === 'visible' && state.csrf && Date.now() - (state.vCheck || 0) > 30 * 60000) {
+      state.vCheck = Date.now();
+      fetch('api.php?a=session', { credentials: 'same-origin' }).then((r) => r.json()).then((s) => {
+        if (s.csrf) state.csrf = s.csrf;
+        if (s.v && s.v !== APP_V && !document.getElementById('vBanner')) {
+          const b = document.createElement('button');
+          b.id = 'vBanner'; b.className = 'v-banner'; b.textContent = 'Neue Version verfügbar – tippen zum Aktualisieren';
+          b.onclick = async () => { try { const r = await navigator.serviceWorker?.getRegistration(); if (r) await r.update(); } catch (e) { /* egal */ } location.reload(); };
+          document.body.appendChild(b);
+        }
+      }).catch(() => {});
+    }
     if (document.visibilityState === 'visible' && (location.hash === '#/heute' || !location.hash) && state.csrf && !$tabbar.hidden) {
       if (Date.now() - (route._last || 0) > 60000) { route._last = Date.now(); route(); }
     }

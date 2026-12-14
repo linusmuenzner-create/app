@@ -857,7 +857,7 @@ final class ClubPlan
         $missed = count(array_filter($duty, fn($u) => $u['status'] === 'verpasst' || ($u['status'] === 'offen' && $u['day'] < today())));
         $open = count($duty) - $done - $missed - count(array_filter($duty, fn($u) => $u['status'] === 'ausgelassen'));
         $ampel = $missed > 0 ? 'verpasst' : ($open > 0 ? 'offen' : 'auf_kurs');
-        $daysLeft = (int)floor((strtotime($active['valid_to']) - strtotime(today())) / 86400) + 1;
+        $daysLeft = (int)(new DateTimeImmutable(today()))->diff(new DateTimeImmutable($active['valid_to']))->format('%r%a') + 1; // Sommerzeit-sicher
         $all = Db::one('SELECT SUM(duty) AS n, SUM(duty AND status = \'erledigt\') AS done FROM d3_duty_units WHERE plan_id = ?', [$active['id']]);
         foreach ($units as &$u) {
             $u['time'] = self::eventTime($u['id']);
