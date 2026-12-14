@@ -202,6 +202,9 @@ final class TmsPlan
                 if ($u['book'] === 'physik' && $u['chapter'] === '2') return -90 + $u['sort'] / 1000;
                 $amp = $score['chapters'][$ck]['ampel'] ?? 'gelb';
                 $shift = ['rot' => 2.5, 'gelb' => 0.8, 'gruen' => 0][$amp] + (!empty($score['chapters'][$ck]['hard']) ? 1 : 0);
+                // Update 10: Wichtigkeit laut Wissensbasis (5 = früher, 1 = ans Ende)
+                $imp = Knowledge::importance($u['book'], (string)$u['code']) ?? 3;
+                $shift += [1 => -3.0, 2 => -0.8, 3 => 0.0, 4 => 0.6, 5 => 1.2][$imp];
                 return ($chOrder[$ck] ?? 0) - $shift + $u['sort'] / 1000;
             };
             usort($secs, fn($a, $c) => $key($a) <=> $key($c));

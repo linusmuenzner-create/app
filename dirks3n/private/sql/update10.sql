@@ -22,3 +22,16 @@ CREATE TABLE IF NOT EXISTS d3_schedule_log (
   KEY idx_uid (uid),
   KEY idx_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- TMSnat-Wissensbasis: jede Version als eigene Zeile (aktive Version = active 1, alte bleiben zum Zurückholen)
+CREATE TABLE IF NOT EXISTS d3_knowledge (
+  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  version    VARCHAR(20)  NOT NULL,
+  kb_date    DATE         NOT NULL,
+  origin     VARCHAR(12)  NOT NULL DEFAULT 'mitgeliefert', -- mitgeliefert | import
+  data_json  MEDIUMTEXT   NOT NULL,
+  active     TINYINT(1)   NOT NULL DEFAULT 0,
+  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_active (active)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

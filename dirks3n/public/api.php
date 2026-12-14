@@ -265,7 +265,7 @@ try {
             TmsPlan::fromBacklog((int)$s['id'], $day, $t);
             Db::run("UPDATE d3_schedule_log SET status = 'ok' WHERE uid = ? AND action = 'rueckstand' AND status = 'neu'", ['tms-' . (int)$s['id']]);
             Scheduler::resolveDay($day, 'Rückstand eingeplant');
-            Http::json(['ok' => true, 'backlog' => TmsPlan::backlog()]);
+            Http::json(['ok' => true, 'backlog' => TmsPlan::backlog(), 'kb' => Knowledge::age()]);
 
         case 'event_save':
             $b = $post();
@@ -594,7 +594,7 @@ try {
                 'week' => TmsPlan::week($mon), 'game' => TmsGame::status(), 'on_track' => TmsPlan::onTrack(), 'conflicts' => TmsPlan::conflicts(),
                 'moves' => array_values(array_filter(TmsPlan::moves(10), fn($m) => !$m['undone'])), 'cards' => TmsCards::counts(), 'progress' => TmsStoff::progress(),
                 'top' => array_slice($sc['top'], 0, 3), 'placement_done' => $sc['placement_done'], 'open_imports' => (int)Db::value("SELECT COUNT(*) FROM d3_tms_sessions WHERE kind = 'lesen' AND status = 'erledigt' AND import_done = 0"),
-                'mistakes' => (int)Db::value('SELECT COUNT(*) FROM d3_tms_mistakes'), 'regenerated' => $fresh, 'phase' => TmsPlan::phaseOf(max(today(), Tms::profile()['plan_start'])), 'backlog' => TmsPlan::backlog()]);
+                'mistakes' => (int)Db::value('SELECT COUNT(*) FROM d3_tms_mistakes'), 'regenerated' => $fresh, 'phase' => TmsPlan::phaseOf(max(today(), Tms::profile()['plan_start'])), 'backlog' => TmsPlan::backlog(), 'kb' => Knowledge::age()]);
 
         case 'tms_week':
             $mon = isset($_GET['week']) ? validDay($_GET['week']) : (new DateTimeImmutable('monday this week'))->format('Y-m-d');
@@ -683,6 +683,28 @@ try {
             TmsScore::setAmpel((string)($b['key'] ?? ''), isset($b['color']) && $b['color'] !== '' ? (string)$b['color'] : null);
             TmsPlan::markDirty('Ampel geändert');
             Http::json(['ok' => true]);
+
+        // Update 10: TMSnat-Wissensbasis
+        case 'kb':
+            Http::json(Knowledge::present());
+        case 'kb_proposals':
+            Http::json(['proposals' => Knowledge::cardProposals(isset($_GET['all']) ? array_keys(Knowledge::RATINGS) : ['unbedingt', 'lohnt'])]);
+        case 'kb_cards':
+            $b = $post();
+            Http::json(Knowledge::addCards(array_slice((array)($b['keys'] ?? []), 0, 300)));
+        case 'kb_import':
+            $b = $post();
+            if (!empty($b['apply'])) Backup::create('vor-wissensbasis-update');
+            Http::json(Knowledge::import((string)($b['json'] ?? ''), !empty($b['apply'])));
+        case 'kb_activate':
+            $b = $post();
+            Knowledge::activate((int)($b['id'] ?? 0));
+            Http::json(['ok' => true, 'age' => Knowledge::age()]);
+        case 'kb_export':
+            header('Content-Type: application/json; charset=utf-8');
+            header('Content-Disposition: attachment; filename="tms_wissen_' . Knowledge::data()['meta']['version'] . '.json"');
+            echo Knowledge::export();
+            exit;
 
         case 'tms_stats':
             Http::json(TmsStats::all());

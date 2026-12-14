@@ -341,6 +341,7 @@ final class SelfTest
         self::club();
         self::learn();
         self::scheduler();
+        self::knowledge();
     }
 
     // ------------------------------------------------------------------ Update 10: Regelwerk (keine Überschneidungen)
@@ -525,6 +526,52 @@ final class SelfTest
     }
 
     /** 21) Update 9: Lernbereich – Stoff, Prioritäten, Import, SM-2, Plan, Simulation, Test, XP */
+    /** Update 10: Wissensbasis – Datei gültig, jeder Buchabschnitt hat ein Thema, Import prüft, Alter-Warnung, Karten-Vorschläge */
+    private static function knowledge(): void
+    {
+        if (!Knowledge::available()) { self::check('Wissensbasis: Tabelle vorhanden', false, 'Migration 10 fehlt'); return; }
+        $f = Knowledge::file();
+        $v = Knowledge::validate($f);
+        self::check('Wissensbasis: mitgelieferte Datei ohne Fehler', !$v['errors'] && !$v['warnings'], implode('; ', array_merge($v['errors'], $v['warnings'])));
+        $miss = [];
+        foreach (Db::all("SELECT book, code FROM d3_tms_units WHERE kind = 'abschnitt'") as $u) if (Knowledge::importance($u['book'], (string)$u['code']) === null) $miss[] = $u['book'] . ' ' . $u['code'];
+        self::check('Wissensbasis: jeder Buchabschnitt hat eine Wichtigkeit', !$miss, implode(', ', array_slice($miss, 0, 5)));
+        $noSrc = array_filter($v['data']['topics'], fn($t) => $t[4] >= 4 && !$t[8]);
+        self::check('Wissensbasis: wichtige Themen (4–5) haben Quelle und Begründung', !$noSrc && !array_filter($v['data']['topics'], fn($t) => $t[5] === ''), implode(', ', array_column($noSrc, 2)));
+        $emoji = preg_match('/[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]/u', json_encode($f, JSON_UNESCAPED_UNICODE));
+        self::check('Wissensbasis: keine Emojis', !$emoji);
+        self::check('Wissensbasis: Strategien für alle 7 Untertests', !array_diff(array_keys(Tms::SUBTESTS), array_column($v['data']['strategies'], 0)));
+
+        // Import: fehlerhafte Datei wird abgelehnt, alte Version bleibt aktiv
+        $bad = $f; $bad['topics'][0][4] = 9; $bad['meta']['date'] = 'gestern';
+        $p = Knowledge::import(json_encode($bad), false);
+        $rejected = false;
+        try { Knowledge::import(json_encode($bad), true); } catch (InvalidArgumentException $e) { $rejected = true; }
+        self::check('Wissensbasis: fehlerhafter Import wird abgelehnt', count($p['errors']) >= 2 && $rejected && Knowledge::data()['meta']['version'] === $f['meta']['version']);
+        // gültiges, altes Update → aktiv, Warnung wegen Alter, Wichtigkeit wirkt
+        $old = $f; $old['meta']['version'] = 'selbsttest'; $old['meta']['date'] = (new DateTimeImmutable('today'))->modify('-200 days')->format('Y-m-d');
+        foreach ($old['topics'] as &$t) if ($t[0] === 'mathe' && $t[1] === 'vektor') $t[4] = 5;
+        unset($t);
+        $r = Knowledge::import(json_encode($old), true);
+        $age = Knowledge::age();
+        self::check('Wissensbasis: Update wird aktiv, Änderung erkannt, Warnung bei altem Stand', $r['applied'] && Knowledge::importance('mathe', '5.1') === 5
+            && in_array('Vektoren', array_column($r['changes'], 'topic'), true) && $age['stale'] && str_contains((string)$age['warning'], 'Monate'));
+        $first = (int)Db::value("SELECT id FROM d3_knowledge WHERE version = ? ORDER BY id LIMIT 1", [$f['meta']['version']]);
+        Knowledge::activate($first);
+        self::check('Wissensbasis: alte Version zurückholen', Knowledge::data()['meta']['version'] === $f['meta']['version'] && Knowledge::importance('mathe', '5.1') === 1);
+
+        // Karten-Vorschläge: übernehmen legt Karten an, zweites Mal nicht doppelt
+        $props = Knowledge::cardProposals(['unbedingt']);
+        $keys = array_column(array_slice($props, 0, 2), 'key');
+        $a = Knowledge::addCards($keys);
+        $b = Knowledge::addCards($keys);
+        self::check('Wissensbasis: Karten-Vorschläge übernehmen ohne Doppelte', $props && $a['added'] === count($keys) && $b['added'] === 0 && $b['duplicates'] === count($keys)
+            && count(Knowledge::cardProposals(['unbedingt'])) === count($props) - count($keys));
+        $cc = Knowledge::coachSummary();
+        self::check('Wissensbasis: Coach bekommt Kurzfassung', !empty($cc['wichtigste_themen']) && !empty($cc['strategien']));
+        Knowledge::reset();
+    }
+
     private static function learn(): void
     {
         if (!TmsPlan::available()) { self::check('Lernbereich: Tabellen vorhanden', false, 'Migration 8 fehlt'); return; }

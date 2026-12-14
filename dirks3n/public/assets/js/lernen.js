@@ -7,7 +7,7 @@
   const D = window.D3;
   const { $app, esc, api, post, ico, topbar, dayLabel, today, addDays, toast, spin, sheet, closeSheet, subnav, mmss } = D;
 
-  const NAV = [['#/lernen', 'Heute'], ['#/lernen/woche', 'Woche'], ['#/lernen/karten', 'Karten'], ['#/lernen/statistik', 'Statistik'], ['#/lernen/ergebnis', 'Stärken'], ['#/lernen/stoff', 'Stoff'], ['#/lernen/einstellungen', 'Einstellungen']];
+  const NAV = [['#/lernen', 'Heute'], ['#/lernen/woche', 'Woche'], ['#/lernen/karten', 'Karten'], ['#/lernen/statistik', 'Statistik'], ['#/lernen/ergebnis', 'Stärken'], ['#/lernen/stoff', 'Stoff'], ['#/lernen/wissen', 'Wissen'], ['#/lernen/einstellungen', 'Einstellungen']];
   D.LEARN_NAV = NAV;
   const nav = (active) => subnav(NAV, active);
   const daysUntil = (day) => Math.max(0, Math.round((new Date(day + 'T12:00:00') - new Date(today() + 'T12:00:00')) / 86400000));
@@ -53,6 +53,7 @@
     if (sub === 'abzeichen') return renderBadges();
     if (sub === 'karten' || sub === 'test' || sub === 'fragen') return D.learnCards(args);
     if (sub === 'statistik') return D.learnStats(args);
+    if (sub === 'wissen') return D.learnKnowledge(args);
     $app.innerHTML = topbar() + nav('#/lernen') + '<div class="skeleton" style="height:150px"></div><div class="skeleton"></div>';
     const d = await api('tms_home');
     const p = d.profile; const g = d.game;
@@ -76,6 +77,7 @@
         <div class="l-stats"><div class="l-stat"><b>${g.streak.days}</b><span>Tage am Stück${g.streak.joker_used_this_week ? ' (Joker genutzt)' : ''}</span></div>
           <div class="l-stat"><b>${Math.round(d.week.done_min / 60 * 10) / 10} h</b><span>von ${Math.round(d.week.planned_min / 60 * 10) / 10} h diese Woche</span></div>
           <div class="l-stat"><b>${g.today_xp}</b><span>XP heute</span></div></div></section>
+      ${d.kb && d.kb.stale ? `<a class="warn" href="#/lernen/wissen/update">${ico('warn', 'sm')}<span>${esc(d.kb.warning)}</span></a>` : ''}
       ${ptCard(d.pt)}
       <div class="ampel-card ${esc(tr.status)} fade-in"><span class="ampel ${esc(tr.status)}" style="margin-top:5px"></span><div class="grow"><b>Auf Kurs zu deinem Ziel?</b><div class="small">${esc(tr.text)}</div>
         <div class="small secondary" style="margin-top:4px">Gelesen ${tr.read} von ${tr.pages} Seiten (${tr.is_pct} %, Soll ${tr.should_pct} %) · Prognose ${tr.forecast.points} von 156 (Ziel ${tr.forecast.target}) – Schätzung, kein echter Prozentrang</div></div></div>

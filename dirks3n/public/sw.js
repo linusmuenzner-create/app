@@ -10,7 +10,7 @@ const SHELL = [
   'index.html',
   'manifest.webmanifest',
   'assets/css/app.css' + V,
-  ...['theme', 'core', 'ui', 'heute', 'gewohnheiten', 'training', 'trainhub', 'ernaehrung', 'yoga', 'kalender', 'statistik', 'coach', 'profil', 'lernen', 'karten', 'lernstat', 'wochenplan', 'einstufung', 'workouts', 'verein'].map((f) => `assets/js/${f}.js${V}`),
+  ...['theme', 'core', 'ui', 'heute', 'gewohnheiten', 'training', 'trainhub', 'ernaehrung', 'yoga', 'kalender', 'statistik', 'coach', 'profil', 'lernen', 'karten', 'lernstat', 'wissen', 'wochenplan', 'einstufung', 'workouts', 'verein'].map((f) => `assets/js/${f}.js${V}`),
   'assets/fonts/inter-latin.woff2',
   'assets/fonts/space-grotesk-latin.woff2',
   'assets/vendor/chart.umd.min.js?v=4.4.7',
