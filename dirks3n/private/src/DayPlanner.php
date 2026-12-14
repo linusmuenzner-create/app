@@ -39,7 +39,7 @@ final class DayPlanner
      * Belegte Zeiten des Tages (Minuten ab 0 Uhr) mit Grund.
      * $excludeUids: eigene Kalendereinträge, die gerade neu platziert werden (z. B. 'plan-2026-12-08-0').
      */
-    public static function busy(string $day, array $excludeUids = [], bool $withStudy = true, bool $withPlans = true): array
+    public static function busy(string $day, array $excludeUids = [], bool $withStudy = true, bool $withPlans = true, ?string $over = null): array
     {
         $sw = self::sleepWindow($day);
         $busy = [];
@@ -54,6 +54,8 @@ final class DayPlanner
             if ((int)$e['all_day'] === 1 || in_array($e['uid'], $excludeUids, true)) continue;
             if (!$withStudy && $e['origin'] === 'study') continue;
             if (!$withPlans && in_array($e['origin'], ['plan', 'duty'], true)) continue;
+            // $over: Block dieser Gruppe darf niedrigere, automatisch geplante Blöcke verdrängen (die weichen danach aus)
+            if ($over !== null && Priority::isMovable($e) && Priority::outranks($over, Priority::groupOf($e))) continue;
             [$before, $after] = self::travel($e);
             $s = self::minutesOf($e['start_at'], $day);
             $en = self::minutesOf($e['end_at'], $day);
@@ -77,9 +79,9 @@ final class DayPlanner
     }
 
     /** Freie Fenster (wach, ohne Termine/Wege/Essen), ab jetzt wenn heute */
-    public static function free(string $day, array $excludeUids = [], int $minLen = 20, bool $withStudy = true, bool $withPlans = true): array
+    public static function free(string $day, array $excludeUids = [], int $minLen = 20, bool $withStudy = true, bool $withPlans = true, ?string $over = null): array
     {
-        $key = $day . '|' . implode(',', $excludeUids) . "|$minLen|" . (int)$withStudy . (int)$withPlans;
+        $key = $day . '|' . implode(',', $excludeUids) . "|$minLen|" . (int)$withStudy . (int)$withPlans . '|' . $over;
         if (isset(self::$cache[$key])) return self::$cache[$key];
         $sw = self::sleepWindow($day);
         $start = $sw['wake'];
@@ -87,7 +89,7 @@ final class DayPlanner
         $end = $sw['bed'] - 20;
         $cursor = $start;
         $out = [];
-        foreach (self::busy($day, $excludeUids, $withStudy, $withPlans) as [$s, $e]) {
+        foreach (self::busy($day, $excludeUids, $withStudy, $withPlans, $over) as [$s, $e]) {
             if ($e <= $cursor) continue;
             if ($s - self::GAP - $cursor >= $minLen) $out[] = [$cursor, $s - self::GAP];
             $cursor = max($cursor, $e + self::GAP);
@@ -113,10 +115,12 @@ final class DayPlanner
      * Uhrzeit für eine Einheit finden. $prefer: 'HH:MM' (Wunsch), 'morgens' | 'mittags' | 'nachmittags' | 'abends' | ''.
      * Training nicht direkt vor einem Fußballspiel/-training (mind. 3 h Abstand) und nicht direkt vor einem Lerntest.
      */
-    public static function place(string $day, int $minutes, string $prefer = '', array $excludeUids = []): ?string
+    public static function place(string $day, int $minutes, string $prefer = '', array $excludeUids = [], ?string $group = null): ?string
     {
         // Prioritäten: Hat Lernen Vorrang vor Training, sind Lernblöcke belegt; sonst darf Training sie überdecken (der Lernplan weicht dann aus)
-        $wins = self::free($day, $excludeUids, 20, Priority::outranks('lernen', 'training'));
+        // Erst eine wirklich freie Lücke suchen; gibt es keine, darf ein wichtigerer Block niedrigere, automatisch geplante verdrängen
+        $wins = self::fits(self::free($day, $excludeUids, 20, true), $minutes) ? self::free($day, $excludeUids, 20, true)
+            : ($group !== null ? self::free($day, $excludeUids, 20, true, true, $group) : []);
         if (!$wins) return null;
         $avoid = [];
         foreach (Calendar::eventsForDay($day) as $e) {
@@ -141,6 +145,12 @@ final class DayPlanner
         if ($best === null) return null;
         $t = (int)(ceil($best[0] / 15) * 15);
         return sprintf('%02d:%02d', intdiv($t, 60), $t % 60);
+    }
+
+    private static function fits(array $wins, int $minutes): bool
+    {
+        foreach ($wins as [$s, $e]) if ($e - $s >= $minutes) return true;
+        return false;
     }
 
     /** Kompakt für die KI: freie Fenster + wie viel verplant werden darf */

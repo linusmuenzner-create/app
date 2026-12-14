@@ -76,6 +76,7 @@
       </section>
 
       ${d.done_today && d.done_today.rating ? doneCard(d) : decisionCard(d)}
+      ${plannerCard(d)}
       ${studyCard(d)}
       <div id="habitsBox"></div>
       ${yogaCard(d)}
@@ -247,6 +248,18 @@
   }
 
   /** Lernen heute: bis der neue Lernplan steht nur der Hinweis auf den Einstufungstest */
+  // Update 10: Hinweis, wenn der Planer etwas geändert hat oder etwas offen ist (antippen → Planer)
+  function plannerCard(d) {
+    const p = d.planner;
+    if (!p || (!p.news && !p.backlog && !p.conflicts)) return '';
+    const parts = [];
+    if (p.news) parts.push(`${p.news} Änderung${p.news === 1 ? '' : 'en'}`);
+    if (p.backlog) parts.push(`${p.backlog} Rückstand${p.backlog === 1 ? '' : 'e'} zum Entscheiden`);
+    if (p.conflicts) parts.push(`${p.conflicts} Konflikt${p.conflicts === 1 ? '' : 'e'}`);
+    setTimeout(() => { const b = document.getElementById('homePlanner'); if (b) b.onclick = () => D.plannerSheet && D.plannerSheet(null, () => D.route()); }, 0);
+    return `<button class="cal-conflict cal-planner ${p.backlog || p.conflicts ? 'warn' : ''}" id="homePlanner">${ico(p.backlog || p.conflicts ? 'warn' : 'calendar', 'sm')}<span>Planer: ${esc(parts.join(' · '))}</span>${ico('next', 'sm')}</button>`;
+  }
+
   function studyCard(d) {
     const st = d.study;
     if (!st || !d.is_today) return '';

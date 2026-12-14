@@ -200,6 +200,8 @@ final class Calendar
     {
         if (class_exists('CoachContext')) CoachContext::invalidate();
         if ($category !== 'lernen' && $day >= today()) TmsPlan::markDirty('Kalender geändert');
+        // Update 10: Regelwerk ordnet den Tag sofort neu (nichts überschneidet sich, Grund steht im Protokoll)
+        if ($day >= today() && class_exists('Scheduler')) Scheduler::resolveDay($day, 'Kalender geändert');
         if (Plan::available() && $day >= today()) {
             try { Plan::syncCalendar($day); } catch (Throwable $e) { app_log('Kalender-Abgleich Training: ' . $e->getMessage()); }
         }
@@ -250,6 +252,12 @@ final class Calendar
                 $events[$timed[$a]]['conflicts'][] = $y['title'];
                 $events[$timed[$b]]['conflicts'][] = $x['title'];
             }
+        }
+        // Update 10: pro Block sichtbar, warum er da ist (und was das Regelwerk zuletzt geändert hat)
+        if (class_exists('Scheduler')) {
+            $last = Scheduler::lastByUid(array_column($events, 'uid'));
+            foreach ($events as &$e) $e['why'] = Scheduler::explain($e, $last[$e['uid']] ?? []);
+            unset($e);
         }
         $days = [];
         for ($d = new DateTimeImmutable($fromDay); $d->format('Y-m-d') <= $toDay; $d = $d->modify('+1 day')) {

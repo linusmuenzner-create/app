@@ -84,6 +84,10 @@
       ${started || d.today.length ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('book', 'sm')}Heute</div><span class="tag">${d.today.reduce((a, s) => a + (s.kind === 'pause' ? 0 : s.minutes), 0)} min</span></div>
         ${d.today.length ? d.today.map((s) => sessRow(s)).join('') : '<p class="small muted" style="margin:0">Heute ist nichts geplant – genieß die Pause.</p>'}</section>` : ''}
       ${d.tomorrow.length ? `<section class="card fade-in"><div class="card-title" style="margin-bottom:8px">${ico('calendar', 'sm')}Morgen</div>${d.tomorrow.map((s) => sessRow(s)).join('')}</section>` : ''}
+      ${(d.backlog || []).length ? `<section class="card fade-in warn-card"><div class="card-head"><div class="card-title">${ico('warn', 'sm')}Rückstand – du entscheidest</div><span class="tag">${d.backlog.length}</span></div>
+        <p class="small secondary" style="margin:0 0 8px">Für diese Einheiten war an ihrem Tag kein Platz (z. B. neuer Pflichttermin). Sie werden nicht still auf andere Tage gepackt.</p>
+        ${d.backlog.slice(0, 3).map((s) => `<div class="small"><b>${esc(s.title)}</b> · ${s.minutes} min · ${esc(dayLabel(s.day, { weekday: 'short', day: 'numeric', month: 'numeric' }))}</div>`).join('')}
+        <button class="btn block" id="lBack" style="margin-top:10px">Vorschläge ansehen</button></section>` : ''}
       ${movesCard(d.moves, d.conflicts)}
       <section class="card fade-in"><div class="card-head"><div class="card-title">${ico('list', 'sm')}Karteikarten & Fragen</div><span class="tag">${d.cards.due} fällig</span></div>
         <div class="row" style="gap:8px"><a class="btn primary" href="#/lernen/karten/lernen?due=1">${ico('play', 'sm')}Fällige lernen</a><a class="btn ghost" href="#/lernen/karten">Alle Modi</a></div>
@@ -97,6 +101,8 @@
         ${d.mistakes ? `<a class="btn ghost" href="#/lernen/fehler">${ico('warn', 'sm')}Fehler-Log (${d.mistakes})</a>` : ''}
         <a class="btn ghost" href="#/wochenplanung">${ico('calendar', 'sm')}Sonntags-Planung</a></div>`;
     bindMoves();
+    const lb = document.getElementById('lBack');
+    if (lb) lb.onclick = () => D.plannerSheet && D.plannerSheet(null, () => renderLearn([]));
     if (g.level_up || (g.new_badges && g.new_badges.length)) celebrate({ game: g });
     if (d.regenerated && d.regenerated.reason && d.regenerated.reason !== 'Täglicher Abgleich') toast('Plan aktualisiert: ' + d.regenerated.reason, 4000);
     D.state.onRefresh = () => renderLearn([]);

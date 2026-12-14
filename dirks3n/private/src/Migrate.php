@@ -8,7 +8,7 @@ declare(strict_types=1);
  */
 final class Migrate
 {
-    public const LATEST = 9;
+    public const LATEST = 10;
     /** Name der Sicherung vor dem jeweils neuesten Umbau */
     private const BACKUP_LABEL = [7 => 'vor-lernumbau', 8 => 'vor-lernumbau'];
     private static bool $checked = false;
@@ -239,6 +239,12 @@ final class Migrate
                 Settings::set('priorities', Priority::DEFAULT);
                 TmsPlan::markDirty('Seiten und Prioritäten übernommen');
                 break;
+            case 10: // Update 10: Regelwerk (Protokoll), Wissensbasis, Foto-Analyse; feinere Prioritäten (deine Wahl: Training vor Lernen)
+                self::runCreates('update10.sql');
+                Settings::set('priorities', Priority::DEFAULT);
+                if (class_exists('Knowledge')) Knowledge::seed();
+                TmsPlan::markDirty('Update 10: Regelwerk und genaue Lernzeiten');
+                break;
         }
     }
 
@@ -247,9 +253,9 @@ final class Migrate
     public const OLD_STUDY_TABLES = ['sources', 'items', 'usage', 'tests', 'answers', 'weeks', 'blocks', 'sessions', 'errors', 'daily'];
 
     /** Alle CREATE TABLE aus update9.sql (idempotent) */
-    private static function runCreates(): void
+    private static function runCreates(string $file = 'update9.sql'): void
     {
-        $sql = (string)file_get_contents(D3_PRIVATE . '/sql/update9.sql');
+        $sql = (string)file_get_contents(D3_PRIVATE . '/sql/' . $file);
         $sql = preg_replace('/--[^\n]*/', '', $sql);
         foreach (array_filter(array_map('trim', explode(';', $sql))) as $stmt) {
             if (stripos($stmt, 'CREATE TABLE') === 0) Db::pdo()->exec($stmt);

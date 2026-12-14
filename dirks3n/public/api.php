@@ -237,6 +237,36 @@ try {
             Http::json(['on' => $k !== '', 'url' => $k !== '' ? preg_replace('#^https?://#', 'webcal://', $base) . '/kalender.ics.php?k=' . $k : null,
                 'import_urls' => count(Settings::calendarUrls())]);
 
+        // ------------------------------------------------------------ Regelwerk (Update 10)
+        case 'schedule':
+            $from = today();
+            $to = (new DateTimeImmutable($from))->modify('+6 days')->format('Y-m-d');
+            Http::json(['log' => Scheduler::recent(), 'conflicts' => Scheduler::openConflicts($from, $to), 'backlog' => TmsPlan::backlog(),
+                'priorities' => Priority::order(), 'groups' => Priority::GROUPS]);
+
+        case 'schedule_decide':
+            $b = $post();
+            Http::json(['entry' => Scheduler::decide((int)($b['id'] ?? 0), (string)($b['decision'] ?? '')), 'conflicts' => Scheduler::openConflicts(today(), (new DateTimeImmutable())->modify('+6 days')->format('Y-m-d'))]);
+
+        case 'schedule_run':
+            $post();
+            $ch = Scheduler::resolveRange(today(), (new DateTimeImmutable())->modify('+6 days')->format('Y-m-d'), 'Von dir angestoßen');
+            Http::json(['changes' => $ch, 'log' => Scheduler::recent(), 'conflicts' => Scheduler::openConflicts(today(), (new DateTimeImmutable())->modify('+6 days')->format('Y-m-d'))]);
+
+        case 'backlog_place':
+            // Rückstand selbst auf einen Tag/eine Uhrzeit legen (das Regelwerk prüft danach den Tag)
+            $b = $post();
+            $day = validDay($b['day'] ?? '');
+            $t = (string)($b['time'] ?? '');
+            if (!preg_match('/^\d{2}:\d{2}$/', $t)) Http::error('Uhrzeit bitte als HH:MM');
+            $s = TmsPlan::session((int)($b['id'] ?? 0));
+            $bad = Scheduler::wouldBlock($day, $t, (int)$s['minutes'], 'lernen', ['tms-' . (int)$s['id']]);
+            if ($bad) Http::error('Da ist schon etwas: ' . implode(', ', array_slice($bad, 0, 2)));
+            TmsPlan::fromBacklog((int)$s['id'], $day, $t);
+            Db::run("UPDATE d3_schedule_log SET status = 'ok' WHERE uid = ? AND action = 'rueckstand' AND status = 'neu'", ['tms-' . (int)$s['id']]);
+            Scheduler::resolveDay($day, 'Rückstand eingeplant');
+            Http::json(['ok' => true, 'backlog' => TmsPlan::backlog()]);
+
         case 'event_save':
             $b = $post();
             Http::json(['event' => Calendar::save($b), 'pending' => Coach::pendingChanges()]);
@@ -564,7 +594,7 @@ try {
                 'week' => TmsPlan::week($mon), 'game' => TmsGame::status(), 'on_track' => TmsPlan::onTrack(), 'conflicts' => TmsPlan::conflicts(),
                 'moves' => array_values(array_filter(TmsPlan::moves(10), fn($m) => !$m['undone'])), 'cards' => TmsCards::counts(), 'progress' => TmsStoff::progress(),
                 'top' => array_slice($sc['top'], 0, 3), 'placement_done' => $sc['placement_done'], 'open_imports' => (int)Db::value("SELECT COUNT(*) FROM d3_tms_sessions WHERE kind = 'lesen' AND status = 'erledigt' AND import_done = 0"),
-                'mistakes' => (int)Db::value('SELECT COUNT(*) FROM d3_tms_mistakes'), 'regenerated' => $fresh, 'phase' => TmsPlan::phaseOf(max(today(), Tms::profile()['plan_start']))]);
+                'mistakes' => (int)Db::value('SELECT COUNT(*) FROM d3_tms_mistakes'), 'regenerated' => $fresh, 'phase' => TmsPlan::phaseOf(max(today(), Tms::profile()['plan_start'])), 'backlog' => TmsPlan::backlog()]);
 
         case 'tms_week':
             $mon = isset($_GET['week']) ? validDay($_GET['week']) : (new DateTimeImmutable('monday this week'))->format('Y-m-d');
@@ -694,7 +724,8 @@ try {
                 'checkin' => ((array)Settings::get('tms_checkins', []))[$mon] ?? null, 'active' => TmsPlan::available()]);
 
         case 'priorities':
-            if ($method === 'POST') { Auth::requireCsrf(); $o = Priority::setOrder((array)(Http::body()['order'] ?? [])); TmsPlan::markDirty('Prioritäten geändert'); Http::json(['order' => $o]); }
+            if ($method === 'POST') { Auth::requireCsrf(); $o = Priority::setOrder((array)(Http::body()['order'] ?? [])); TmsPlan::markDirty('Prioritäten geändert');
+                Scheduler::resolveRange(today(), (new DateTimeImmutable())->modify('+6 days')->format('Y-m-d'), 'Prioritäten geändert'); Http::json(['order' => $o]); }
             Http::json(['order' => Priority::order(), 'groups' => Priority::GROUPS]);
 
         // ------------------------------------------------------------ Einstufungstest 90 min (Update 7)
@@ -947,6 +978,11 @@ function todayPayload(string $day): array
         'unread' => Notify::unread(),
         'done_today' => $isToday ? doneToday($day, $dec) : null,
         'study' => $isToday ? ['pt' => PlacementTest::overview(), 'sessions' => TmsPlan::day(today())] : null,
+        'planner' => $isToday && Scheduler::available() ? [
+            'news' => (int)Db::value("SELECT COUNT(*) FROM d3_schedule_log WHERE status = 'neu' AND action <> 'rueckstand' AND day >= ?", [today()]),
+            'backlog' => (int)Db::value("SELECT COUNT(*) FROM d3_tms_sessions WHERE status = 'rueckstand'"),
+            'conflicts' => count(Scheduler::openConflicts(today(), (new DateTimeImmutable())->modify('+2 days')->format('Y-m-d'))),
+        ] : null,
         'nutrition' => $isToday ? (function () { try { return Nutrition::day(today()); } catch (Throwable $e) { return null; } })() : null,
         'week_planning' => $isToday && (int)now()->format('N') === 7 && Aggregator::hasTable('d3_week_plans')
             && !Db::value("SELECT week_start FROM d3_week_plans WHERE week_start = ? AND status = 'bestaetigt'", [(new DateTimeImmutable('monday next week'))->format('Y-m-d')]),

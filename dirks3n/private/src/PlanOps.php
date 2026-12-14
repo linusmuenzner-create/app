@@ -295,6 +295,7 @@ final class PlanOps
         $ops = array_map([self::class, 'normalize'], array_slice($rawOps, 0, 8));
         $entries = self::simulate($ops);
         if (!$entries) throw new InvalidArgumentException('Es gibt nichts zu ändern.');
+        if ($initiator !== 'regelwerk') self::checkRules($entries);
         $batch = substr(bin2hex(random_bytes(8)), 0, 12);
         Db::begin();
         try {
@@ -319,6 +320,26 @@ final class PlanOps
         }
         self::afterApply($batch);
         return self::batch($batch);
+    }
+
+    /**
+     * Update 10: Regelwerk prüft jede Änderung mit fester Uhrzeit, bevor sie gespeichert wird (auch Vorschläge des Coachs).
+     * Überschneidet die neue Zeit einen Termin, eine Schicht, die Schlafenszeit oder einen wichtigeren Block → abgelehnt mit Grund.
+     * Niedrigere, automatisch geplante Blöcke (z. B. Lernen, wenn Kraft Vorrang hat) dürfen verdrängt werden – sie weichen danach aus.
+     */
+    private static function checkRules(array $entries): void
+    {
+        if (!class_exists('Scheduler') || !Scheduler::available()) return;
+        foreach ($entries as $e) {
+            $p = $e['new'] ?? null;
+            if (!$p || empty($p['train']) || in_array($p['kind'], ['Ruhetag', 'Fußball'], true) || !empty($p['plan_unit']['id'])) continue;
+            if (!preg_match('/^(\d{1,2}):(\d{2})$/', trim((string)($p['time_hint'] ?? '')), $m)) continue;  // ohne feste Uhrzeit sucht der Planer selbst eine Lücke
+            $hm = sprintf('%02d:%02d', (int)$m[1], (int)$m[2]);
+            $group = $p['kind'] === 'Yoga/Mobilität' ? 'yoga' : (in_array($p['kind'], ['Kraft', 'Calisthenics'], true) ? 'kraft' : 'zusatz');
+            $exclude = is_numeric($e['slot']) ? [Plan::uid($e['day'], (int)$e['slot'])] : [];
+            $bad = Scheduler::wouldBlock($e['day'], $hm, max(15, (int)($p['duration_min'] ?? 45)), $group, $exclude);
+            if ($bad) throw new InvalidArgumentException('Regelwerk: ' . self::line($p) . ' am ' . self::dayName($e['day']) . ' um ' . $hm . ' geht nicht – überschneidet ' . implode(', ', array_slice($bad, 0, 3)) . '. Bitte eine andere Uhrzeit wählen oder die Uhrzeit offen lassen (dann sucht der Planer eine freie Lücke).');
+        }
     }
 
     private static function insertLog(string $batch, array $e, string $initiator, string $status, string $reason): void
@@ -378,6 +399,9 @@ final class PlanOps
             Db::run("UPDATE d3_plan_changes SET status = 'rejected', decided_at = NOW() WHERE batch = ? AND status = 'proposed'", [$batch]);
             return self::batch($batch);
         }
+        $rows = Db::all("SELECT * FROM d3_plan_changes WHERE batch = ? AND status = 'proposed' ORDER BY id", [$batch]);
+        self::checkRules(array_map(fn($r) => ['day' => $r['day'], 'slot' => (int)$r['slot'] === -1 ? 'new' : (int)$r['slot'],
+            'new' => ((array)json_decode((string)$r['new_json'], true))['plan'] ?? null], $rows));
         Db::begin();
         try {
             self::applyEntries($batch);

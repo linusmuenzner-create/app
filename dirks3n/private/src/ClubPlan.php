@@ -914,7 +914,7 @@ final class ClubPlan
         DayPlanner::clearCache();
         $fallback = false;
         if ($time === null || !preg_match('/^\d{2}:\d{2}$/', $time)) {
-            $time = DayPlanner::place($u['day'], $min, self::preferPart($u), [$uid]);
+            $time = DayPlanner::place($u['day'], $min, self::preferPart($u), [$uid], $u['duty'] ? 'verein' : 'kraft');
             if ($time === null) { $time = '17:00'; $fallback = true; }   // Platzhalter – du wählst die Uhrzeit
         }
         $start = new DateTimeImmutable("{$u['day']} $time:00");
@@ -924,6 +924,7 @@ final class ClubPlan
             [$uid, $title, $start->format('Y-m-d H:i:s'), $start->modify("+$min minutes")->format('Y-m-d H:i:s'), $notes]);
         DayPlanner::clearCache();
         Settings::set('duty_conflict_' . $unitId, $fallback ? 'Kein freies Zeitfenster gefunden – Uhrzeit im Kalender selbst wählen' : '');
+        if (class_exists('Scheduler')) Scheduler::resolveDay($u['day'], 'Vereinsplan eingeplant');
     }
 
     private static function preferPart(array $u): string

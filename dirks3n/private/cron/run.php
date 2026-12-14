@@ -155,6 +155,24 @@ function d3_run_cron(string $job): string
         }
     }
 
+    // 5d) Update 10: Regelwerk – jeden Morgen ab 4 Uhr den Tag und die restliche Woche neu ordnen (keine Überschneidungen)
+    if (class_exists('Scheduler') && Scheduler::available() && ($job === 'schedule' || ($all && $hour >= 4 && $timeLeft() > 10 && Settings::get('sched_morning') !== $day))) {
+        try {
+            Settings::set('sched_morning', $day);
+            $sunday = (new DateTimeImmutable($day))->modify('sunday this week')->format('Y-m-d');
+            $to = max($sunday, (new DateTimeImmutable($day))->modify('+2 days')->format('Y-m-d'));
+            $ch = Scheduler::resolveRange($day, $to, 'Morgendliche Neuplanung');
+            $open = count(Scheduler::openConflicts($day, $to));
+            $log[] = 'Regelwerk: ' . count($ch) . ' Änderungen, ' . $open . ' offene Konflikte';
+            if ($ch && WebPush::hasSubscriptions()) {
+                $moved = array_filter($ch, fn($c) => $c['action'] !== 'konflikt');
+                if ($moved) Notify::add('schedule', 'Planer hat ' . count($moved) . ' Block' . (count($moved) === 1 ? '' : 'e') . ' angepasst', mb_substr($moved[array_key_first($moved)]['title'] . ': ' . $moved[array_key_first($moved)]['reason'], 0, 180), '#/kalender', true);
+            }
+        } catch (Throwable $e) {
+            $log[] = 'Regelwerk-Fehler: ' . $e->getMessage();
+        }
+    }
+
     // 6) Gewohnheiten: automatisch abhaken + Erinnerungen
     if (Habits::available() && ($job === 'habits' || $all)) {
         try {

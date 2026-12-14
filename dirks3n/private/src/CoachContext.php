@@ -52,6 +52,10 @@ final class CoachContext
             'ernaehrung' => $safe(fn() => Nutrition::forPrompt(), null),
             'week' => $safe(fn() => self::week(), []),
             'recent_changes' => $safe(fn() => PlanOps::forPrompt(), []),
+            // Update 10: Das Regelwerk prüft jede Änderung – Vorschläge mit Uhrzeit, die etwas Wichtigeres überschneiden, werden abgelehnt
+            'planning_rules' => $safe(fn() => ['priorities_high_to_low' => array_map(fn($g) => Priority::GROUPS[$g], Priority::order()),
+                'rules' => 'Keine Überschneidungen. Eigene Termine/Schichten nie verschieben. Wegzeiten, Schlaf, Essen frei lassen. Zwischen hartem Training und langem Lernblock mind. 20 min Pause. Uhrzeit lieber offen lassen – dann sucht der Planer die Lücke.',
+                'open_conflicts' => array_slice(array_column(Scheduler::openConflicts(today(), (new DateTimeImmutable())->modify('+6 days')->format('Y-m-d')), 'text'), 0, 5)], null),
         ], fn($v) => $v !== null && $v !== []);
     }
 

@@ -67,7 +67,8 @@
     const first = !document.getElementById('calRoot');
     if (first) $app.innerHTML = topbar() + '<div class="skeleton" style="height:56px;background:none"></div><div class="skeleton" style="height:520px"></div>';
     try {
-      data = await api('calendar_range', { params: { from, to, pending: 1 } });
+      const [cr, sc] = await Promise.all([api('calendar_range', { params: { from, to, pending: 1 } }), api('schedule').catch(() => null)]);
+      data = cr; data.schedule = sc;
     } catch (e) {
       $app.innerHTML = `${topbar()}<div class="errbox">${ico('warn')}<div><b>Kalender nicht geladen</b><div class="small secondary">${esc(e.message)}</div><button class="btn sm" id="calRetry" style="margin-top:10px">${ico('refresh', 'sm')}Nochmal</button></div></div>`;
       document.getElementById('calRetry').onclick = render;
@@ -87,6 +88,7 @@
       <div class="segment cal-views">${VIEWS.map(([k, l]) => `<button data-view="${k}" aria-pressed="${cal.view === k}">${l}</button>`).join('')}</div>
       <div class="cal-layers">${Object.entries(data.layers).map(([k, l]) => `<button class="layer l-${k}" data-layer="${k}" aria-pressed="${!cal.hidden.has(k)}"><i></i>${esc(l)}</button>`).join('')}</div>
       ${pending.length ? `<button class="cal-conflict cal-pending" id="calPend">${ico('spark', 'sm')}<span>${pending.length === 1 ? 'Ein Vorschlag vom Coach' : `${pending.length} Vorschläge vom Coach`} – ansehen</span>${ico('next', 'sm')}</button>` : ''}
+      ${plannerButton(data.schedule, 'calPlan')}
       ${conflicts.length ? `<button class="cal-conflict" id="calConf">${ico('warn', 'sm')}<span>${conflicts.length === 2 ? 'Eine Überschneidung' : `${Math.ceil(conflicts.length / 2)} Überschneidung${conflicts.length > 2 ? 'en' : ''}`} ab heute</span>${ico('next', 'sm')}</button>` : ''}
       <div id="calBody" class="cal-body">${body()}</div>
     </div>`;
@@ -207,6 +209,8 @@
     document.getElementById('calMore').onclick = settingsSheet;
     const cf = document.getElementById('calConf');
     if (cf) cf.onclick = () => { cal.view = 'list'; cal.ref = today(); store.set('view', 'list'); render(); };
+    const pl = document.getElementById('calPlan');
+    if (pl) pl.onclick = () => plannerSheet(data.schedule, render);
     const pd = document.getElementById('calPend');
     if (pd) pd.onclick = () => sheet(`<h2>Vorschläge vom Coach</h2><p class="small muted">Erst wenn du übernimmst, ändert sich dein Plan.</p>${(data.pending || []).map((c) => changeCard(c, { compact: true })).join('')}`,
       (root) => bindChanges(root, () => { closeSheet(); render(); }));
@@ -370,6 +374,7 @@
       ${ev.location ? `<p class="small">${esc(ev.location)}</p>` : ''}
       ${ev.notes ? `<p class="small secondary">${esc(ev.notes)}</p>` : ''}
       ${ev.conflicts.length ? `<div class="verify bad">${ico('warn', 'sm')}<div class="small">Überschneidet sich mit ${ev.conflicts.map(esc).join(', ')}</div></div>` : ''}
+      ${ev.why ? `<div class="why-box"><b>Warum hier?</b><div class="small">${esc(ev.why)}</div></div>` : ''}
       <p class="small muted">${ev.origin === 'ics' ? 'Importiert aus deinem Apple-/externen Kalender – bitte dort ändern.' : 'Wird automatisch verwaltet. Uhrzeit ändern: hier unten oder im Kalender gedrückt halten und ziehen.'}</p>
       ${ev.movable && !ev.all_day ? `<form id="mvf" class="row"><label class="field"><span>Tag</span><input type="date" name="day" value="${esc(ev.start_at.slice(0, 10))}" min="${today()}"></label>
         <label class="field"><span>Beginn</span><input type="time" name="from" value="${esc(ev.start_at.slice(11, 16))}" step="300"></label></form>
@@ -478,5 +483,68 @@
   }
 
   D.register('kalender', () => { scrollTop = null; return render(); });
+  // ------------------------------------------------------------------ Planer (Regelwerk): Änderungen, Rückstände, Konflikte
+  function plannerCounts(sc) {
+    if (!sc) return { news: 0, conf: 0, back: 0 };
+    return { news: sc.log.filter((l) => l.status === 'neu' && l.action !== 'rueckstand').length, conf: sc.conflicts.length, back: sc.backlog.length };
+  }
+  function plannerButton(sc, id) {
+    const c = plannerCounts(sc);
+    if (!c.news && !c.conf && !c.back) return '';
+    const parts = [];
+    if (c.news) parts.push(`${c.news} Änderung${c.news === 1 ? '' : 'en'} vom Planer`);
+    if (c.back) parts.push(`${c.back} Rückstand${c.back === 1 ? '' : 'e'}`);
+    if (c.conf) parts.push(`${c.conf} Konflikt${c.conf === 1 ? '' : 'e'}`);
+    return `<button class="cal-conflict cal-planner ${c.conf || c.back ? 'warn' : ''}" id="${id}">${ico(c.conf || c.back ? 'warn' : 'calendar', 'sm')}<span>${esc(parts.join(' · '))}</span>${ico('next', 'sm')}</button>`;
+  }
+  const fmtAt = (at) => (at ? `${dayLabel(at.slice(0, 10), { weekday: 'short', day: 'numeric', month: 'numeric' })} ${at.slice(11, 16)}` : '');
+
+  async function plannerSheet(sc, onDone) {
+    if (!sc) { try { sc = await api('schedule'); } catch (e) { toast(e.message); return; } }
+    const props = {};
+    sc.log.filter((l) => l.action === 'rueckstand' && l.status === 'neu').forEach((l) => { props[l.uid] = l; });
+    const news = sc.log.filter((l) => l.status === 'neu' && l.action !== 'rueckstand');
+    const done = sc.log.filter((l) => l.status !== 'neu').slice(0, 8);
+    const backRow = (b) => {
+      const p = props['tms-' + b.id];
+      return `<div class="plan-item warn" data-back="${b.id}"><div class="grow"><b>${esc(b.title)}</b>
+        <div class="small secondary">${b.minutes} min · eigentlich ${esc(dayLabel(b.day, { weekday: 'short', day: 'numeric', month: 'numeric' }))}</div>
+        ${p ? `<div class="small">${esc(p.reason)}</div>` : ''}
+        <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">
+          ${p && p.to ? `<button class="btn sm primary" data-accept="${p.id}">${esc(fmtAt(p.to))} übernehmen</button>` : ''}
+          <button class="btn sm" data-pick="${b.id}">Anderen Tag wählen</button></div>
+        <form class="row hidden" data-form="${b.id}" style="margin-top:8px;gap:6px"><input type="date" name="day" min="${today()}" value="${esc(p && p.to ? p.to.slice(0, 10) : today())}">
+          <input type="time" name="time" step="300" value="${esc(p && p.to ? p.to.slice(11, 16) : '17:00')}"><button class="btn sm primary">Einplanen</button></form></div></div>`;
+    };
+    const logRow = (l, act) => `<div class="plan-item ${l.action === 'konflikt' ? 'warn' : ''}"><div class="grow">
+        <div class="small muted">${esc(l.action_label)} · ${esc(l.group_label)}</div><b>${esc(l.title)}</b>
+        <div class="small secondary">${esc(fmtAt(l.from))}${l.to ? ' → ' + esc(fmtAt(l.to)) : ''}${l.to_min && l.to_min !== l.from_min ? ` · ${l.to_min} statt ${l.from_min} min` : ''}</div>
+        <div class="small">${esc(l.reason)}</div>
+        ${act ? `<div class="row" style="margin-top:8px;gap:6px"><button class="btn sm" data-ok="${l.id}">Passt</button>
+          ${['verschoben', 'gekuerzt'].includes(l.action) ? `<button class="btn sm ghost" data-undo="${l.id}">Zurücknehmen</button>` : ''}
+          ${l.action === 'konflikt' ? `<a class="btn sm ghost" href="#/kalender" data-close>Im Kalender lösen</a>` : ''}</div>` : `<div class="small muted">${l.status === 'ok' ? 'Angenommen' : 'Zurückgenommen'}</div>`}</div></div>`;
+    sheet(`<h2>Planer</h2>
+      <p class="small secondary">Das Regelwerk ordnet jeden Morgen und bei jeder Änderung den Tag und die Woche neu – ohne Überschneidungen und nach deinen <a href="#/profil/prioritaeten" data-close>Prioritäten</a>. Deine eigenen Termine bleiben immer, wo sie sind.</p>
+      ${sc.conflicts.length ? `<h3 class="sec">Offene Konflikte</h3>${sc.conflicts.map((c) => `<div class="plan-item warn"><div class="grow"><div class="small muted">${esc(dayLabel(c.day, { weekday: 'long', day: 'numeric', month: 'numeric' }))}</div><div class="small">${esc(c.text)}</div></div></div>`).join('')}` : ''}
+      ${sc.backlog.length ? `<h3 class="sec">Rückstände (Lernen)</h3><p class="small muted">An diesen Tagen war für die Einheit kein Platz. Nichts wird still auf andere Tage gepackt – du entscheidest.</p>${sc.backlog.map(backRow).join('')}` : ''}
+      ${news.length ? `<h3 class="sec">Vom Planer geändert</h3>${news.map((l) => logRow(l, true)).join('')}` : ''}
+      ${!sc.conflicts.length && !sc.backlog.length && !news.length ? '<p class="small">Alles im grünen Bereich: keine Überschneidungen, keine offenen Änderungen.</p>' : ''}
+      ${done.length ? `<details class="small" style="margin-top:12px"><summary>Zuletzt entschieden</summary>${done.map((l) => logRow(l, false)).join('')}</details>` : ''}
+      <button class="btn ghost block" id="plRun" style="margin-top:12px">${ico('refresh', 'sm')}Woche jetzt neu prüfen</button>`, (root) => {
+      const after = async (p, msg) => { try { await p; toast(msg); closeSheet(); if (onDone) onDone(); } catch (e) { toast(e.message, 6000); } };
+      root.querySelectorAll('[data-close]').forEach((a) => a.addEventListener('click', () => closeSheet()));
+      root.querySelectorAll('[data-ok]').forEach((b) => b.addEventListener('click', () => after(post('schedule_decide', { id: Number(b.dataset.ok), decision: 'ok' }), 'Angenommen')));
+      root.querySelectorAll('[data-undo]').forEach((b) => b.addEventListener('click', () => after(post('schedule_decide', { id: Number(b.dataset.undo), decision: 'undo' }), 'Zurückgenommen – die Überschneidung ist jetzt bewusst erlaubt')));
+      root.querySelectorAll('[data-accept]').forEach((b) => b.addEventListener('click', () => after(post('schedule_decide', { id: Number(b.dataset.accept), decision: 'accept' }), 'Eingeplant')));
+      root.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => { root.querySelector(`[data-form="${b.dataset.pick}"]`).classList.remove('hidden'); }));
+      root.querySelectorAll('[data-form]').forEach((f) => f.addEventListener('submit', (e) => { e.preventDefault();
+        after(post('backlog_place', { id: Number(f.dataset.form), day: f.day.value, time: f.time.value }), 'Eingeplant'); }));
+      root.querySelector('#plRun').onclick = (e) => { const d = spin(e.currentTarget, 'Prüfe …');
+        post('schedule_run').then((r) => { d(); toast(r.changes.length ? `${r.changes.length} Änderung${r.changes.length === 1 ? '' : 'en'}` : 'Keine Überschneidungen gefunden'); closeSheet(); if (onDone) onDone(); }).catch((ex) => { d(); toast(ex.message, 6000); }); };
+    });
+  }
+  D.plannerSheet = plannerSheet;
+  D.plannerButton = plannerButton;
+
   D.eventSheet = (ev) => eventSheet(ev && ev.id ? ev : null, ev && !ev.id ? ev : {});
 })();

@@ -293,13 +293,21 @@
     $app.innerHTML = topbar() + '<div class="skeleton"></div>';
     const d = await api('priorities');
     let order = d.order.slice();
-    const CC = { termine: 'termin', lernen: 'lernen', training: 'sport', arbeit: 'arbeit' };
-    const CCV = { termine: '--c-event', lernen: '--c-learn', training: '--c-train', arbeit: '--c-work' };
-    const HELP = { termine: 'Arzt, Schule, Privates aus dem Kalender', lernen: 'Lerneinheiten aus dem TMS-Plan', training: 'Geplante Trainings (Fußball-Termine bleiben immer fest)', arbeit: 'Schichten und Arbeitszeiten' };
+    const CCV = { termine: '--c-event', arbeit: '--c-work', verein: '--c-football', kraft: '--c-train', lernen: '--c-learn', yoga: '--c-yoga', zusatz: '--c-train', habits: '--text-tertiary' };
+    const HELP = {
+      termine: 'Schule, Arzt, Verabredungen – deine eigenen Termine werden nie verschoben',
+      arbeit: 'Schichten und Arbeitszeiten (immer fix)',
+      verein: 'Pflicht-Einheiten aus dem Vereinsplan, Fußballtraining und Spiele',
+      kraft: 'Krafttraining aus deinem Plan / Lyfta',
+      lernen: 'Lerneinheiten aus dem TMS-Plan nach deinen Sonntags-Zeiten',
+      yoga: 'Yoga und Mobility',
+      zusatz: 'Läufe, Intervalle und andere zusätzliche Einheiten',
+      habits: 'Gewohnheiten mit Uhrzeit (werden nie über etwas gelegt)',
+    };
     const draw = () => {
       $app.innerHTML = `${topbar()}<a class="backlink" href="#/profil">${ico('prev', 'sm')}Profil</a>
         <header class="header" style="margin-top:4px"><div><div class="eyebrow">Einstellungen</div><h1>Prioritäten<span class="accent">.</span></h1></div></header>
-        <p class="small secondary">Oben = wichtiger. Überschneiden sich zwei Dinge, gewinnt das obere. Das untere wird zuerst gekürzt (Lernen mindestens 25 min), dann in die nächste Lücke am selben Tag, dann auf den nächsten Tag geschoben – sonst landet es in der Liste „Konflikte“. Jede automatische Verschiebung kannst du mit einem Tipp zurücknehmen. Einträge, die du als „fix“ markierst, werden nie verschoben.</p>
+        <p class="small secondary">Oben = wichtiger. Überschneiden sich zwei Dinge, gewinnt das obere. Das untere wird zuerst in die nächste passende Lücke am selben Tag gelegt, dann gekürzt (Lernen mind. 25 min, Kraft mind. 30 min), Training notfalls auf einen anderen Tag der Woche. Lernen wird nie still auf einen anderen Tag gepackt – dann siehst du einen Rückstand mit Vorschlag. Schlaf, Essen und Wegzeiten sind feste Regeln. Deine eigenen Termine und alles, was du als „fix“ markierst, werden nie verschoben. Jede automatische Änderung kannst du im Kalender unter „Planer“ annehmen oder zurücknehmen.</p>
         <ul class="prio-list" id="pl">${order.map((k, i) => `<li data-k="${k}" style="--cc:var(${CCV[k]})"><span class="nr">${i + 1}</span><span class="grip" aria-hidden="true">⋮⋮</span><span class="grow"><b>${esc(d.groups[k])}</b><div class="small secondary">${esc(HELP[k])}</div></span>
           <button class="iconbtn" data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="nach oben">${ico('up', 'sm')}</button><button class="iconbtn" data-down="${i}" ${i === order.length - 1 ? 'disabled' : ''} aria-label="nach unten">${ico('down', 'sm')}</button></li>`).join('')}</ul>
         <button class="btn primary block" id="psave" style="margin-top:14px">Speichern</button>`;
@@ -317,7 +325,7 @@
         g.addEventListener('pointermove', move); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
       }));
       document.getElementById('psave').onclick = async (e) => { const done = spin(e.currentTarget, 'Speichere …');
-        try { const r = await post('priorities', { order }); order = r.order; toast('Gespeichert – der Lernplan richtet sich danach'); } catch (ex) { toast(ex.message, 6000); } done(); };
+        try { const r = await post('priorities', { order }); order = r.order; toast('Gespeichert – Kalender und Lernplan richten sich danach'); } catch (ex) { toast(ex.message, 6000); } done(); };
     };
     draw();
   }

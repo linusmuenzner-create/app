@@ -169,9 +169,8 @@ final class TmsPlan
             $g = Priority::groupOf($e);
             $fixed = Priority::isFixed($e);
             if ($e['origin'] === 'study') $include = true; // feste eigene Lerneinheiten
-            elseif ($g === 'training' && !$fixed) $include = Priority::outranks('training', 'lernen'); // Training weicht, wenn Lernen Vorrang hat
-            elseif ($fixed || Priority::outranks($g, 'lernen')) $include = true;
-            else $include = !$fallback;
+            elseif ($fixed || !Priority::isMovable($e) || Priority::outranks($g, 'lernen')) $include = true; // eigene Termine, fixe und wichtigere Blöcke
+            else $include = !$fallback; // niedrigere, automatisch geplante Blöcke: nur im Notfall überdecken (sie weichen dann aus)
             if (!$include) continue;
             [$before, $after] = DayPlanner::travel($e);
             $s = substr($e['start_at'], 0, 10) < $day ? 0 : self::toMin(substr($e['start_at'], 11, 5));
@@ -285,12 +284,13 @@ final class TmsPlan
             $skipTo = [];
             $usedUnits = [];
             $fixedByDay = [];
-            foreach (Db::all("SELECT * FROM d3_tms_sessions WHERE day >= ? AND (fix = 1 OR status = 'erledigt')", [$start]) as $f) {
+            // Rückstände (Regelwerk: an ihrem Tag kein Platz) warten auf deine Entscheidung – Inhalt nicht still woanders einplanen
+            foreach (Db::all("SELECT * FROM d3_tms_sessions WHERE (day >= ? AND (fix = 1 OR status = 'erledigt')) OR status = 'rueckstand'", [$start]) as $f) {
                 if ($f['unit_id']) {
                     $usedUnits[(int)$f['unit_id']] = true;
                     if ($f['page_to'] !== null) $skipTo[(int)$f['unit_id']] = max($skipTo[(int)$f['unit_id']] ?? 0, (int)$f['page_to']);
                 }
-                $fixedByDay[$f['day']][] = $f;
+                if ($f['status'] !== 'rueckstand') $fixedByDay[$f['day']][] = $f;
             }
             $queues = self::readingQueues($units, $skipTo);
 
@@ -531,7 +531,10 @@ final class TmsPlan
             Db::rollBack();
             throw $e;
         }
-        $trainMoves = self::yieldTraining($start);
+        // Update 10: das Regelwerk prüft die nächsten 14 Tage auf Überschneidungen (statt nur Training gegen Lernen)
+        $trainMoves = class_exists('Scheduler') && Scheduler::available()
+            ? count(Scheduler::resolveRange($start, (new DateTimeImmutable($start))->modify('+13 days')->format('Y-m-d'), 'Lernplan neu verteilt'))
+            : self::yieldTraining($start);
         app_log("Lernplan neu verteilt ($reason): $placedCount Einheiten");
         return ['sessions' => $placedCount, 'minutes' => $minutes, 'conflicts' => count(self::$conflicts), 'training_moved' => $trainMoves, 'reason' => $reason];
     }
@@ -828,7 +831,7 @@ final class TmsPlan
      */
     private static function yieldTraining(string $from): int
     {
-        if (!Priority::outranks('lernen', 'training') || !Plan::available()) return 0;
+        if (!Plan::available()) return 0;
         $n = 0;
         $to = (new DateTimeImmutable($from))->modify('+7 days')->format('Y-m-d');
         $conf = (array)Settings::get('tms_conflicts', []);
@@ -836,7 +839,7 @@ final class TmsPlan
             $ss = self::toMin(substr((string)$s['start_time'], 0, 5));
             $se = $ss + (int)$s['minutes'];
             foreach (Calendar::eventsForDay($s['day']) as $e) {
-                if ($e['origin'] !== 'plan' || !empty($e['fixed'])) continue;
+                if ($e['origin'] !== 'plan' || !empty($e['fixed']) || !Priority::outranks('lernen', Priority::groupOf($e))) continue;
                 $es = self::toMin(substr($e['start_at'], 11, 5));
                 $ee = self::toMin(substr($e['end_at'], 11, 5));
                 if ($es >= $se || $ee <= $ss) continue;
@@ -850,7 +853,7 @@ final class TmsPlan
                     $res = PlanOps::run([['type' => 'set_time', 'day' => $m[1], 'session' => $nr, 'time' => $time]], 'user', 'Lernen hat Vorrang (Prioritäten)');
                     Db::run('INSERT INTO d3_tms_moves (item_type, title, from_json, to_json, reason, undo_json) VALUES (?,?,?,?,?,?)', ['training', $e['title'],
                         json_encode(['day' => $s['day'], 'time' => substr($e['start_at'], 11, 5)]), json_encode(['day' => $s['day'], 'time' => $time]),
-                        'Lernen hat Vorrang vor Training', json_encode(['batch' => $res['batch'] ?? null])]);
+                        'Lernen hat Vorrang vor ' . Priority::GROUPS[Priority::groupOf($e)], json_encode(['batch' => $res['batch'] ?? null])]);
                     $n++;
                 } catch (Throwable $ex) {
                     $conf[] = ['day' => $s['day'], 'text' => '„' . $e['title'] . '“ ließ sich nicht verschieben: ' . $ex->getMessage()];
@@ -979,6 +982,41 @@ final class TmsPlan
         self::syncCalendar($id);
         self::markDirty('Einheit selbst verschoben');
         return self::session($id);
+    }
+
+    /** Regelwerk: Uhrzeit/Länge ändern, ohne die Einheit zu „fixieren“ (du kannst sie weiter frei verschieben) */
+    public static function reschedule(int $id, string $day, string $time, int $minutes): void
+    {
+        $s = Db::one('SELECT * FROM d3_tms_sessions WHERE id = ?', [$id]);
+        if (!$s || $s['status'] !== 'geplant') throw new InvalidArgumentException('Einheit ist nicht mehr offen');
+        Db::run('UPDATE d3_tms_sessions SET day = ?, start_time = ?, minutes = ? WHERE id = ?', [$day, "$time:00", max(5, $minutes), $id]);
+        self::syncCalendar($id);
+    }
+
+    /** Regelwerk: an diesem Tag kein Platz → Rückstand (kein Kalendereintrag), du entscheidest über den neuen Tag */
+    public static function toBacklog(int $id, string $why): void
+    {
+        $s = Db::one('SELECT * FROM d3_tms_sessions WHERE id = ?', [$id]);
+        if (!$s || $s['status'] !== 'geplant') throw new InvalidArgumentException('Einheit ist nicht mehr offen');
+        Db::run("UPDATE d3_tms_sessions SET status = 'rueckstand', start_time = NULL WHERE id = ?", [$id]);
+        self::syncCalendar($id);
+    }
+
+    /** Rückstand wieder einplanen (Vorschlag angenommen oder zurückgenommen) */
+    public static function fromBacklog(int $id, string $day, string $time, ?int $minutes = null): void
+    {
+        $s = Db::one('SELECT * FROM d3_tms_sessions WHERE id = ?', [$id]);
+        if (!$s || !in_array($s['status'], ['rueckstand', 'geplant'], true)) throw new InvalidArgumentException('Einheit ist nicht mehr offen');
+        if ($day < today()) throw new InvalidArgumentException('Der Tag ist vorbei – bitte einen anderen wählen.');
+        Db::run("UPDATE d3_tms_sessions SET status = 'geplant', day = ?, start_time = ?, minutes = ?, fix = 1 WHERE id = ?", [$day, "$time:00", $minutes ?? (int)$s['minutes'], $id]);
+        self::syncCalendar($id);
+    }
+
+    /** Offene Rückstände (für Lernen → Heute und den Kalender) */
+    public static function backlog(): array
+    {
+        if (!self::available()) return [];
+        return array_map([self::class, 'present'], Db::all("SELECT * FROM d3_tms_sessions WHERE status = 'rueckstand' ORDER BY day, id"));
     }
 
     /** „Heute nicht“: zurück in die Warteschlange, der Plan verteilt neu */

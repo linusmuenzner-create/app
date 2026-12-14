@@ -143,7 +143,7 @@ final class Plan
             $hint = trim((string)$p['time_hint']);
             $fixed = preg_match('/^(\d{1,2}):(\d{2})$/', $hint, $m) ? sprintf('%02d:%02d', (int)$m[1], (int)$m[2]) : null;
             $time = $fixed !== null && ($day !== today() || $fixed >= now()->format('H:i'))
-                ? $fixed : DayPlanner::place($day, $min, self::dayPart($hint), $uids);
+                ? $fixed : DayPlanner::place($day, $min, self::dayPart($hint), $uids, $p['kind'] === 'Yoga/Mobilität' ? 'yoga' : (in_array($p['kind'], ['Kraft', 'Calisthenics'], true) ? 'kraft' : 'zusatz'));
             if (!$time) { $placed[$s['slot']] = null; continue; }
             $start = new DateTimeImmutable("$day $time:00");
             $title = $p['kind'] . ($p['focus'] !== '' ? ' · ' . $p['focus'] : '');
@@ -154,6 +154,7 @@ final class Plan
             DayPlanner::clearCache();
             $placed[$s['slot']] = $time;
         }
+        if (class_exists('Scheduler')) Scheduler::resolveDay($day, 'Training eingeplant');
         return $placed;
     }
 

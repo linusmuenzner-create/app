@@ -1163,3 +1163,16 @@ button.chip { font: inherit; cursor: pointer; }
 
 /* Update 10: Hinweis auf neue App-Version */
 .v-banner{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;padding:12px 14px;border-radius:14px;border:0;background:var(--lime);color:var(--lime-ink);font:inherit;font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+/* Update 10: Planer (Regelwerk) */
+.hidden { display: none !important; }
+.cal-planner { background: var(--surface-2); color: var(--text-primary); }
+.cal-planner .ico:first-child { color: var(--c-event, var(--accent)); }
+.cal-planner.warn { background: rgba(245, 158, 11, .14); }
+.cal-planner.warn .ico:first-child { color: #f59e0b; }
+.plan-item { display: flex; gap: 10px; padding: 12px; border-radius: 12px; background: var(--surface-2); margin-bottom: 8px; border-left: 3px solid var(--border-strong, rgba(127,127,127,.35)); }
+.plan-item.warn { border-left-color: #f59e0b; }
+.plan-item b { display: block; margin: 2px 0; }
+.plan-item input[type=date], .plan-item input[type=time] { flex: 1; min-width: 0; }
+.why-box { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.why-box b { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); }
+.warn-card { border-left: 3px solid #f59e0b; }

@@ -16,8 +16,8 @@ final class SelfTest
         self::$results = [];
         PlanOps::$quiet = true;
         ClubPlan::$off = true;   // Grundprüfungen ohne Vereinsplan; der Vereinsplan hat eigene Prüfungen
-        $d1 = now()->modify('+2 days')->format('Y-m-d');
-        $d2 = now()->modify('+3 days')->format('Y-m-d');
+        // Testtage ohne eigene Termine am Nachmittag/Abend (sonst lehnt das Regelwerk die Test-Uhrzeiten zu Recht ab)
+        [$d1, $d2] = self::freeDays();
         $started = microtime(true);
         Db::begin();
         try {
@@ -34,6 +34,23 @@ final class SelfTest
         $ok = !in_array(false, array_column(self::$results, 'ok'), true);
         return ['ok' => $ok, 'passed' => count(array_filter(self::$results, fn($r) => $r['ok'])), 'total' => count(self::$results),
             'seconds' => round(microtime(true) - $started, 2), 'results' => self::$results, 'note' => 'Testdaten wurden nach dem Test vollständig zurückgesetzt.'];
+    }
+
+    private static function freeDays(): array
+    {
+        $busy = function (string $d): bool {
+            foreach (Calendar::eventsForDay($d) as $e) {
+                if ((int)$e['all_day'] === 1 || in_array($e['origin'], ['plan', 'study'], true)) continue;
+                if (substr($e['end_at'], 11, 5) > '15:00' && substr($e['start_at'], 11, 5) < '23:00') return true;
+            }
+            return false;
+        };
+        for ($i = 2; $i < 60; $i++) {
+            $a = now()->modify("+$i days")->format('Y-m-d');
+            $b = now()->modify('+' . ($i + 1) . ' days')->format('Y-m-d');
+            if (!$busy($a) && !$busy($b)) return [$a, $b];
+        }
+        return [now()->modify('+2 days')->format('Y-m-d'), now()->modify('+3 days')->format('Y-m-d')];
     }
 
     private static function check(string $name, bool $ok, string $detail = ''): void
@@ -67,6 +84,8 @@ final class SelfTest
     private static function reset(string ...$days): void
     {
         foreach ($days as $d) {
+            Db::run("UPDATE d3_tms_sessions SET start_time = NULL WHERE day = ?", [$d]);   // Lernblöcke der Testtage stören die Test-Uhrzeiten nicht (wird zurückgerollt)
+            Db::run("DELETE FROM d3_calendar_events WHERE origin = 'study' AND DATE(start_at) = ?", [$d]);
             Db::run('DELETE FROM d3_plan_extra WHERE day = ?', [$d]);
             Db::run('DELETE FROM d3_decisions WHERE day = ?', [$d]);
             Db::run("DELETE FROM d3_calendar_events WHERE origin = 'plan' AND uid LIKE ?", ["plan-$d-%"]);
@@ -168,13 +187,16 @@ final class SelfTest
         // 8) Mehrere Änderungen in einem Schritt + Startseite (heute)
         $t = today();
         self::reset($t);
-        Plan::put($t, 0, self::basePlan('23:30'), 'ai');
+        Db::run("DELETE FROM d3_calendar_events WHERE DATE(start_at) = ? AND repeat_weekly = 0 AND origin NOT IN ('plan', 'study')", [$t]);
+        $late = max('21:15', Scheduler::hm((int)(ceil(((int)now()->format('G') * 60 + (int)now()->format('i') + 20) / 15) * 15)));
+        $late = min($late, '22:15');
+        Plan::put($t, 0, self::basePlan($late), 'ai');
         $b = PlanOps::run([
             ['op' => 'swap_exercise', 'day' => $t, 'session' => 1, 'exercise' => 'Squat', 'new' => 'Goblet Squat | 3 × 10', 'remember' => false],
-            ['op' => 'set_time', 'day' => $t, 'session' => 1, 'time' => '23:45'],
+            ['op' => 'set_time', 'day' => $t, 'session' => 1, 'time' => $late],
         ], 'user');
         $home = array_column(array_filter($b['verify']['checks'] ?? [], fn($c) => $c['area'] === 'startseite'), 'ok');
-        self::check('Mehrere Änderungen: beide übernommen', in_array('Goblet Squat', self::names($t), true) && Plan::get($t, 0)['time_hint'] === '23:45');
+        self::check('Mehrere Änderungen: beide übernommen', in_array('Goblet Squat', self::names($t), true) && Plan::get($t, 0)['time_hint'] === $late);
         self::check('Startseite (heute) zeigt die Änderung', $home && !in_array(false, $home, true), self::fails($b));
 
         // 9) Kontextpaket für den Coach
@@ -318,6 +340,188 @@ final class SelfTest
         self::check('Ziel: 80 % ergeben 125 von 156 Punkten', Tms::pctToPoints(80) === 125, (string)Tms::pctToPoints(80));
         self::club();
         self::learn();
+        self::scheduler();
+    }
+
+    // ------------------------------------------------------------------ Update 10: Regelwerk (keine Überschneidungen)
+
+    private static function stud(string $day, string $time, int $min, string $title = 'Selbsttest Lernen'): int
+    {
+        Db::run("INSERT INTO d3_tms_sessions (day, start_time, minutes, kind, title, status, fix, plan_key) VALUES (?,?,?,'lesen',?,'geplant',0,?)",
+            [$day, "$time:00", $min, $title, 'selftest-' . bin2hex(random_bytes(4))]);
+        $id = (int)Db::pdo()->lastInsertId();
+        TmsPlan::syncCalendar($id);
+        return $id;
+    }
+
+    private static function trainAt(string $day, string $time, string $kind = 'Kraft', int $min = 60): void
+    {
+        $items = $kind === 'Yoga/Mobilität' ? ['Katze-Kuh | 2 min', 'Taube | 2 × 60 s'] : ['Squat | 4 × 6–8', 'Bench Press | 3 × 8–10'];
+        Plan::put($day, 0, Coach::planFromFlat(['plan_kind' => $kind, 'plan_focus' => 'Test', 'plan_intensity' => 'mittel', 'plan_minutes' => $min,
+            'plan_time' => $time, 'plan_items' => $items, 'reason' => 'Selbsttest']), 'ai');
+        Plan::syncCalendar($day);
+    }
+
+    /** Harte Überschneidungen, an denen ein automatisch geplanter Block beteiligt ist (muss immer 0 sein) */
+    private static function hardOverlaps(string $day): array
+    {
+        $b = Scheduler::blocks($day);
+        $out = [];
+        for ($i = 0; $i < count($b); $i++) for ($j = $i + 1; $j < count($b); $j++) {
+            $x = $b[$i]; $y = $b[$j];
+            if ($x['own'] && $y['own']) continue;
+            if ($x['s'] < $y['e'] && $y['s'] < $x['e']) $out[] = $x['title'] . ' × ' . $y['title'];
+        }
+        return $out;
+    }
+
+    private static function clearDay(string $day): void
+    {
+        Db::run("DELETE FROM d3_calendar_events WHERE DATE(start_at) = ? AND repeat_weekly = 0", [$day]);
+        Db::run('DELETE FROM d3_plan_extra WHERE day = ?', [$day]);
+        Db::run('DELETE FROM d3_decisions WHERE day = ?', [$day]);
+        Db::run('DELETE FROM d3_tms_sessions WHERE day = ?', [$day]);
+        DayPlanner::clearCache();
+    }
+
+    private static function scheduler(): void
+    {
+        if (!Scheduler::available()) { self::check('Regelwerk: Tabelle vorhanden', false, 'Migration 10 fehlt'); return; }
+        Priority::setOrder(Priority::DEFAULT);
+        $mon = (new DateTimeImmutable('today'))->modify('+14 days')->modify('monday this week');   // innerhalb von 4 Wochen (weiter plant der Coach nicht)
+        $d = fn(int $i) => $mon->modify("+$i days")->format('Y-m-d');
+        foreach (range(0, 6) as $i) self::clearDay($d($i));
+
+        // 1) Mehrere Pflichttermine an einem Tag
+        $a = $d(0);
+        Calendar::save(['title' => 'Selbsttest Schule', 'day' => $a, 'from' => '08:00', 'to' => '13:00', 'location' => 'Schule']);
+        Calendar::save(['title' => 'Selbsttest Schicht', 'day' => $a, 'from' => '14:00', 'to' => '17:00', 'category' => 'arbeit']);
+        Calendar::save(['title' => 'Selbsttest Fußballtraining', 'day' => $a, 'from' => '19:00', 'to' => '20:30', 'category' => 'football_training']);
+        self::stud($a, '15:00', 60);
+        self::trainAt($a, '', 'Kraft', 60);
+        Scheduler::resolveDay($a, 'Selbsttest');
+        $ov = self::hardOverlaps($a);
+        self::check('Regelwerk: mehrere Pflichttermine – keine Überschneidung', !$ov, implode('; ', $ov));
+        $st = Db::one("SELECT status, start_time FROM d3_tms_sessions WHERE day = ? AND title = 'Selbsttest Lernen'", [$a]);
+        self::check('Regelwerk: Lernblock weicht der Schicht aus (verschoben/gekürzt oder Rückstand mit Vorschlag)', $st && ($st['status'] === 'rueckstand' || substr((string)$st['start_time'], 0, 5) !== '15:00'), json_encode($st));
+
+        // 2) Enger Tag: kein Platz → Lernen wird NICHT still verschoben, sondern Rückstand mit Vorschlag
+        $b = $d(1);
+        Calendar::save(['title' => 'Selbsttest Ganztag', 'day' => $b, 'from' => '07:00', 'to' => '21:45']);
+        $sid = self::stud($b, '18:00', 45);
+        Scheduler::resolveDay($b, 'Selbsttest');
+        $row = Db::one('SELECT status, day FROM d3_tms_sessions WHERE id = ?', [$sid]);
+        $log = Db::one("SELECT * FROM d3_schedule_log WHERE uid = ? ORDER BY id DESC LIMIT 1", ['tms-' . $sid]);
+        self::check('Regelwerk: enger Tag – Lernen wird Rückstand (Tag bleibt gleich, kein Kalendereintrag)', ($row['status'] ?? '') === 'rueckstand' && $row['day'] === $b
+            && !Db::value("SELECT id FROM d3_calendar_events WHERE uid = ?", ['tms-' . $sid]), json_encode($row));
+        self::check('Regelwerk: Rückstand hat Grund und Vorschlag', ($log['action'] ?? '') === 'rueckstand' && str_contains((string)$log['reason'], 'Ganztag'), (string)($log['reason'] ?? ''));
+        self::check('Regelwerk: enger Tag – keine Überschneidung', !self::hardOverlaps($b));
+
+        // 3) Spieltag: Yoga weicht dem Spiel (inkl. Anfahrt) aus
+        $c = $d(2);
+        Calendar::save(['title' => 'Selbsttest Spiel', 'day' => $c, 'from' => '15:00', 'to' => '17:00', 'category' => 'football_match']);
+        self::trainAt($c, '14:45', 'Yoga/Mobilität', 30);
+        $ov = self::hardOverlaps($c);
+        $yt = self::calTime($c);
+        self::check('Regelwerk: Spieltag – Yoga nicht im Spiel/der Anfahrt', !$ov && $yt !== null && ($yt >= '17:30' || $yt <= '13:55'), "Yoga $yt " . implode('; ', $ov));
+
+        // 4) Kraft hat Vorrang vor Lernen (deine Prioritäten) – Lernen weicht mit Begründung
+        $e = $d(3);
+        $sid = self::stud($e, '17:00', 60);
+        self::trainAt($e, '17:00', 'Kraft', 60);
+        $st = Db::one('SELECT start_time, status FROM d3_tms_sessions WHERE id = ?', [$sid]);
+        $lg = Db::one("SELECT * FROM d3_schedule_log WHERE uid = ? ORDER BY id DESC LIMIT 1", ['tms-' . $sid]);
+        self::check('Regelwerk: Kraft 17:00 bleibt, Lernen weicht aus', self::calTime($e) === '17:00' && substr((string)$st['start_time'], 0, 5) !== '17:00' && !self::hardOverlaps($e), json_encode($st));
+        self::check('Regelwerk: Grund steht dabei („hat Vorrang vor Lernen“)', str_contains((string)($lg['reason'] ?? ''), 'Vorrang vor Lernen'), (string)($lg['reason'] ?? ''));
+        // Pause-Regel: zwischen hartem Training und langem Lernblock mind. 20 min
+        $sEnd = Scheduler::toMin(substr((string)$st['start_time'], 0, 5));
+        self::check('Regelwerk: mind. 20 min Pause zwischen Kraft und langem Lernblock', $sEnd >= 18 * 60 + 20 || $sEnd + 60 <= 17 * 60 - 20, substr((string)$st['start_time'], 0, 5));
+        // Zurücknehmen → Lernen wieder 17:00, Überschneidung ab dann bewusst erlaubt, kein erneutes Verschieben
+        Scheduler::decide((int)$lg['id'], 'undo');
+        $again = Scheduler::resolveDay($e, 'Selbsttest');
+        $st2 = Db::one('SELECT start_time FROM d3_tms_sessions WHERE id = ?', [$sid]);
+        self::check('Regelwerk: Zurücknehmen stellt die alte Zeit her und bleibt so', substr((string)$st2['start_time'], 0, 5) === '17:00' && !$again, json_encode($again));
+
+        // 5) Coach/du willst eine Uhrzeit, die einen Termin überschneidet → abgelehnt, nichts gespeichert
+        $f = $d(4);
+        Calendar::save(['title' => 'Selbsttest Zahnarzt', 'day' => $f, 'from' => '16:00', 'to' => '17:00', 'location' => 'Praxis']);
+        self::trainAt($f, '', 'Kraft', 60);
+        $before = self::calTime($f);
+        $msg = '';
+        try { PlanOps::run([['op' => 'set_time', 'day' => $f, 'session' => 1, 'time' => '16:15']], 'coach', 'Test'); } catch (InvalidArgumentException $ex) { $msg = $ex->getMessage(); }
+        self::check('Regelwerk: Coach-Vorschlag über einem Termin wird abgelehnt (mit Grund)', str_contains($msg, 'Regelwerk') && str_contains($msg, 'Zahnarzt') && self::calTime($f) === $before, $msg);
+        $msg = '';
+        try { PlanOps::run([['op' => 'set_time', 'day' => $f, 'session' => 1, 'time' => '15:50']], 'user', 'Test'); } catch (InvalidArgumentException $ex) { $msg = $ex->getMessage(); }
+        self::check('Regelwerk: Wegzeit zählt (15:50 kollidiert mit 25 min Anfahrt)', str_contains($msg, 'Regelwerk'), $msg);
+
+        // 6) Sonntag voll: Zusatztraining hat in der Woche keinen Platz mehr → gestrichen (mit Grund)
+        $g = $d(6);
+        Calendar::save(['title' => 'Selbsttest Familienfest', 'day' => $g, 'from' => '08:00', 'to' => '22:30']);
+        Plan::put($g, 0, Coach::planFromFlat(['plan_kind' => 'Lauf', 'plan_focus' => 'locker', 'plan_intensity' => 'leicht', 'plan_minutes' => 40, 'plan_time' => '',
+            'plan_items' => ['Lauf | 40 min locker'], 'reason' => 'Selbsttest']), 'ai');
+        Db::run("INSERT INTO d3_calendar_events (origin, uid, title, location, start_at, end_at, all_day, category, notes) VALUES ('plan', ?, 'Lauf · locker', '', ?, ?, 0, 'sport', '')",
+            [Plan::uid($g, 0), "$g 10:00:00", "$g 10:40:00"]);
+        Scheduler::resolveDay($g, 'Selbsttest');
+        $lg = Db::one("SELECT action FROM d3_schedule_log WHERE uid = ? ORDER BY id DESC LIMIT 1", [Plan::uid($g, 0)]);
+        self::check('Regelwerk: Sonntag voll – Zusatztraining gestrichen statt überlappt', ($lg['action'] ?? '') === 'gestrichen' && !self::hardOverlaps($g), json_encode($lg));
+
+        // 7) Sommerzeit- und Winterzeit-Wechsel (Tage mit 23 bzw. 25 Stunden)
+        foreach (['2028-03-26', '2028-10-29'] as $dst) {
+            self::clearDay($dst);
+            Calendar::save(['title' => 'Selbsttest Zeitumstellung', 'day' => $dst, 'from' => '10:00', 'to' => '12:00']);
+            self::stud($dst, '11:00', 50);
+            Scheduler::resolveDay($dst, 'Selbsttest');
+            $ov = self::hardOverlaps($dst);
+            $t = (string)Db::value("SELECT start_time FROM d3_tms_sessions WHERE day = ? AND title = 'Selbsttest Lernen'", [$dst]);
+            self::check("Regelwerk: Zeitumstellung $dst – keine Überschneidung, gültige Uhrzeit", !$ov && ($t === '' || $t >= '12:00:00' || $t <= '09:10:00'), $t . ' ' . implode('; ', $ov));
+            self::clearDay($dst);
+        }
+
+        // 8) Änderung mitten am Tag: neuer Termin heute → Lernen weicht aus, aber nie in die Vergangenheit
+        $today = today();
+        $nowMin = (int)now()->format('G') * 60 + (int)now()->format('i');
+        if ($nowMin < 20 * 60) {
+            $at = Scheduler::hm((int)(ceil(($nowMin + 40) / 5) * 5));
+            $sid = self::stud($today, $at, 30, 'Selbsttest Mitten am Tag');
+            $to = Scheduler::hm(min(23 * 60 + 50, Scheduler::toMin($at) + 60));
+            Calendar::save(['title' => 'Selbsttest Spontan', 'day' => $today, 'from' => $at, 'to' => $to]);
+            $st = Db::one('SELECT start_time, status FROM d3_tms_sessions WHERE id = ?', [$sid]);
+            $ok = $st['status'] === 'rueckstand' || Scheduler::toMin(substr((string)$st['start_time'], 0, 5)) > $nowMin;
+            self::check('Regelwerk: Änderung mitten am Tag – Lernen weicht aus, nicht in die Vergangenheit', $ok && !in_array('Selbsttest Mitten am Tag × Selbsttest Spontan', self::hardOverlaps($today), true), json_encode($st));
+        }
+
+        // 9) Zwei eigene Termine dürfen sich überschneiden (hast du selbst so angelegt)
+        $h = $d(5);
+        Calendar::save(['title' => 'Selbsttest A', 'day' => $h, 'from' => '09:00', 'to' => '10:00']);
+        Calendar::save(['title' => 'Selbsttest B', 'day' => $h, 'from' => '09:30', 'to' => '10:30']);
+        self::check('Regelwerk: zwei eigene Termine – erlaubt, kein Konflikt', !Scheduler::conflicts($h));
+
+        // 10) Massentest: 2 Durchgänge über alle Tage der nächsten 4 Wochen mit zufälligen Terminen, Schichten, Spielen,
+        //     Lernen und Training → nie eine harte Überschneidung mit einem automatisch geplanten Block
+        $bad = [];
+        $checked = 0;
+        foreach ([10, 77] as $seed) {
+            mt_srand($seed);
+            for ($i = 2; $i <= 27; $i++) {
+                $day = (new DateTimeImmutable('today'))->modify("+$i days")->format('Y-m-d');
+                self::clearDay($day);
+                for ($k = 0, $n = mt_rand(0, 3); $k < $n; $k++) {
+                    $s = mt_rand(8, 19) * 60 + mt_rand(0, 3) * 15;
+                    $cat = ['termin', 'arbeit', 'football_training', 'termin'][mt_rand(0, 3)];
+                    Calendar::save(['title' => "Selbsttest Zufall $k", 'day' => $day, 'from' => Scheduler::hm($s), 'to' => Scheduler::hm(min(22 * 60, $s + mt_rand(1, 6) * 30)), 'category' => $cat,
+                        'location' => mt_rand(0, 1) ? 'Ort' : '']);
+                }
+                for ($k = 0, $n = mt_rand(1, 3); $k < $n; $k++) self::stud($day, Scheduler::hm(mt_rand(9, 20) * 60), [25, 30, 45, 60][mt_rand(0, 3)], "Selbsttest Lernen $k");
+                if (mt_rand(0, 1)) self::trainAt($day, mt_rand(0, 1) ? Scheduler::hm(mt_rand(10, 19) * 60) : '', ['Kraft', 'Lauf', 'Yoga/Mobilität'][mt_rand(0, 2)], [30, 45, 60][mt_rand(0, 2)]);
+                Scheduler::resolveDay($day, 'Selbsttest');
+                $ov = self::hardOverlaps($day);
+                if ($ov) $bad[] = "$day: " . implode('; ', $ov);
+                $checked++;
+                self::clearDay($day);
+            }
+        }
+        self::check("Regelwerk: Massentest $checked zufällige Tage – keine einzige harte Überschneidung", !$bad, implode(' | ', array_slice($bad, 0, 3)));
+        foreach (range(0, 6) as $i) self::clearDay($d($i));
     }
 
     /** 21) Update 9: Lernbereich – Stoff, Prioritäten, Import, SM-2, Plan, Simulation, Test, XP */
@@ -336,7 +540,7 @@ final class SelfTest
         self::check('Lernen: jeder Abschnitt hat gültige Seiten', !$bad, $bad ? implode(', ', array_map(fn($u) => $u['book'] . ' ' . $u['code'], array_slice($bad, 0, 3))) : '');
 
         // Prioritäten
-        $o = Priority::setOrder(['lernen', 'termine', 'training', 'arbeit']);
+        $o = Priority::setOrder(['lernen', 'termine', 'arbeit', 'verein', 'kraft', 'yoga', 'zusatz', 'habits']);
         self::check('Prioritäten: Reihenfolge speichern, Lernen schlägt Training', $o[0] === 'lernen' && Priority::outranks('lernen', 'training') && !Priority::outranks('arbeit', 'lernen'));
         self::check('Prioritäten: Arbeit und Fußball zählen als fix', Priority::isFixed(['origin' => 'app', 'category' => 'arbeit', 'fixed' => 1]) && Priority::isFixed(['origin' => 'app', 'category' => 'football_match', 'fixed' => 0]));
         Priority::setOrder(Priority::DEFAULT);
