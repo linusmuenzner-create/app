@@ -198,3 +198,16 @@ Empfehlung: beide Einweg-Wege kombinieren. Importierte Termine werden nicht zur�
 - **verein.js** – Bereich Training → Verein (Woche, Einheit, Verschieben, Zuordnen, Vorschau, Import mit Korrektur, Archiv).
 - **workouts.js** – Formular „Training eintragen/bearbeiten“, Karte „Deine Daten“, Doppelte, Coach-Vorschlagskarte.
 - Tabellen: `d3_club_plans`, `d3_duty_units`, `d3_workout_pairs`, neue Spalten in `d3_workout_overrides` (Datenbank-Version 6).
+
+## Update 10: Regelwerk, Wissensbasis, Foto-Analyse
+| Datei | Aufgabe |
+| --- | --- |
+| `private/src/Scheduler.php` | Regelwerk: 8 Prioritäten, keine Überschneidungen, verschieben › kürzen › anderer Tag, Protokoll `d3_schedule_log` |
+| `private/src/Knowledge.php` | TMSnat-Wissensbasis: Versionen, Import mit Vorschau, Wichtigkeit je Abschnitt, Strategien, Kurzübungen, Karten-Vorschläge |
+| `private/data/tms_wissen.php` | Mitgelieferte Wissensbasis 1.0 (Themen, Formeln, Strategien, Kurzübungen, Quellen, Widersprüche) |
+| `private/src/PhotoCheck.php` | Foto-Analyse: Qualitätsprüfung, 2 Gemini-Stufen, Sicherheit je Punkt, Speichern, Rückmeldungen, Cron |
+| `private/src/RuleCheck.php` | Feste Regeln ohne KI: Nachrechnen, Einheiten, Reaktionsgleichungen, Lösungsschlüssel |
+| `private/tests/PhotoEval.php`, `photo_eval.php` | Testsammlung mit erzeugten Bildern (auch in der App: Foto-Analyse → Testsammlung) |
+| `private/src/TmsPlan.php` | Lernplan: genaue Sonntagsminuten, Wochen-Fenster, Freitext-Lernzeit (`parseAvail`), konkrete Blöcke |
+| `public/assets/js/wissen.js`, `foto.js` | Ansichten Lernen → Wissen und Foto-Analyse |
+

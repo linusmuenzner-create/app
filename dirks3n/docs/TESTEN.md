@@ -316,6 +316,19 @@ Getestet in der Entwicklungsumgebung (Chromium, 390 × 844, dunkel; KI simuliert
 
 Getestet in der Entwicklungsumgebung (Chromium, 390 × 844) – nicht auf einem echten iPhone.
 
+## 26. Regelwerk, Wissensbasis, Foto-Analyse, Lern-Tab – Update 10
+1. Profil → Selbsttest: 127/127 grün.
+2. Kalender: einen Termin über ein geplantes Training legen → das Training rückt aus, oben steht der Planer-Knopf mit Grund → einmal „Zurück“.
+3. Kalender → Woche planen → Lern-Check-in: „Mo 90, Di 17-18:30, Sa frei“ → „Übernehmen“ → „Lernwoche planen“ → Lernen → Woche: jeder Tag hat genau diese Minuten.
+4. Coach: „Lernzeit nächste Woche: Mo 60, Di frei“ → „Im Lern-Check-in prüfen“ → Werte stimmen → bestätigen.
+5. Lernen: eine Lese-Einheit (Wichtigkeit, Merkpunkte, Zielzeit), eine Simulation (NACHBAU) und ein Strategie-Training (EIGENE ÜBUNG) öffnen.
+6. Lernen → Wissen: alle Tabs; 2 Karten-Vorschläge übernehmen; „Exportieren“ lädt eine JSON-Datei.
+7. Profil → KI-Coach → Datenschutz: „Lern-Fotos“ freigeben. Lernen → Foto-Analyse → Probemodus mit einer echten Buchseite → jeden Punkt bewerten.
+8. Eine Simulationslösung mit Lösungsschlüssel auswerten → falsche Aufgaben stehen im Fehler-Speicher.
+9. Absichtlich ein unscharfes Foto → wird mit Grund abgelehnt.
+
+Getestet in der Entwicklungsumgebung (Chromium, 390 × 844) mit nachgebauter Gemini-Antwort – nicht auf einem echten iPhone und nicht mit echtem Gemini-Schlüssel.
+
 ## Wenn etwas nicht klappt
 - Fehlertexte stehen in `private/logs/app.log` und `private/logs/php-error.log` (per FTP herunterladen).
 - Schick mir die letzten Zeilen (ohne Passwörter/Tokens/Schlüssel).

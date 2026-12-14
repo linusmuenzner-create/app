@@ -72,6 +72,8 @@ dirks3n/
 
 **Update 8 (Pflicht-Vereinsplan, Lyfta-Routinen, Trainings von Hand):** Anleitung, Changelog und Testschritte in `docs/UPDATE8.md`.
 
+**Update 10 (Regelwerk, Wissensbasis, Foto-Analyse, Lern-Tab):** Anleitung, Changelog, Bugbericht, Testanleitung und Überblick über die Wissensbasis in `docs/UPDATE10.md`.
+
 
 Diese Version ist eine **Neuinstallation der Datenbank** (alle `d3_`-Tabellen löschen, `schema.sql` ausführen).
 Schritt für Schritt: **docs/ANLEITUNG.md**, danach **docs/TESTEN.md**.

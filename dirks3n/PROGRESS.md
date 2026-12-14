@@ -1,3 +1,30 @@
+# dirks3n – Fortschritt (Update 10)
+
+Stand: Mo, 14.12.2026. Details, Changelog und Bugbericht: `docs/UPDATE10.md`.
+
+## Entscheidungen (deine Antworten)
+- Foto-KI: nur Gemini kostenlos; bei Limit bis zum nächsten Tag warten, kein anderer Anbieter.
+- Prioritäten: Termine › Arbeit › Pflicht-Vereinsplan › Krafttraining › Lernen › Yoga › Zusatz › Habits.
+- Sonntags-Eingabe: Formular + Coach-Chat (Coach füllt vor, du bestätigst im Formular).
+- ZIP: nur geänderte Dateien.
+
+## Schritte
+| Nr | Schritt | Status |
+| --- | --- | --- |
+| a | Fehlerprüfung, 14 Fehler behoben, Bugbericht | fertig |
+| b | Kalender-Regelwerk: 8 Prioritäten, keine Überschneidungen, Planer-Ansicht, Rückstände, Morgen-Neuplanung | fertig |
+| c | TMSnat-Wissensbasis (Recherche, Ansicht, Import, Versionen) | fertig |
+| d | Foto-Analyse mit Qualitätsprüfung, 2 Stufen, Regeln, Probemodus, Testsammlung | fertig |
+| e | Lern-Tab: genaue Sonntagszeiten, Freitext + Coach-Chat, konkrete Lernblöcke | fertig |
+| f | Doku, Selbsttest 127/127, Browser-Test, ZIP | fertig |
+
+## Bekannte Grenzen
+- Foto-Analyse nur gegen eine nachgebaute Gemini-Antwort getestet; Schwellen an erzeugten Bildern eingestellt.
+- Wissensbasis aus Suchergebnis-Zusammenfassungen (Seiten nicht abrufbar); offizielle TMSnat-Infos 2027 abwarten.
+- Nicht auf einem echten iPhone getestet.
+
+---
+
 # dirks3n – Fortschritt (Lernbereich neu)
 
 Stand: Mi, 09.12.2026. Ziel: TMSnat 08.05.2027, Lernplan ab Mo 14.12.2026. Reihenfolge: 0 → 3 → 4 → 5 → 6 → 7 → 1 → 2 → 4b/7b/8.
