@@ -848,6 +848,15 @@ final class SelfTest
         $sum3 = (int)Db::value("SELECT SUM(page_to - page_from + 1) FROM d3_nw_plan WHERE day >= '2026-12-16'");
         self::check('NW Planer: zu wenig Zeit → klare Warnung mit Optionen, kein Stoff fällt still weg', $warn && $sum3 === $total && str_contains(reset($warn)['text'], 'Optionen'), "$sum3 / $total Seiten");
         Settings::set('tms_plan', $tp);
+
+        // Seitenprüfung beim Foto-Upload (ohne KI)
+        $pg = fn($seq, $page, $st = 'ok', $sha = '') => ['seq' => $seq, 'page' => $page, 'status' => $st, 'sha1' => $sha ?: sha1("x$seq")];
+        $ck = NwUpload::check(10, 15, [$pg(1, 13), $pg(2, 10), $pg(3, 11), $pg(4, 11), $pg(5, 40), $pg(6, null, 'neu_foto'), $pg(7, 15), $pg(8, 15, 'ok', sha1('x7'))]);
+        self::check('NW Upload: fehlende (12, 14), doppelte, fremde, unlesbare Seiten und Reihenfolge erkannt', $ck['missing'] === [12, 14] && $ck['ranges'] === '12, 14'
+            && array_column($ck['duplicates'], 'seq') === [4, 8] && $ck['foreign'] === [['seq' => 5, 'page' => 40]] && $ck['unreadable'] === [6] && !$ck['order_ok'] && !$ck['complete'], json_encode($ck));
+        $ok = NwUpload::check(10, 12, [$pg(1, 10), $pg(2, 11), $pg(3, 12)]);
+        $wait = NwUpload::check(10, 11, [$pg(1, 10), $pg(2, null, 'neu')]);
+        self::check('NW Upload: vollständiger Satz ok, wartende Fotos zählen nicht als fehlend-geprüft', $ok['complete'] && $ok['order_ok'] && !$wait['complete'] && $wait['pending'] === [2] && NwUpload::ranges([3, 4, 5, 9]) === '3–5, 9');
         NwImport::$noBackup = false;
     }
 

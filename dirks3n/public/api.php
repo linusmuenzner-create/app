@@ -35,7 +35,7 @@ try {
     if ($method !== 'GET') {
         Auth::requireCsrf();
     }
-    if (in_array($action, ['coach_send', 'goal_chat', 'decide', 'ai_test', 'event_save', 'refresh', 'backup_create', 'selftest', 'tms_home', 'tms_regenerate', 'tms_checkin', 'tms_quiz_finish', 'tms_session_skip', 'tms_move_undo', 'nw', 'nw_import', 'nw_regenerate', 'nw_settings', 'nw_free_day'], true)) {
+    if (in_array($action, ['coach_send', 'goal_chat', 'decide', 'ai_test', 'event_save', 'refresh', 'backup_create', 'selftest', 'tms_home', 'tms_regenerate', 'tms_checkin', 'tms_quiz_finish', 'tms_session_skip', 'tms_move_undo', 'nw', 'nw_import', 'nw_regenerate', 'nw_settings', 'nw_free_day', 'nw_upload_finish', 'nw_upload_page'], true)) {
         @set_time_limit(120); // KI-Anfragen können bei Überlastung länger dauern (falls der Server es erlaubt)
     }
     $post = function () use ($method): array {
@@ -772,6 +772,46 @@ try {
         case 'nw_regenerate':
             $post();
             Http::json(TmsPlan::generate(today(), 'Von dir neu geplant'));
+
+        // Update 11 (e): Fotos je Unterkapitel
+        case 'nw_upload_start':
+            $b = $post();
+            Http::json(NwUpload::start((int)($b['unit_id'] ?? 0), isset($b['from']) ? (int)$b['from'] : null, isset($b['to']) ? (int)$b['to'] : null));
+
+        case 'nw_upload':
+            Http::json(NwUpload::get((int)($_GET['id'] ?? 0)));
+
+        case 'nw_uploads':
+            Http::json(['uploads' => NwUpload::list(20), 'gemini' => NwUpload::geminiState()]);
+
+        case 'nw_upload_page':
+            $b = $post();
+            Http::json(NwUpload::addPage((int)($b['id'] ?? 0), (string)($b['mime'] ?? ''), (string)($b['data'] ?? ''), (string)($b['src_sha1'] ?? '')));
+
+        case 'nw_upload_page_delete':
+            $b = $post();
+            Http::json(NwUpload::deletePage((int)($b['page_id'] ?? 0)));
+
+        case 'nw_upload_page_set':
+            $b = $post();
+            Http::json(NwUpload::setPage((int)($b['page_id'] ?? 0), isset($b['page']) && $b['page'] !== '' && $b['page'] !== null ? (int)$b['page'] : null));
+
+        case 'nw_upload_finish':
+            $b = $post();
+            Http::json(NwUpload::finish((int)($b['id'] ?? 0)));
+
+        case 'nw_upload_confirm':
+            $b = $post();
+            Http::json(NwUpload::confirm((int)($b['id'] ?? 0), !empty($b['accept_incomplete'])));
+
+        case 'nw_page_image':
+            $f = NwUpload::imagePath((int)($_GET['id'] ?? 0));
+            if (!$f) Http::json(['error' => 'Foto bereits gelöscht'], 404);
+            header('Content-Type: image/jpeg');
+            header('Cache-Control: private, no-store');
+            header('X-Content-Type-Options: nosniff');
+            readfile($f);
+            exit;
 
         case 'kb_export':
             header('Content-Type: application/json; charset=utf-8');

@@ -26,7 +26,7 @@ final class Gemini
     public static function model(string $purpose): string
     {
         $m = (array)cfg('gemini_models', []);
-        $light = ['translate', 'food_photo', 'calendar_chat', 'study_check'];
+        $light = ['translate', 'food_photo', 'calendar_chat', 'study_check', 'nw_read', 'nw_extract', 'nw_gap', 'nw_cards'];
         if (isset($m[$purpose])) {
             return (string)$m[$purpose];
         }
@@ -73,6 +73,18 @@ final class Gemini
         $blocked = self::blockedModels();
         $earliest = null;
         foreach (self::modelChain(self::model('coach')) as $m) {
+            if (!isset($blocked[$m])) return null;
+            $earliest = $earliest === null ? $blocked[$m] : min($earliest, $blocked[$m]);
+        }
+        return $earliest;
+    }
+
+    /** Update 11: Sind für diesen Zweck alle Modelle (Haupt- und Ersatzmodelle) wegen Limit pausiert? Dann bis wann. */
+    public static function purposeBlockedUntil(string $purpose): ?string
+    {
+        $blocked = self::blockedModels();
+        $earliest = null;
+        foreach (self::modelChain(self::model($purpose)) as $m) {
             if (!isset($blocked[$m])) return null;
             $earliest = $earliest === null ? $blocked[$m] : min($earliest, $blocked[$m]);
         }

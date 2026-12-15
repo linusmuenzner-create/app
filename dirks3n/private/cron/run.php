@@ -183,6 +183,16 @@ function d3_run_cron(string $job): string
         }
     }
 
+    // 5f) Update 11: Lernphase NW – Seitenzahlen der hochgeladenen Fotos lesen (Warteschlange mit Backoff)
+    if (class_exists('NwUpload') && NwUpload::available() && ($job === 'nw' || $job === 'photo' || $all) && $timeLeft() > 20) {
+        try {
+            $nu = NwUpload::cron(min(40.0, $timeLeft() - 10));
+            if (!empty($nu['read']) || !empty($nu['failed']) || !empty($nu['deleted'])) $log[] = "Lernphase-Fotos: {$nu['read']} Seitenzahlen gelesen, {$nu['failed']} Fehlversuche, {$nu['deleted']} alte Fotos gelöscht" . ($nu['note'] ? " ({$nu['note']})" : '');
+        } catch (Throwable $e) {
+            $log[] = 'Lernphase-Foto-Fehler: ' . $e->getMessage();
+        }
+    }
+
     // 6) Gewohnheiten: automatisch abhaken + Erinnerungen
     if (Habits::available() && ($job === 'habits' || $all)) {
         try {

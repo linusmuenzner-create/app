@@ -15,6 +15,7 @@
     if (sub === 'plan') return renderPlan();
     if (sub === 'einstellungen') return renderSettings();
     if (sub === 'import') return renderImport();
+    if (sub === 'upload') return renderUpload(Number(args[2]) || 0, args[3] || '');
     return renderHome();
   }
 
@@ -63,7 +64,7 @@
     const total = rows.reduce((a, r) => a + r.est_min, 0);
     return `<div class="nw-day">${withDay ? `<div class="nw-dh"><b>${esc(fmtDay(day))}</b><span class="small muted">${rows.length} Unterkapitel · ca. ${total} min + Test</span></div>` : ''}
       ${rows.map((r) => `<div class="nw-row ${r.status === 'erledigt' ? 'done' : ''}"><span class="grow"><span class="small muted">${esc(r.subject)} · Kap. ${esc(r.chapter_nr)}</span><br>${esc(r.title)}${r.part_of > 1 ? ` <span class="small muted">(Teil ${r.part_no}/${r.part_of})</span>` : ''}</span>
-        <span class="small secondary num">S. ${r.page_from}–${r.page_to}<br>${r.est_min} min</span></div>`).join('')}</div>`;
+        <span class="small secondary num">S. ${r.page_from}–${r.page_to}<br>${r.est_min} min</span>${day <= today() ? `<a class="iconbtn" href="#/lernen/nw/upload/${r.unit_id}/${r.page_from}-${r.page_to}" aria-label="Seiten fotografieren">${ico('camera', 'sm')}</a>` : ''}</div>`).join('')}</div>`;
   }
 
   // ------------------------------------------------------------------ Lernplan fehlt
@@ -194,6 +195,147 @@
   }
 
   const slug = (s) => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'fach';
+
+  // ------------------------------------------------------------------ Fotos je Unterkapitel (Update 11 e)
+  const PSTAT = { neu: 'wird gelesen', ok: '', neu_foto: 'neu fotografieren', fremd: 'fremde Seite', doppelt: 'doppelt' };
+
+  async function sha1Hex(file) {
+    try {
+      const buf = await crypto.subtle.digest('SHA-1', await file.arrayBuffer());
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    } catch (e) { return ''; }   // ohne HTTPS nicht verfügbar – dann prüft der Server
+  }
+
+  /** Im Browser verkleinern (max. 2000 px, JPEG): spart Datenvolumen, entfernt Ortsdaten */
+  function compress(file) {
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file);
+      const im = new Image();
+      im.onload = () => {
+        URL.revokeObjectURL(url);
+        const f = Math.min(1, 2000 / Math.max(im.naturalWidth, im.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.round(im.naturalWidth * f); c.height = Math.round(im.naturalHeight * f);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        const data = c.toDataURL('image/jpeg', 0.85);
+        res({ data: data.slice(data.indexOf(',') + 1), bytes: Math.round(data.length * 0.75) });
+      };
+      im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Foto lässt sich nicht öffnen')); };
+      im.src = url;
+    });
+  }
+
+  async function renderUpload(unitId, range) {
+    $app.innerHTML = topbar() + nav('#/lernen') + '<div class="skeleton"></div>';
+    const m = /^(\d+)-(\d+)$/.exec(range);
+    let g;
+    try { g = await post('nw_upload_start', m ? { unit_id: unitId, from: Number(m[1]), to: Number(m[2]) } : { unit_id: unitId }); } catch (e) { $app.innerHTML = `${topbar()}${nav('#/lernen')}<div class="card"><p>${esc(e.message)}</p><a class="btn ghost" href="#/lernen">Zurück</a></div>`; return; }
+    drawUpload(g, []);
+  }
+
+  function drawUpload(g, queue) {
+    const c = g.check;
+    const busy = queue.some((q) => q.state === 'laedt' || q.state === 'wartet');
+    const gem = g.gemini;
+    const gemNote = !gem.consent ? `Die Seitenzahlen liest Gemini (kostenloser Tarif). Dafür fehlt noch deine Zustimmung: <a href="#/lernen/nw/einstellungen">Einstellungen</a>. Fotos werden trotzdem schon gespeichert.`
+      : !gem.configured ? 'Kein Gemini-Schlüssel in config.php – Seitenzahlen bitte von Hand eintragen.'
+      : gem.reason ? `${esc(gem.reason)}. Die Fotos warten und werden automatisch gelesen.` : '';
+    const done = g.status === 'bereit';
+    $app.innerHTML = `${topbar()}${nav('#/lernen')}<a class="backlink" href="#/lernen">${ico('prev', 'sm')}Lernen</a>
+      <header class="header" style="margin-top:4px"><div><div class="eyebrow">${esc(g.unit ? g.unit.subject + ' · Kap. ' + g.unit.chapter : '')}</div><h1>${esc(g.unit ? g.unit.title : 'Fotos')}</h1></div></header>
+      <section class="card fade-in"><div class="card-head"><div class="card-title">${ico('camera', 'sm')}Seiten ${g.expected_from}–${g.expected_to}</div><span class="tag">${g.pages.length} von ${g.expected} Fotos</span></div>
+        <p class="small secondary" style="margin:0 0 10px">Ein Foto pro Seite, die Seitenzahl muss lesbar sein. Höchstens ${g.limit} Fotos. Bricht der Upload ab: einfach dieselben Fotos noch einmal auswählen – schon hochgeladene werden übersprungen.</p>
+        ${gemNote ? `<div class="warn">${ico('info', 'sm')}<span>${gemNote}</span></div>` : ''}
+        ${done ? '' : `<input type="file" id="nwFiles" accept="image/*" multiple hidden>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary grow" id="nwPick" ${busy ? 'disabled' : ''}>${ico('camera', 'sm')}Fotos auswählen</button>
+          ${g.pages.length && !busy && (g.status === 'offen' || g.queued) ? `<button class="btn ghost grow" id="nwFinish">${ico('check', 'sm')}Fertig – Seiten prüfen</button>` : ''}</div>`}
+        ${queue.length ? `<div class="nw-bar" style="margin-top:12px"><span style="width:${pct(queue.filter((q) => q.state === 'ok' || q.state === 'doppelt').length, queue.length)}%"></span></div>
+          <ul class="list small" style="margin-top:6px">${queue.map((q) => `<li><span class="grow">${esc(q.name)}</span><span class="${q.state === 'fehler' ? 'nw-bad' : 'secondary'}">${esc(q.msg || q.state)}</span></li>`).join('')}</ul>
+          ${queue.some((q) => q.state === 'fehler') && !busy ? `<button class="btn ghost block" id="nwRetry" style="margin-top:8px">${ico('refresh', 'sm')}Fehlgeschlagene erneut senden</button>` : ''}` : ''}
+      </section>
+      ${c ? checkCard(g) : ''}
+      ${g.pages.length ? `<section class="card fade-in"><div class="card-title" style="margin-bottom:8px">${ico('camera', 'sm')}Hochgeladene Fotos</div><div class="nw-grid">
+        ${g.pages.map((p) => `<figure class="nw-ph ${p.status}"><div class="nw-thumb">${p.has_file ? `<img src="api.php?a=nw_page_image&id=${p.id}" alt="Foto ${p.seq}" loading="lazy">` : '<span class="small muted">gelöscht</span>'}</div>
+          <figcaption><b>${p.page !== null ? 'S. ' + p.page : 'S. ?'}</b>${p.manual ? ' <span class="small muted">(von dir)</span>' : ''}<br><span class="small ${p.status === 'ok' ? 'muted' : 'nw-bad'}">${esc(p.status !== 'ok' && p.error ? p.error : (PSTAT[p.status] ?? p.status))}</span>
+          ${done ? '' : `<div class="row" style="gap:4px;margin-top:4px"><button class="btn ghost sm" data-setp="${p.id}" data-cur="${p.page ?? ''}">Seitenzahl</button><button class="iconbtn" data-del="${p.id}" aria-label="Foto löschen">${ico('trash', 'sm')}</button></div>`}</figcaption></figure>`).join('')}</div></section>` : ''}`;
+    const pick = document.getElementById('nwPick');
+    const inp = document.getElementById('nwFiles');
+    if (pick) pick.onclick = () => inp.click();
+    if (inp) inp.onchange = () => { const files = Array.from(inp.files || []); inp.value = ''; if (files.length) runQueue(g, files.map((f) => ({ file: f, name: f.name || 'Foto', state: 'wartet', msg: 'wartet' }))); };
+    const retry = document.getElementById('nwRetry');
+    if (retry) retry.onclick = () => runQueue(g, queue.map((q) => (q.state === 'fehler' ? { ...q, state: 'wartet', msg: 'wartet' } : q)));
+    const fin = document.getElementById('nwFinish');
+    if (fin) fin.onclick = async () => {
+      const stop = spin(fin, 'Lese Seitenzahlen …');
+      try { const ng = await post('nw_upload_finish', { id: g.id }); drawUpload(ng, []); } catch (e) { toast(e.message, 6000); stop(); }
+    };
+    $app.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm('Dieses Foto löschen?')) return;
+      try { drawUpload(await post('nw_upload_page_delete', { page_id: Number(b.dataset.del) }), queue); } catch (e) { toast(e.message, 5000); }
+    }));
+    $app.querySelectorAll('[data-setp]').forEach((b) => b.addEventListener('click', async () => {
+      const v = prompt(`Seitenzahl auf diesem Foto (${g.expected_from}–${g.expected_to}):`, b.dataset.cur);
+      if (v === null) return;
+      try { drawUpload(await post('nw_upload_page_set', { page_id: Number(b.dataset.setp), page: v.trim() === '' ? null : Number(v) }), queue); } catch (e) { toast(e.message, 5000); }
+    }));
+    const conf = document.getElementById('nwConfirm');
+    if (conf) conf.onclick = async () => {
+      const incomplete = conf.dataset.incomplete === '1';
+      if (incomplete && !confirm('Wirklich ohne die fehlenden Seiten weitermachen? Für diese Seiten gibt es dann keine Karten.')) return;
+      try { drawUpload(await post('nw_upload_confirm', { id: g.id, accept_incomplete: incomplete }), []); toast('Gespeichert'); } catch (e) { toast(e.message, 6000); }
+    };
+    const rel = document.getElementById('nwReload');
+    if (rel) rel.onclick = async () => { try { drawUpload(await api('nw_upload', { params: { id: g.id } }), []); } catch (e) { toast(e.message); } };
+  }
+
+  function checkCard(g) {
+    const c = g.check;
+    if (g.status === 'lesen') return `<section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${ico('clock', 'sm')}Seitenzahlen werden gelesen</div>
+      <p class="small secondary" style="margin:0 0 8px">${g.queued} Foto(s) warten. Das passiert im Hintergrund – du kannst die App schließen.</p><button class="btn ghost" id="nwReload">${ico('refresh', 'sm')}Aktualisieren</button></section>`;
+    const items = [];
+    if (c.missing.length) items.push(`<li class="nw-bad">Es fehlen Seiten: <b>${esc(c.ranges)}</b></li>`);
+    if (c.unreadable.length) items.push(`<li class="nw-bad">${c.unreadable.length} Foto(s) nicht lesbar – neu fotografieren oder die Seitenzahl eintragen.</li>`);
+    if (c.duplicates.length) items.push(`<li>${c.duplicates.length} Seite(n) doppelt (Foto ${c.duplicates.map((x) => x.seq).join(', ')}). Doppelte werden nicht ausgewertet.</li>`);
+    if (c.foreign.length) items.push(`<li>Fremde Seite(n): ${c.foreign.map((x) => 'S. ' + x.page).join(', ')} – gehören nicht zu S. ${g.expected_from}–${g.expected_to} und werden nicht ausgewertet.</li>`);
+    if (!c.order_ok) items.push('<li class="muted">Die Fotos kamen nicht in Seitenreihenfolge – kein Problem, sie werden nach Seitenzahl sortiert.</li>');
+    if (g.status === 'bereit') return `<section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${ico('check', 'sm')}Seiten vollständig${g.confirmed ? ' (von dir bestätigt)' : ''}</div>
+      ${items.length ? `<ul class="small">${items.join('')}</ul>` : ''}<p class="small secondary" style="margin:0">Alle ${c.found} Seiten sind da. Als Nächstes liest die Analyse daraus die Lernziele und erstellt die Karten.</p></section>`;
+    return `<section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${ico('list', 'sm')}Seitenprüfung: ${c.found} von ${c.expected}</div>
+      <ul class="small">${items.join('') || '<li>Alles da.</li>'}</ul>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${c.complete ? `<button class="btn primary grow" id="nwConfirm" data-incomplete="0">${ico('check', 'sm')}Seiten bestätigen</button>` : `<button class="btn ghost grow" id="nwConfirm" data-incomplete="1">Ohne fehlende Seiten weitermachen</button>`}</div></section>`;
+  }
+
+  async function runQueue(g, queue) {
+    const known = new Set(g.pages.map((p) => p.sha1));
+    let cur = g;
+    for (const q of queue) {
+      if (q.state !== 'wartet') continue;
+      q.state = 'laedt'; q.msg = 'wird vorbereitet …'; drawUpload(cur, queue);
+      try {
+        const sha = q.sha || (q.sha = await sha1Hex(q.file));
+        if (sha && known.has(sha)) { q.state = 'doppelt'; q.msg = 'schon hochgeladen'; continue; }
+        const img = q.img || (q.img = await compress(q.file));
+        let err = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          q.msg = attempt ? `neuer Versuch ${attempt + 1} …` : `lädt (${Math.round(img.bytes / 1024)} KB) …`; drawUpload(cur, queue);
+          try {
+            const r = await post('nw_upload_page', { id: g.id, mime: 'image/jpeg', data: img.data, src_sha1: sha });
+            cur = r.upload; known.add(sha);
+            q.state = r.duplicate ? 'doppelt' : 'ok';
+            q.msg = r.duplicate ? 'schon hochgeladen' : (r.quality && r.quality.problems && r.quality.problems.length ? 'hochgeladen – ' + r.quality.problems.join(', ') : 'hochgeladen');
+            q.img = null; err = null;
+            break;
+          } catch (e) {
+            err = e;
+            if (/Höchstens|abgeschlossen|kein gültiges|beschädigt|zu groß/.test(e.message)) break;   // Wiederholen hilft nicht
+            await new Promise((r) => setTimeout(r, 1000 * 3 ** attempt));
+          }
+        }
+        if (err) { q.state = 'fehler'; q.msg = err.message; }
+      } catch (e) { q.state = 'fehler'; q.msg = e.message; }
+    }
+    drawUpload(cur, queue);
+  }
 
   D.learnNw = render;
 })();

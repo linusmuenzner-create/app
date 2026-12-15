@@ -104,7 +104,7 @@ CREATE TABLE IF NOT EXISTS d3_nw_uploads (
   units_json  TEXT         NOT NULL,                 -- [unit_id, …] mit erwarteten Seiten
   expected_from SMALLINT   NOT NULL,
   expected_to SMALLINT     NOT NULL,
-  status      VARCHAR(12)  NOT NULL DEFAULT 'offen', -- offen | pruefen | bereit | analyse | fertig | fehler
+  status      VARCHAR(12)  NOT NULL DEFAULT 'offen', -- offen | lesen | pruefen | bereit | analyse | fertig | fehler
   check_json  TEXT         NULL,                     -- Seitenprüfung: fehlend, doppelt, Reihenfolge, fremd
   confirmed   TINYINT(1)   NOT NULL DEFAULT 0,       -- unvollständigen Satz bewusst bestätigt
   progress    TINYINT      NOT NULL DEFAULT 0,
@@ -127,10 +127,15 @@ CREATE TABLE IF NOT EXISTS d3_nw_pages (
   page_conf     TINYINT      NULL,
   unit_id       INT UNSIGNED NULL,
   analysis_json MEDIUMTEXT   NULL,
-  status        VARCHAR(10)  NOT NULL DEFAULT 'neu', -- neu | seite | ok | neu_foto | fremd | doppelt
+  status        VARCHAR(10)  NOT NULL DEFAULT 'neu', -- neu | ok | neu_foto | fremd | doppelt
+  page_manual   TINYINT(1)   NOT NULL DEFAULT 0,     -- Seitenzahl von dir eingetragen
+  attempts      TINYINT      NOT NULL DEFAULT 0,     -- Warteschlange: Fehlversuche
+  next_try      DATETIME     NULL,                   -- Warteschlange: frühester nächster Versuch (Backoff)
+  error         VARCHAR(300) NOT NULL DEFAULT '',
   created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  KEY idx_upload (upload_id, seq)
+  KEY idx_upload (upload_id, seq),
+  KEY idx_queue (status, next_try)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Tests der Phase NW: 20-Minuten-Abschlusstest, Sonntagstest, großer Abschlusstest am 31.1.

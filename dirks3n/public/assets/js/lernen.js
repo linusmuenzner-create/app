@@ -188,6 +188,7 @@
       <div id="doneArea"></div>
       ${s.status === 'erledigt' ? resultCard(s) : ''}
       <div id="importArea"></div>
+      ${s.kind === 'nw_lernen' && s.ref && s.ref.unit_id ? `<a class="btn ghost block" href="#/lernen/nw/upload/${s.ref.unit_id}/${s.ref.page_from}-${s.ref.page_to}" style="margin-top:10px">${ico('camera', 'sm')}Seiten fotografieren und hochladen</a>` : ''}
       ${['lesen', 'simulation', 'generalprobe', 'hinweise', 'einleitung'].includes(s.kind) ? `<a class="btn ghost block" href="#/lernen/foto/neu/${s.id}" style="margin-top:10px">${ico('camera', 'sm')}${s.book && ['bio', 'chemie', 'physik', 'mathe'].includes(s.book) ? 'Foto der Seite auswerten (Lernfragen)' : 'Foto der Lösungen auswerten (Fehler)'}</a>` : ''}
       ${open ? `<div class="row" style="gap:8px;margin-top:10px"><button class="btn ghost grow" id="mvBtn">${ico('calendar', 'sm')}Verschieben</button><button class="btn ghost grow" id="skipBtn">${ico('skip', 'sm')}Heute nicht</button></div>` : ''}`;
 

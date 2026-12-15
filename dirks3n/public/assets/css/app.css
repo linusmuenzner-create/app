@@ -1264,3 +1264,13 @@ button.chip { font: inherit; cursor: pointer; }
 .nw-order { margin: 0 0 10px; padding-left: 20px; }
 .nw-order li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
 .nw-hint { padding: 10px 14px; }
+/* Update 11 (e): Fotos je Unterkapitel */
+.nw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.nw-ph { margin: 0; border-radius: 12px; background: var(--surface-2); padding: 6px; min-width: 0; }
+.nw-ph.fremd, .nw-ph.doppelt { opacity: .6; }
+.nw-ph.neu_foto { outline: 1px solid var(--critical); }
+.nw-thumb { aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: var(--surface-3); display: flex; align-items: center; justify-content: center; }
+.nw-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.nw-ph figcaption { font-size: 13px; margin-top: 6px; overflow-wrap: anywhere; }
+.nw-row .iconbtn { flex: none; margin-left: 4px; }
+.nw-bad { color: var(--critical); }
