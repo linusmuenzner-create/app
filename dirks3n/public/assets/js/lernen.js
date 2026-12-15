@@ -7,13 +7,14 @@
   const D = window.D3;
   const { $app, esc, api, post, ico, topbar, dayLabel, today, addDays, toast, spin, sheet, closeSheet, subnav, mmss } = D;
 
-  const NAV = [['#/lernen', 'Heute'], ['#/lernen/woche', 'Woche'], ['#/lernen/karten', 'Karten'], ['#/lernen/statistik', 'Statistik'], ['#/lernen/ergebnis', 'Stärken'], ['#/lernen/stoff', 'Stoff'], ['#/lernen/wissen', 'Wissen'], ['#/lernen/einstellungen', 'Einstellungen']];
+  const NAV = [['#/lernen', 'Heute'], ['#/lernen/nw/plan', 'Plan'], ['#/lernen/woche', 'Woche'], ['#/lernen/karten', 'Karten'], ['#/lernen/statistik', 'Statistik'], ['#/lernen/ergebnis', 'Stärken'], ['#/lernen/stoff', 'Stoff'], ['#/lernen/wissen', 'Wissen'], ['#/lernen/einstellungen', 'Einstellungen']];
   D.LEARN_NAV = NAV;
   const nav = (active) => subnav(NAV, active);
   const daysUntil = (day) => Math.max(0, Math.round((new Date(day + 'T12:00:00') - new Date(today() + 'T12:00:00')) / 86400000));
   const AMPEL = { gruen: 'grün', gelb: 'gelb', rot: 'rot' };
   const KIND_ICON = { lesen: 'book', hinweise: 'info', einleitung: 'spark', simulation: 'timer', generalprobe: 'flag', fl_ein: 'clock', fl_wieder: 'timer', karten: 'list', leicht: 'list',
-    wiederholen: 'refresh', natfragen: 'target', zwischentest: 'flag', boss: 'trophy', pause: 'pause', strategie: 'spark' };
+    wiederholen: 'refresh', natfragen: 'target', zwischentest: 'flag', boss: 'trophy', pause: 'pause', strategie: 'spark',
+    nw_lernen: 'book', nw_test: 'timer', nw_reserve: 'refresh', nw_sonntag: 'flag', nw_final: 'flag' };
   const fcls = (s) => (s.book ? 'f-' + s.book : s.subtest ? 'f-' + s.subtest : '');
   D.fcls = fcls;
 
@@ -55,8 +56,10 @@
     if (sub === 'statistik') return D.learnStats(args);
     if (sub === 'wissen') return D.learnKnowledge(args);
     if (sub === 'foto') return D.learnPhoto(args);
+    if (sub === 'nw') return D.learnNw(args);
     $app.innerHTML = topbar() + nav('#/lernen') + '<div class="skeleton" style="height:150px"></div><div class="skeleton"></div>';
     const d = await api('tms_home');
+    if (d.nw && d.nw.enabled) return D.learnNw(args); // Update 11: Lernphase Naturwissenschaft
     const p = d.profile; const g = d.game;
     const started = today() >= p.plan_start;
     const weekPct = d.week.planned_min ? d.week.done_min / d.week.planned_min : 0;
@@ -145,6 +148,11 @@
   function blockExtra(s) {
     const r = s.ref || {};
     const out = [];
+    if (s.kind === 'nw_lernen') {
+      out.push(`<div class="small"><b>Kapitel:</b> ${esc(r.chapter || '')} · <b>Relevanz:</b> ${r.relevance ? { 3: 'hoch', 2: 'mittel', 1: 'niedrig' }[r.relevance] : 'noch unbekannt'}</div>`);
+      out.push(`<div class="small"><b>Umfang:</b> ${r.pages} Seiten, geschätzt ${r.est} min${r.part_of > 1 ? ` (Teil ${r.part_no} von ${r.part_of})` : ''}</div>`);
+      return `<div class="block-extra">${out.join('')}</div>`;
+    }
     if (r.label) out.push(`<div><span class="lbl-orig">${esc(r.label)}</span> <span class="small muted">${esc(r.label_text || '')}</span></div>`);
     if (r.importance) out.push(`<div class="small"><b>Wichtigkeit für den TMS:</b> ${r.importance} von 5. ${esc(r.why || '')}</div>`);
     if (r.pages) out.push(`<div class="small"><b>Zielzeit:</b> ${r.pages} Seiten in ${s.minutes} min (etwa ${String(r.min_per_page).replace('.', ',')} min pro Seite)</div>`);
@@ -245,7 +253,7 @@
         setTimer(id, null); D.keepAwake(false); celebrate(r); renderSession(id);
       } catch (e) { toast(e.message, 7000); done(); }
     };
-    if (s.kind === 'lesen') {
+    if (s.kind === 'lesen' || s.kind === 'nw_lernen') {
       area.innerHTML = `<section class="card"><div class="card-title">${ico('check', 'sm')}Erledigt?</div>
         <form id="df"><div class="row"><label class="field"><span>Gelesen bis Seite</span><input type="number" inputmode="numeric" name="read_to" value="${s.page_to}" min="${s.page_from - 1}" max="${s.page_to}"></label>
         <label class="field"><span>Gebraucht (min)</span><input type="number" inputmode="numeric" name="used_min" value="${usedNow()}" placeholder="${s.minutes}"></label></div>

@@ -8,9 +8,9 @@ declare(strict_types=1);
  */
 final class Migrate
 {
-    public const LATEST = 10;
+    public const LATEST = 11;
     /** Name der Sicherung vor dem jeweils neuesten Umbau */
-    private const BACKUP_LABEL = [7 => 'vor-lernumbau', 8 => 'vor-lernumbau'];
+    private const BACKUP_LABEL = [7 => 'vor-lernumbau', 8 => 'vor-lernumbau', 11 => 'vor-lernphase-nw'];
     private static bool $checked = false;
 
     public const SQL_NUTRITION = "CREATE TABLE IF NOT EXISTS d3_nutrition (
@@ -246,6 +246,14 @@ final class Migrate
                 Settings::set('priorities', Priority::DEFAULT);
                 if (class_exists('Knowledge')) Knowledge::seed();
                 TmsPlan::markDirty('Update 10: Regelwerk und genaue Lernzeiten');
+                break;
+            case 11: // Update 11: Lernphase Naturwissenschaft bis 31.1.2027 (Unterkapitel-Plan, freie Tage, Foto-Upload, Tests)
+                self::runCreates('update11.sql');
+                self::addColumn('d3_tms_cards', 'nw_unit_id', 'INT UNSIGNED NULL');
+                self::addColumn('d3_tms_questions', 'nw_unit_id', 'INT UNSIGNED NULL');
+                NwPlan::seedFreeDays();
+                Settings::set('nw_enabled', true);
+                TmsPlan::markDirty('Update 11: Lernphase Naturwissenschaft');
                 break;
         }
     }

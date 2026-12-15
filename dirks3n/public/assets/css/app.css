@@ -1237,3 +1237,30 @@ button.chip { font: inherit; cursor: pointer; }
 .block-extra { margin-top: 10px; display: grid; gap: 8px; }
 .block-extra .lbl-orig { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .04em; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border); color: var(--text-secondary); }
 .block-extra ol, .block-extra ul { margin: 4px 0 0; padding-left: 20px; }
+
+/* Update 11: Lernphase Naturwissenschaft */
+.nw-bar { height: 8px; border-radius: 99px; background: var(--surface-2, rgba(127,127,127,.18)); overflow: hidden; }
+.nw-bar span { display: block; height: 100%; background: var(--c-learn); border-radius: 99px; }
+.nw-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 12px; }
+.nw-stats div { display: flex; flex-direction: column; }
+.nw-stats b { font-size: 22px; line-height: 1.1; }
+.nw-stats span { font-size: 12px; color: var(--text-secondary); }
+.nw-subjects { margin-top: 12px; display: grid; gap: 4px; }
+.nw-sub { display: flex; gap: 8px; align-items: baseline; border-top: 1px solid var(--border); padding-top: 6px; }
+.nw-day + .nw-day { margin-top: 12px; }
+.nw-dh { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 4px; flex-wrap: wrap; }
+.nw-row { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--border); }
+.nw-row .num { text-align: right; white-space: nowrap; }
+.nw-row.done { opacity: .55; }
+.nw-past { opacity: .6; }
+.nw-ch + .nw-ch { margin-top: 12px; }
+.nw-chh { display: flex; gap: 8px; align-items: center; }
+.nw-chh select { max-width: 130px; padding: 6px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); font: inherit; font-size: 13px; }
+.nw-table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0; }
+.nw-table th, .nw-table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border); }
+.nw-table .num { text-align: right; }
+.nw-err, .nw-warn { margin: 0 0 8px; padding-left: 18px; max-height: 260px; overflow: auto; }
+.nw-err li { color: var(--critical); }
+.nw-order { margin: 0 0 10px; padding-left: 20px; }
+.nw-order li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.nw-hint { padding: 10px 14px; }

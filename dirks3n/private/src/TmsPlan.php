@@ -24,7 +24,8 @@ final class TmsPlan
     public const KINDS = [
         'hinweise' => 'Hinweise lesen', 'lesen' => 'Lesen', 'einleitung' => 'Strategie lernen', 'simulation' => 'Simulation',
         'fl_ein' => 'Fakten lernen: Einprägen', 'fl_wieder' => 'Fakten lernen: Wiedergabe', 'karten' => 'Karteikarten', 'wiederholen' => 'Wiederholen',
-        'natfragen' => 'Nat-Fragen', 'strategie' => 'Strategie-Training', 'zwischentest' => 'Zwischentest', 'boss' => 'Wochen-Boss', 'generalprobe' => 'Generalprobe', 'pause' => 'Pause', 'leicht' => 'Locker wiederholen',
+        'natfragen' => 'Nat-Fragen', 'strategie' => 'Strategie-Training',
+        'nw_lernen' => 'Unterkapitel lernen', 'nw_test' => 'Abschlusstest 20 min', 'nw_reserve' => 'Reserve', 'nw_sonntag' => 'Sonntagstest', 'nw_final' => 'Großer Abschlusstest', 'zwischentest' => 'Zwischentest', 'boss' => 'Wochen-Boss', 'generalprobe' => 'Generalprobe', 'pause' => 'Pause', 'leicht' => 'Locker wiederholen',
     ];
     private const STRAT = ['mng', 'qfp', 'dt', 'aps', 'tv'];
 
@@ -342,6 +343,8 @@ final class TmsPlan
         self::$conflicts = [];
         DayPlanner::clearCache();
         TmsScore::reset();
+        // Update 11: Lernphase Naturwissenschaft – fester Unterkapitel-Plan bis 31.1., danach (bis Phase 3) nichts
+        if (class_exists('NwPlan') && NwPlan::enabled()) return NwPlan::generate($reason);
 
         Db::begin();
         try {
@@ -791,7 +794,7 @@ final class TmsPlan
                     }
                 }
             }
-            if ($at === null && in_array($it['type'], ['lesen', 'simulation', 'wiederholen', 'zwischentest'], true)) {
+            if ($at === null && in_array($it['type'], ['lesen', 'simulation', 'wiederholen', 'zwischentest', 'nw_lernen', 'nw_test', 'nw_sonntag', 'nw_final'], true)) {
                 // Notlösung: niedrigere, nicht fixe Termine/Arbeit überdecken → Konflikt melden
                 $fb = self::slots($day, true);
                 foreach ($rows as $r) $fb = self::cut($fb, $r['start'], $r['start'] + $r['minutes'] + self::BREAK);
@@ -825,6 +828,40 @@ final class TmsPlan
         usort($rows, fn($a, $b) => $a['start'] <=> $b['start']);
         foreach ($rows as $r) { self::insert($r); $count++; $minutes += $r['minutes']; }
         return $left;
+    }
+
+    /** Update 11: Einträge der Lernphase NW an einem Tag einplanen (gleiche Regeln wie der übrige Lernplan) */
+    public static function placeItems(string $day, array $items): array
+    {
+        // Reihenfolge bleibt erhalten (Unterkapitel in Buchreihenfolge, Abschlusstest danach): jeder Block beginnt nach dem vorigen
+        $slots = self::slots($day);
+        $cursor = 0; $rows = []; $left = []; $count = 0; $minutes = 0;
+        $find = function (array $sl, int $min) use (&$cursor): ?int {
+            foreach ($sl as [$s, $e]) { $at = max($s, $cursor); if ($e - $at >= $min) return $at; }
+            return null;
+        };
+        foreach ($items as $it) {
+            $at = $find($slots, (int)$it['minutes']);
+            if ($at === null && $it['type'] !== 'nw_reserve') {
+                // Notlösung wie im übrigen Lernplan: niedrigere, nicht fixe Blöcke überdecken (sie weichen danach aus) → Konflikt melden
+                $at = $find(self::slots($day, true), (int)$it['minutes']);
+                if ($at !== null) {
+                    $over = array_filter(self::busyEvents($day, false), fn($e) => $e['s'] < $at + $it['minutes'] && $e['e'] > $at && !$e['fixed'] && $e['origin'] !== 'study');
+                    foreach ($over as $e) self::$conflicts[] = ['day' => $day, 'text' => 'Lernen (' . self::hm($at) . ') überschneidet „' . $e['title'] . '“ – ' . Priority::GROUPS[$e['group']] . ' steht in deinen Prioritäten unter Lernen. Termin verschieben oder als fix markieren?'];
+                }
+            }
+            if ($at === null) { $left[] = $it; continue; }
+            $rows[] = self::rowFor($it, $day, $at);
+            $cursor = $at + (int)$it['minutes'] + self::BREAK;
+        }
+        foreach ($rows as $r) { self::insert($r); $count++; $minutes += $r['minutes']; }
+        return ['count' => $count, 'minutes' => $minutes, 'left' => $left];
+    }
+
+    /** Konflikte, die beim Einplanen entstanden sind (für NwPlan) */
+    public static function pendingConflicts(): array
+    {
+        return self::$conflicts;
     }
 
     /** Frühestes passendes Intervall belegen (mit Pause danach) */
@@ -960,6 +997,42 @@ final class TmsPlan
                 $r['detail'] = '30–40 Nat-Fragen (etwa 60 % aus den letzten zwei Wochen, 40 % älter) + Blick auf deine Simulationen. Danach aktualisiert die App Ampel und Plan.';
                 $r['subtest'] = 'nw';
                 $r['plan_key'] = 'z:' . $day;
+                break;
+            case 'nw_lernen':
+                $p = $it['piece']; $nu = $p['unit'];
+                $part = $p['part_of'] > 1 ? " (Teil {$p['part_no']} von {$p['part_of']})" : '';
+                $r['subtest'] = 'nw';
+                $r['book'] = 'nw';
+                $r['title'] = $nu['subject'] . ': ' . $nu['title'] . $part;
+                $r['detail'] = $nu['subject'] . ($nu['book'] ? ' (' . $nu['book'] . ')' : '') . ", Kap. {$nu['chapter_nr']} {$nu['chapter_title']}: „{$nu['title']}“ S. {$p['page_from']}–{$p['page_to']}"
+                    . '. Im Buch lernen, dann die Seiten fotografieren und hochladen. Danach die neuen Karten (Lernziele zuerst) und zum Schluss der Abschlusstest.';
+                [$r['page_from'], $r['page_to']] = [$p['page_from'], $p['page_to']];
+                $r['ref'] = ['unit_id' => $nu['id'], 'plan_id' => $it['plan_id'] ?? null, 'part_no' => $p['part_no'], 'part_of' => $p['part_of'], 'page_from' => $p['page_from'], 'page_to' => $p['page_to'],
+                    'pages' => $p['page_to'] - $p['page_from'] + 1, 'effort' => round($p['effort'], 2), 'est' => (int)round($p['est']), 'relevance' => $nu['relevance'], 'subject' => $nu['subject'], 'chapter' => $nu['chapter_nr'] . ' ' . $nu['chapter_title']];
+                $r['plan_key'] = 'nw:' . $nu['id'] . ':' . $p['part_no'];
+                break;
+            case 'nw_test':
+                $r['subtest'] = 'nw'; $r['book'] = 'nw';
+                $r['title'] = 'Abschlusstest (20 min)';
+                $r['detail'] = 'Feste Zeitbox: 40 % heutiger Stoff (Lernziele zuerst), 40 % fällige Wiederholungen, 20 % deine schwächsten Themen.';
+                $r['ref'] = ['limit' => (int)$it['minutes']];
+                $r['plan_key'] = 'nwt:' . $day;
+                break;
+            case 'nw_reserve':
+                $r['subtest'] = 'nw'; $r['book'] = 'nw';
+                $r['title'] = !empty($it['done_all']) ? 'Wiederholen (Stoff ist durch)' : (!empty($it['spare']) ? 'Reserve-Tag' : 'Reserve');
+                $r['detail'] = !empty($it['spare']) || !empty($it['done_all']) ? 'Kein neuer Stoff geplant. Fällige Karten wiederholen oder Lücken aus dem Sonntagstest schließen. Fällt ein Lerntag aus, rückt der Stoff hierher.'
+                    : 'Puffer (ca. 8 % deiner Zeit): fällige Karten wiederholen oder schon mit dem Stoff von morgen anfangen. Musst du heute früher aufhören, bleibt der Plan trotzdem stabil.';
+                $r['plan_key'] = 'nwr:' . $day;
+                break;
+            case 'nw_sonntag':
+            case 'nw_final':
+                $r['subtest'] = 'nw'; $r['book'] = 'nw';
+                $r['title'] = $it['type'] === 'nw_final' ? 'Großer Abschlusstest Naturwissenschaften' : 'Sonntagstest: gesamter bisheriger Stoff';
+                $r['detail'] = 'Kein neuer Stoff. Fragen aus allen bisher gelernten Unterkapiteln (etwa 1,5 min pro Frage), danach die Wissenslandkarte mit Ampel und Reparatur-Liste.'
+                    . ($it['type'] === 'nw_final' ? ' Grundlage für den Plan ab 1.2.' : '');
+                $r['ref'] = ['limit' => (int)$it['minutes'], 'questions' => max(5, (int)floor($it['minutes'] / 1.5))];
+                $r['plan_key'] = ($it['type'] === 'nw_final' ? 'nwf:' : 'nws:') . $day;
                 break;
             case 'strategie':
                 $d = $it['drill'];
@@ -1126,6 +1199,11 @@ final class TmsPlan
                     TmsScore::reset();
                     break;
                 case 'fl_ein':
+                    break;
+                case 'nw_lernen':
+                    $result = NwPlan::completeBlock($s, $in, $used);
+                    if ($result['replan']) $replan = true;
+                    $xp[] = TmsGame::award('pages', "s$id", max(1, $result['pages']) * 2);
                     break;
                 default:
                     $xp[] = TmsGame::award('einheit', "s$id", max(3, (int)round($used / 5)));

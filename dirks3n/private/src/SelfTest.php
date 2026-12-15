@@ -653,7 +653,9 @@ final class SelfTest
         self::check('Prioritäten: Arbeit und Fußball zählen als fix', Priority::isFixed(['origin' => 'app', 'category' => 'arbeit', 'fixed' => 1]) && Priority::isFixed(['origin' => 'app', 'category' => 'football_match', 'fixed' => 0]));
         Priority::setOrder(Priority::DEFAULT);
 
-        // Plan
+        // Plan (alter TMS-Planer – Phase NW dafür kurz aus; alles wird am Ende zurückgerollt)
+        $nwWas = Settings::get('nw_enabled', false);
+        Settings::set('nw_enabled', false);
         $r = TmsPlan::generate(today(), 'Selbsttest');
         $first = Db::value("SELECT MIN(day) FROM d3_tms_sessions WHERE status = 'geplant'");
         self::check('Lernplan: wird erzeugt und startet frühestens am Planstart', $r['sessions'] > 200 && $first >= min(Tms::profile()['plan_start'], max(today(), Tms::profile()['plan_start'])), "{$r['sessions']} Einheiten ab $first, {$r['conflicts']} Konflikte");
@@ -735,6 +737,118 @@ final class SelfTest
         self::check('XP: werden pro Anlass nur einmal vergeben', $x1 !== null && $x2 === null);
         $f = TmsScore::forecast();
         self::check('Prognose: Punkte von 156 mit Bandbreite', $f['total'] === 156 && $f['low'] <= $f['points'] && $f['points'] <= $f['high']);
+        Settings::set('nw_enabled', $nwWas);
+        self::nw();
+    }
+
+    /** 21) Update 11: Lernphase Naturwissenschaft – freie Tage, Import, Planer */
+    private static function nw(): void
+    {
+        if (!class_exists('NwPlan') || !NwPlan::available()) { self::check('Lernphase NW: Tabellen vorhanden', false, 'Migration 11 fehlt'); return; }
+        NwImport::$noBackup = true;
+        Settings::set('nw_enabled', true);
+        Settings::set('nw', ['start' => '2026-12-16', 'end' => '2027-01-31'] + (array)Settings::get('nw', []));
+        Db::run("DELETE FROM d3_free_days WHERE kind <> 'feiertag'");
+        Db::run('UPDATE d3_free_days SET free = 1');
+        NwPlan::seedFreeDays();
+        foreach (['2026-12-24', '2026-12-31'] as $d) Db::run('UPDATE d3_free_days SET free = 0 WHERE day = ?', [$d]);
+        NwPlan::setFreeDay('2026-12-24', false);   // Cache leeren
+
+        // Zeit
+        $c = NwPlan::countDays('2026-12-16');
+        self::check('NW Zeit: Start 16.12. → 36 Lerntage, 7 Sonntage, 4 freie Tage', $c['lern'] === 36 && $c['sonntag'] === 7 && $c['frei'] === 4, "{$c['lern']} / {$c['sonntag']} / {$c['frei']}");
+        NwPlan::setFreeDay('2026-12-24', true);
+        $c2 = NwPlan::countDays('2026-12-16');
+        NwPlan::setFreeDay('2026-12-24', false);
+        $err = '';
+        try { NwPlan::setFreeDay('2026-12-25', false); } catch (InvalidArgumentException $e) { $err = $e->getMessage(); }
+        self::check('NW Zeit: 24.12. per Schalter frei (35 Lerntage), Feiertag 25.12. bleibt frei', $c2['lern'] === 35 && $c2['frei'] === 5 && $err !== '' && NwPlan::dayType('2026-12-25') === 'frei', "{$c2['lern']} Lerntage");
+        self::check('NW Zeit: Tagesarten (Sonntag, Abschluss 31.1., Lerntag 24.12.)', NwPlan::dayType('2026-12-20') === 'sonntag' && NwPlan::dayType('2027-01-31') === 'final'
+            && NwPlan::dayType('2026-12-24') === 'lern' && NwPlan::dayType('2027-02-01') === 'aus');
+
+        // Verteilung (reine Rechnung)
+        $p1 = NwPlan::partition([['est' => 10], ['est' => 10], ['est' => 10], ['est' => 40]], ['a' => 50, 'b' => 50]);
+        $p2 = NwPlan::partition([['est' => 90]], ['a' => 60]);
+        self::check('NW Planer: Verteilung minimiert die höchste Tageslast, Reihenfolge bleibt', $p1['ok'] && $p1['days'] === ['a' => [0, 1, 2], 'b' => [3]] && abs($p1['ratio'] - 0.8) < 0.01 && !$p2['ok'],
+            'Quote ' . round($p1['ratio'], 3));
+
+        // Import: Fehler mit Zeilennummern
+        $csv = "fach;buch;kapitel_nr;kapitel_titel;kapitel_relevanz;unterkapitel_titel;seite_von;seite_bis\n"
+            . "Testfach;Buch;1;Eins;;A;10;12\nTestfach;Buch;1;Eins;;B;12;14\nTestfach;Buch;1;Eins;;C;17;16\nTestfach;Buch;1;Eins;5;D;x;20\nTestfach;Buch;2;Zwei\n";
+        $pv = NwImport::preview($csv);
+        $all = implode(' | ', $pv['errors']);
+        self::check('NW Import: Überlappung, „bis vor von“, keine Zahl, Relevanz, zu wenige Spalten – mit Zeile', !$pv['ok'] && str_contains($all, 'Zeile 3') && str_contains($all, 'überschneidet')
+            && str_contains($all, 'Zeile 4') && str_contains($all, 'Zeile 5') && str_contains($all, 'Zeile 6') && str_contains($all, 'Relevanz'), mb_substr($all, 0, 160));
+        $gap = NwImport::preview("fach,kapitel_nr,unterkapitel_titel,seite_von,seite_bis\nT,1,A,1,5\nT,1,B,8,9\n");
+        self::check('NW Import: Seitenlücke im Kapitel wird gemeldet', !$gap['ok'] && str_contains(implode(' ', $gap['errors']), 'Seitenlücke S. 6–7'));
+        $err = '';
+        try { NwImport::preview($csv, true); } catch (InvalidArgumentException $e) { $err = $e->getMessage(); }
+        self::check('NW Import: fehlerhafter Import wird nicht übernommen', $err !== '');
+
+        // Import aus dem vorhandenen Stoff + Neu-Import behält Fortschritt
+        $json = NwImport::fromStoff();
+        $a = NwImport::preview($json, true, 'stoff');
+        $units = NwPlan::units();
+        $total = array_sum(array_map(fn($u) => $u['pages'], $units));
+        self::check('NW Import: vorhandener Stoff übernommen (4 Fächer, keine Fehler)', !empty($a['applied']) && count($a['summary']['subjects']) === 4 && $units && $total === $a['summary']['pages'],
+            count($units) . " Unterkapitel, $total Seiten");
+        $u0 = $units[0];
+        Db::run("UPDATE d3_nw_units SET status = 'teil', pages_done_to = ? WHERE id = ?", [$u0['page_from'], $u0['id']]);
+        $b = NwImport::preview($json, true, 'stoff');
+        $after = Db::one('SELECT status, pages_done_to FROM d3_nw_units WHERE id = ?', [$u0['id']]);
+        self::check('NW Import: erneuter Import behält Fortschritt (Fach + Kapitel + Unterkapitel)', $b['summary']['new'] === 0 && $after['status'] === 'teil' && (int)$after['pages_done_to'] === (int)$u0['page_from']);
+        Db::run("UPDATE d3_nw_units SET status = 'offen', pages_done_to = NULL WHERE id = ?", [$u0['id']]);
+
+        // Upload-Limit
+        $maxP = (int)Db::value('SELECT MAX(page_to - page_from + 1) FROM d3_nw_units WHERE active = 1');
+        $st = (array)Settings::get('nw', []); $st['upload_limit'] = null; Settings::set('nw', $st);
+        self::check('NW Upload-Limit = längstes Unterkapitel + 3', NwPlan::uploadLimit()['limit'] === $maxP + 3, NwPlan::uploadLimit()['limit'] . ' Fotos');
+
+        // Plan ab 16.12.
+        $tp = Settings::get('tms_plan', []);
+        $tp['week_avail'] = []; Settings::set('tms_plan', $tp);
+        $r = NwPlan::generate('Selbsttest', '2026-12-16');
+        $rows = Db::all('SELECT p.*, u.sort usort, u.subject_id FROM d3_nw_plan p JOIN d3_nw_units u ON u.id = p.unit_id WHERE p.day >= ? ORDER BY p.day, p.id', ['2026-12-16']);
+        $bad = array_filter($rows, fn($x) => NwPlan::dayType($x['day']) !== 'lern' || $x['day'] > '2027-01-30');
+        self::check('NW Planer: kein neuer Stoff an Sonntagen, freien Tagen oder am 31.1.', $rows && !$bad, count($bad) . ' falsch, z. B. ' . ($bad ? reset($bad)['day'] : '-'));
+        $sum = array_sum(array_map(fn($x) => $x['page_to'] - $x['page_from'] + 1, $rows));
+        self::check('NW Planer: Summe der Seiten im Plan = Summe im Import', $sum === $total, "$sum / $total");
+        $order = array_column($rows, 'usort');
+        $sorted = $order; sort($sorted);
+        $subjSeq = array_values(array_unique(array_column($rows, 'subject_id')));
+        self::check('NW Planer: Reihenfolge stimmt, Fächer nicht gemischt', $order === $sorted && count($subjSeq) === count(array_unique($subjSeq)) && $subjSeq === array_values(array_unique(array_map(fn($u) => $u['subject_id'], NwPlan::units()))));
+        $caps = []; foreach (NwPlan::countDays('2026-12-16')['lern_days'] as $d) $caps[] = NwPlan::contentCap($d);
+        sort($caps); $med = $caps[(int)floor(count($caps) / 2)];
+        $mpp = NwPlan::settings()['mpp'];
+        $torn = array_filter($rows, function ($x) use ($med, $mpp) { if ((int)$x['part_of'] === 1) return false; $u = NwPlan::unit((int)$x['unit_id']); return $u['effort'] * $mpp <= $med; });
+        self::check('NW Planer: Unterkapitel werden nur geteilt, wenn sie länger als ein Lerntag sind', !$torn, count($torn) . ' unnötig geteilt');
+        $freeSess = (int)Db::value("SELECT COUNT(*) FROM d3_tms_sessions WHERE kind LIKE 'nw\\_%' AND day IN ('2026-12-25','2026-12-26','2027-01-01','2027-01-06')");
+        $sun = (int)Db::value("SELECT COUNT(*) FROM d3_tms_sessions WHERE kind = 'nw_sonntag' AND day >= '2026-12-20' AND day <= '2027-01-24'");
+        $fin = (int)Db::value("SELECT COUNT(*) FROM d3_tms_sessions WHERE kind = 'nw_final' AND day = '2027-01-31'");
+        self::check('NW Planer: Feiertage ohne Einheiten, Sonntagstests, großer Abschlusstest am 31.1.', $freeSess === 0 && $sun >= 6 && $fin === 1, "frei $freeSess, Sonntage $sun, Abschluss $fin");
+        $over = [];
+        foreach (Db::all("SELECT day, SUM(minutes) m FROM d3_tms_sessions WHERE kind LIKE 'nw\\_%' AND status = 'geplant' AND day >= '2026-12-16' GROUP BY day") as $d) if ((int)$d['m'] > TmsPlan::availOn($d['day'])) $over[] = $d['day'];
+        $testAfter = (int)Db::value("SELECT COUNT(*) FROM d3_tms_sessions t JOIN d3_tms_sessions l ON l.day = t.day AND l.kind = 'nw_lernen' AND l.start_time > t.start_time WHERE t.kind = 'nw_test' AND t.day >= '2026-12-16'");
+        self::check('NW Planer: kein Tag über der eingetragenen Zeit, Abschlusstest nach dem Lernen', !$over && $testAfter === 0, implode(', ', array_slice($over, 0, 3)) . " / $testAfter Tests zu früh");
+
+        // Verpasster Tag → Neuverteilung ab dem nächsten Tag
+        $firstDay = $rows[0]['day'];
+        $firstUnit = (int)$rows[0]['unit_id'];
+        $next = (new DateTimeImmutable($firstDay))->modify('+1 day')->format('Y-m-d');
+        NwPlan::generate('Selbsttest verpasst', $next);
+        $rows2 = Db::all('SELECT * FROM d3_nw_plan WHERE day >= ? ORDER BY day, id', [$next]);
+        $sum2 = array_sum(array_map(fn($x) => $x['page_to'] - $x['page_from'] + 1, $rows2));
+        self::check('NW Planer: verpasster Tag → Stoff wird ab dem nächsten Lerntag neu verteilt, nichts fehlt', $rows2 && (int)$rows2[0]['unit_id'] === $firstUnit && $rows2[0]['day'] >= $next && $sum2 === $total, "$sum2 / $total Seiten ab {$rows2[0]['day']}");
+
+        // Unmögliche Lage → Warnung statt stiller Verschiebung
+        $tp2 = $tp; $tp2['week_avail'] = []; $tp2['avail'] = [1 => 30, 2 => 30, 3 => 30, 4 => 30, 5 => 30, 6 => 30, 7 => 30];
+        Settings::set('tms_plan', $tp2);
+        NwPlan::generate('Selbsttest zu wenig Zeit', '2026-12-16');
+        $warn = array_filter(NwPlan::warnings(), fn($w) => ($w['type'] ?? '') === 'zu_voll');
+        $sum3 = (int)Db::value("SELECT SUM(page_to - page_from + 1) FROM d3_nw_plan WHERE day >= '2026-12-16'");
+        self::check('NW Planer: zu wenig Zeit → klare Warnung mit Optionen, kein Stoff fällt still weg', $warn && $sum3 === $total && str_contains(reset($warn)['text'], 'Optionen'), "$sum3 / $total Seiten");
+        Settings::set('tms_plan', $tp);
+        NwImport::$noBackup = false;
     }
 
     /** 20) Update 8: Vereinsplan, Abgleich, Verschieben, Trainings von Hand, Bearbeiten, Doppelte */

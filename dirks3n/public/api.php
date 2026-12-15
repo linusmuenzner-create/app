@@ -35,7 +35,7 @@ try {
     if ($method !== 'GET') {
         Auth::requireCsrf();
     }
-    if (in_array($action, ['coach_send', 'goal_chat', 'decide', 'ai_test', 'event_save', 'refresh', 'backup_create', 'selftest', 'tms_home', 'tms_regenerate', 'tms_checkin', 'tms_quiz_finish', 'tms_session_skip', 'tms_move_undo'], true)) {
+    if (in_array($action, ['coach_send', 'goal_chat', 'decide', 'ai_test', 'event_save', 'refresh', 'backup_create', 'selftest', 'tms_home', 'tms_regenerate', 'tms_checkin', 'tms_quiz_finish', 'tms_session_skip', 'tms_move_undo', 'nw', 'nw_import', 'nw_regenerate', 'nw_settings', 'nw_free_day'], true)) {
         @set_time_limit(120); // KI-Anfragen können bei Überlastung länger dauern (falls der Server es erlaubt)
     }
     $post = function () use ($method): array {
@@ -594,7 +594,7 @@ try {
                 'week' => TmsPlan::week($mon), 'game' => TmsGame::status(), 'on_track' => TmsPlan::onTrack(), 'conflicts' => TmsPlan::conflicts(),
                 'moves' => array_values(array_filter(TmsPlan::moves(10), fn($m) => !$m['undone'])), 'cards' => TmsCards::counts(), 'progress' => TmsStoff::progress(),
                 'top' => array_slice($sc['top'], 0, 3), 'placement_done' => $sc['placement_done'], 'open_imports' => (int)Db::value("SELECT COUNT(*) FROM d3_tms_sessions WHERE kind = 'lesen' AND status = 'erledigt' AND import_done = 0"),
-                'mistakes' => (int)Db::value('SELECT COUNT(*) FROM d3_tms_mistakes'), 'regenerated' => $fresh, 'phase' => TmsPlan::phaseOf(max(today(), Tms::profile()['plan_start'])), 'backlog' => TmsPlan::backlog(), 'kb' => Knowledge::age()]);
+                'mistakes' => (int)Db::value('SELECT COUNT(*) FROM d3_tms_mistakes'), 'regenerated' => $fresh, 'phase' => TmsPlan::phaseOf(max(today(), Tms::profile()['plan_start'])), 'backlog' => TmsPlan::backlog(), 'kb' => Knowledge::age(), 'nw' => ['enabled' => class_exists('NwPlan') && NwPlan::enabled()]]);
 
         case 'tms_week':
             $mon = isset($_GET['week']) ? validDay($_GET['week']) : (new DateTimeImmutable('monday this week'))->format('Y-m-d');
@@ -739,6 +739,40 @@ try {
             $b = $post();
             Knowledge::activate((int)($b['id'] ?? 0));
             Http::json(['ok' => true, 'age' => Knowledge::age()]);
+        // ---------------------------------------------------------- Update 11: Lernphase Naturwissenschaft
+        case 'nw':
+            try { TmsPlan::ensureFresh(); } catch (Throwable $e) { app_log('Lernphase neu verteilen: ' . $e->getMessage()); }
+            Http::json(NwPlan::overview() + ['today_sessions' => TmsPlan::day(today()), 'tomorrow_sessions' => TmsPlan::day(now()->modify('+1 day')->format('Y-m-d'))]);
+        case 'nw_units':
+            Http::json(['units' => NwPlan::units(false), 'subjects' => NwPlan::subjects(), 'chapters' => Db::all('SELECT * FROM d3_nw_chapters ORDER BY subject_id, sort')]);
+        case 'nw_import':
+            $b = $post();
+            Http::json(NwImport::preview(mb_substr((string)($b['text'] ?? ''), 0, 600000), !empty($b['apply']), ($b['origin'] ?? '') === 'stoff' ? 'stoff' : 'import'));
+        case 'nw_from_stoff':
+            Http::json(['text' => NwImport::fromStoff()]);
+        case 'nw_export':
+            header('Content-Type: application/json; charset=utf-8');
+            header('Content-Disposition: attachment; filename="lernplan_' . today() . '.json"');
+            echo NwImport::export();
+            exit;
+        case 'nw_settings':
+            Http::json(['settings' => NwPlan::saveSettings($post())]);
+        case 'nw_free_day':
+            $b = $post();
+            Http::json(['free_days' => array_values(NwPlan::setFreeDay(validDay($b['day'] ?? ''), !empty($b['free']), (string)($b['reason'] ?? '')))]);
+        case 'nw_compact':
+            $b = $post();
+            if (empty($b['confirm'])) throw new InvalidArgumentException('Kompaktmodus nur mit Bestätigung.');
+            NwPlan::setCompact((int)($b['unit_id'] ?? 0), !empty($b['on']));
+            Http::json(['ok' => true]);
+        case 'nw_relevance':
+            $b = $post();
+            NwPlan::setChapterRelevance((int)($b['chapter_id'] ?? 0), isset($b['relevance']) && $b['relevance'] !== '' ? (int)$b['relevance'] : null);
+            Http::json(['ok' => true]);
+        case 'nw_regenerate':
+            $post();
+            Http::json(TmsPlan::generate(today(), 'Von dir neu geplant'));
+
         case 'kb_export':
             header('Content-Type: application/json; charset=utf-8');
             header('Content-Disposition: attachment; filename="tms_wissen_' . Knowledge::data()['meta']['version'] . '.json"');
