@@ -1,3 +1,43 @@
+# dirks3n – Fortschritt (Update 11: Lernphase Naturwissenschaft)
+
+Stand: Di, 15.12.2026. Anleitung: `docs/UPDATE11.md`, Gemini-Limits: `docs/limits.md`.
+
+## Entscheidungen (deine Antworten)
+- Immer ganze Unterkapitel; der Planer entscheidet, ob eins oder mehrere an einen Tag passen. Teilen nur, wenn eines länger als ein Lerntag ist.
+- Struktur: „Vorhandenen Stoff laden“ (aus Update 9) als Vorlage, Vorschau prüfen, dann übernehmen. Eigener Import (JSON/CSV) jederzeit möglich.
+- Gemini: Flash-Lite liest, Flash prüft. Bei Limit bis zum nächsten Tag warten.
+- Ab 1.2.2027 bleibt der Plan leer (Phase 3 kommt mit einem späteren Update).
+- Kalender-Block = deine Sonntags-Lernzeit; Stoff füllt höchstens etwa 92 %, der Rest ist Reserve.
+
+## Schritte
+| Teil | Inhalt | Status |
+| --- | --- | --- |
+| a | Datenmodell, Migration 11 + Rollback | fertig |
+| b | Freie Tage (BW-Feiertage, 24.12./31.12. per Schalter), Zeitrechnung (36/7/4) | fertig |
+| c | Import JSON/CSV mit Prüfung, Neu-Import behält Fortschritt, Vorlage aus vorhandenem Stoff | fertig |
+| d | Planer (minimale Höchstlast, Puffer, Abschlusstest, Sonntagstests, 31.1.), Warnungen, Neuverteilung | fertig |
+| e | Fotos je Unterkapitel, Seitenprüfung, Warteschlange, limits.md | fertig |
+| f | Analyse: Lernziele wörtlich, Relevanz, 3 Durchgänge, Abdeckung | offen |
+| g | Karten + MC-Übungsfragen, Lernziel-Checkliste | offen |
+| h | Wiederholung nach Relevanz (Intervalle, Priorität) | offen |
+| i | 20-Minuten-Abschlusstest (40/40/20) | offen |
+| j | Sonntagstest, Wissenskarte, Reparaturliste, großer Abschlusstest 31.1. | offen |
+| k | Tests, Genauigkeitsbericht, Doku, komplette ZIP | offen |
+
+Selbsttest: 147/147.
+
+## Ehrliche Grenzen (Stand a–e)
+- Die Blöcke „Abschlusstest“ und „Sonntagstest“ stehen schon im Kalender. Sie werden aber erst mit Teil g–j mit Fragen aus deinen Buchseiten gefüllt. Bis dahin: die Zeit für Wiederholung nutzen.
+- Die Seitenzahl-Erkennung ist nur gegen eine nachgebaute Gemini-Antwort getestet. Mit echten Fotos bitte die ersten Uploads kontrollieren.
+- Gemini-Limits konnten nicht auf der offiziellen Google-Seite geprüft werden, siehe `docs/limits.md`.
+- Nicht auf einem echten iPhone getestet.
+
+## Realistische Restzeit
+Teil f und g (Analyse, Karten) sind der größte Brocken, danach h–j, zum Schluss k.
+Ziel: f–j fertig, bevor du die Karten wirklich brauchst. Der erste echte Sonntagstest mit Fragen ist frühestens nach Teil g möglich.
+
+---
+
 # dirks3n – Fortschritt (Update 10)
 
 Stand: Mo, 14.12.2026. Details, Changelog und Bugbericht: `docs/UPDATE10.md`.
