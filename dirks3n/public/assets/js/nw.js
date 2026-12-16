@@ -549,7 +549,7 @@
   }
   function rateRow(open) {
     if (!open) return '<p class="small secondary" style="text-align:center;margin:0">Erst selbst antworten, dann die Karte antippen.</p>';
-    return `<div class="nw-rate"><button class="btn ghost" data-rate="falsch">Falsch</button><button class="btn ghost" data-rate="unsicher">Richtig, aber unsicher</button><button class="btn primary" data-rate="richtig">Richtig</button></div>`;
+    return `<div class="nw-rate"><button class="btn ghost" data-rate="falsch">Falsch</button><button class="btn ghost" data-rate="unsicher">Richtig, aber geraten</button><button class="btn primary" data-rate="richtig">Sicher gewusst</button></div>`;
   }
 
   // ------------------------------------------------------------------ Tests: 20 Minuten, Sonntag, Abschluss
@@ -584,7 +584,7 @@
         <div class="small muted" style="margin:0 2px 6px">${esc(it.unit || '')}${it.page ? ' · S. ' + esc(it.page) : ''}</div>
         ${it.k === 'q' ? `<section class="card"><div class="small muted" style="margin-bottom:4px">${esc(it.label)}</div><div style="font-size:17px;margin-bottom:10px"><b>${esc(it.stem)}</b></div>
             <div class="nw-mc">${it.options.map((o, i) => `<button class="btn ghost" data-opt="${i}"><b>${'ABCDE'[i]}</b> ${esc(o)}</button>`).join('')}</div>
-            <label class="toggle-row" style="margin-top:10px"><span>Ich bin mir unsicher</span><input type="checkbox" class="switch" id="tUns"></label></section>`
+            <label class="toggle-row" style="margin-top:10px"><span>Ich bin unsicher / habe geraten</span><input type="checkbox" class="switch" id="tUns"></label></section>`
           : `<div class="fc-wrap"><div class="fc" id="fc" role="button" tabindex="0" aria-label="Karte umdrehen"><div class="face"><small>${it.goal ? 'Lernziel' : 'Inhalt'}</small><div>${esc(it.front)}</div></div><div class="face back"><div>${esc(it.back)}</div></div></div></div><div id="rate">${rateRow(false)}</div>`}
         <button class="btn ghost block" id="tStop" style="margin-top:14px">${ico('check', 'sm')}Test jetzt beenden</button>`;
       tick(); clearInterval(iv); iv = setInterval(tick, 1000);
@@ -596,7 +596,7 @@
           const a = r.items.find((x) => x.i === it.i);
           $app.querySelectorAll('[data-opt]').forEach((x) => { x.disabled = true; const i = Number(x.dataset.opt); if (i === a.correct) x.classList.add('nw-right'); else if (i === a.answer.option) x.classList.add('nw-wrong'); });
           const box = document.createElement('div'); box.className = 'card';
-          box.innerHTML = `<p style="margin:0 0 6px"><b>${a.answer.result === 'falsch' ? 'Leider falsch.' : a.answer.result === 'unsicher' ? 'Richtig – als unsicher vermerkt.' : 'Richtig.'}</b></p>${a.explanation ? `<p class="small secondary" style="margin:0 0 10px">${esc(a.explanation)}</p>` : ''}<button class="btn primary block" id="tNext">Weiter</button>`;
+          box.innerHTML = `<p style="margin:0 0 6px"><b>${a.answer.result === 'falsch' ? 'Leider falsch.' : a.answer.result === 'unsicher' ? 'Richtig – als geraten vermerkt, der Abstand wird nicht verlängert.' : 'Richtig.'}</b></p>${a.explanation ? `<p class="small secondary" style="margin:0 0 10px">${esc(a.explanation)}</p>` : ''}<button class="btn primary block" id="tNext">Weiter</button>`;
           $app.querySelector('.nw-mc').closest('.card').after(box);
           document.getElementById('tNext').onclick = draw;
           try { box.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { /* alt */ }
@@ -634,7 +634,8 @@
       <header class="header" style="margin-top:4px"><div><div class="eyebrow">${esc(TEST_NAME[t.type] || 'Test')} · ${esc(fmtDay(t.day, { weekday: 'short', day: 'numeric', month: 'long' }))}</div><h1>Ergebnis<span class="accent">.</span></h1></div></header>
       <section class="card fade-in"><div class="nw-score">${ampDot(r.ampel || 'grau')}<b class="num">${r.pct ?? '–'}${r.pct !== null && r.pct !== undefined ? ' %' : ''}</b><span class="small secondary">${esc(AMP[r.ampel] || '')}</span></div>
         <div class="nw-stats"><div><b class="num">${r.richtig || 0}</b><span>richtig</span></div><div><b class="num">${r.unsicher || 0}</b><span>richtig, aber unsicher</span></div><div><b class="num">${r.falsch || 0}</b><span>falsch</span></div><div><b class="num">${r.skipped || 0}</b><span>nicht beantwortet</span></div></div>
-        <p class="small muted" style="margin:10px 0 0">Wertung: richtig = 1, unsicher = 0,5. Ab 85 % grün, ab 60 % gelb, darunter rot. Nur deine eigenen Karten und Übungsfragen – keine Aussage über TMS-Prozentränge.</p></section>
+        ${t.coverage ? `<p class="small secondary" style="margin:10px 0 0">Abgedeckt: ${t.coverage.units} von ${t.coverage.of} gelernten Unterkapiteln.${t.coverage.units < t.coverage.of ? ' Die übrigen sind beim nächsten Sonntagstest zuerst dran (jedes spätestens alle 2 Wochen).' : ''}</p>` : ''}
+        <p class="small muted" style="margin:6px 0 0">Wertung mit Ratekorrektur: richtig = 1, geraten = 0,5, falsch = 0; eine falsche Multiple-Choice-Antwort zieht 1/4 ab, damit Raten sich nicht lohnt. Ab 85 % grün, ab 60 % gelb, darunter rot. Nur deine eigenen Karten und Übungsfragen – keine Aussage über TMS-Prozentränge.</p></section>
       ${(r.units || []).length ? `<section class="card fade-in"><div class="card-title" style="margin-bottom:8px">${ico('chart', 'sm')}Je Unterkapitel</div>
         ${r.units.map((u) => `<a class="nw-row" href="#/lernen/nw/unit/${u.id}">${ampDot(u.ampel)}<span class="grow">${esc(u.title)}<br><span class="small muted">S. ${u.page_from}–${u.page_to} · ${u.richtig} richtig, ${u.unsicher} unsicher, ${u.falsch} falsch</span></span><span class="num">${u.pct} %</span></a>`).join('')}</section>` : ''}
       ${(r.repair || []).length ? `<section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${ico('refresh', 'sm')}Reparaturliste</div>
@@ -701,18 +702,24 @@
     $app.innerHTML = topbar() + nav('#/lernen') + '<div class="skeleton" style="height:240px"></div>';
     const d = await api('nw_map');
     const c = d.counts;
+    const pctTxt = (x) => (x.pct !== null && x.pct !== undefined ? x.pct + ' %' : '–');
+    const trend = (t) => (t === null || t === undefined ? '' : `<span class="small ${t >= 0 ? 'secondary' : 'nw-bad'}">${t > 0 ? '+' : ''}${t} zur Vorwoche</span>`);
     const bySub = {};
-    d.units.forEach((u) => { (bySub[u.subject] = bySub[u.subject] || []).push(u); });
+    d.units.forEach((u) => { const s = (bySub[u.subject] = bySub[u.subject] || {}); (s[u.chapter] = s[u.chapter] || { title: u.chapter_title, units: [] }).units.push(u); });
+    const chap = {}; (d.chapters || []).forEach((x) => { chap[x.subject + ':' + x.nr] = x; });
+    const subj = {}; (d.subjects || []).forEach((x) => { subj[x.name] = x; });
     $app.innerHTML = `${topbar()}${nav('#/lernen')}<a class="backlink" href="#/lernen">${ico('prev', 'sm')}Lernen</a>
-      <header class="header" style="margin-top:4px"><div><div class="eyebrow">Lernphase Naturwissenschaft</div><h1>Wissenskarte<span class="accent">.</span></h1></div></header>
+      <header class="header" style="margin-top:4px"><div><div class="eyebrow">Lernphase Naturwissenschaft</div><h1>Wissenslandkarte<span class="accent">.</span></h1></div></header>
       <section class="card fade-in"><div class="nw-stats">
         <div><b class="num">${c.gruen}</b><span>${ampDot('gruen')} grün (ab ${d.thresholds[0]} %)</span></div><div><b class="num">${c.gelb}</b><span>${ampDot('gelb')} gelb (ab ${d.thresholds[1]} %)</span></div>
-        <div><b class="num">${c.rot}</b><span>${ampDot('rot')} rot</span></div><div><b class="num">${d.unsure_total}</b><span>richtig, aber unsicher</span></div></div>
-        <p class="small muted" style="margin:10px 0 0">Grundlage: die letzten 12 Antworten je Unterkapitel. „Unsicher“ wird getrennt gezählt und halb gewertet.${c.grau ? ` ${c.grau} gelernte Unterkapitel sind noch ohne Abfrage.` : ''}</p></section>
+        <div><b class="num">${c.rot}</b><span>${ampDot('rot')} rot</span></div><div><b class="num">${d.unsure_total}</b><span>richtig, aber geraten</span></div></div>
+        <p class="small muted" style="margin:10px 0 0">Quote mit Ratekorrektur aus den letzten 12 Antworten je Unterkapitel (6 je Lernziel). „Geraten“ wird getrennt gezählt und halb gewertet. Trend: diese Woche gegenüber der Vorwoche.${c.grau ? ` ${c.grau} gelernte Unterkapitel sind noch ohne Abfrage.` : ''}</p></section>
       ${d.repair.length ? `<section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${ico('refresh', 'sm')}Reparaturliste</div>
-        ${d.repair.map((u) => `<a class="nw-row" href="#/lernen/nw/unit/${u.id}">${ampDot('rot')}<span class="grow">${esc(u.title)}<br><span class="small muted">${esc(u.subject)} · S. ${u.page_from}–${u.page_to} · Relevanz ${esc(REL[u.relevance] || '?')}</span></span><span class="num">${u.pct} %</span></a>`).join('')}</section>` : ''}
-      ${Object.keys(bySub).map((s) => `<section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${esc(s)}</div>
-        ${bySub[s].map((u) => `<a class="nw-row" href="#/lernen/nw/unit/${u.id}">${ampDot(u.ampel)}<span class="grow">${esc(u.title)}<br><span class="small muted">Kap. ${esc(u.chapter)} · ${u.n ? `${u.richtig} richtig, ${u.unsicher} unsicher, ${u.falsch} falsch` : 'noch nicht abgefragt'}</span></span><span class="num">${u.pct !== null ? u.pct + ' %' : '–'}</span></a>`).join('')}</section>`).join('') || '<section class="card"><p class="small muted" style="margin:0">Noch nichts gelernt oder abgefragt.</p></section>'}
+        ${d.repair.map((u) => `<a class="nw-row" href="#/lernen/nw/unit/${u.id}">${ampDot(u.ampel)}<span class="grow">${esc(u.code)} ${esc(u.title)}<br><span class="small muted">${esc(u.subject)} · S. ${u.page_from}–${u.page_to} · Relevanz ${esc(REL[u.relevance] || '?')}</span>
+          ${(u.weak_goals || []).map((g) => `<br><span class="small" style="font-weight:400">${ampDot(g.ampel)} Lernziel ${g.nr}: ${esc(g.text)}${g.page ? ` <span class="muted">(S. ${g.page})</span>` : ''}</span>`).join('')}</span><span class="num">${pctTxt(u)}</span></a>`).join('')}</section>` : ''}
+      ${Object.keys(bySub).map((s) => `<section class="card fade-in"><div class="card-head"><div class="card-title">${esc(s)}</div>${subj[s] ? `<span class="row" style="gap:6px">${ampDot(subj[s].ampel)}<b class="num">${pctTxt(subj[s])}</b></span>` : ''}</div>
+        ${Object.entries(bySub[s]).map(([nr, ch]) => { const cs = chap[s + ':' + nr] || {}; return `<div class="nw-ch"><div class="nw-chh">${ampDot(cs.ampel || 'grau')}<span class="grow"><b>Kap. ${esc(nr)}</b> ${esc(ch.title || '')}</span><span class="num">${pctTxt(cs)}</span></div>
+          ${ch.units.map((u) => `<a class="nw-row" href="#/lernen/nw/unit/${u.id}">${ampDot(u.ampel)}<span class="grow">${esc(u.code)} ${esc(u.title)}<br><span class="small muted">${u.n ? `${u.richtig} richtig, ${u.unsicher} geraten, ${u.falsch} falsch` : 'noch nicht abgefragt'}</span> ${trend(u.trend)}</span><span class="num">${pctTxt(u)}</span></a>`).join('')}</div>`; }).join('')}</section>`).join('') || '<section class="card"><p class="small muted" style="margin:0">Noch nichts gelernt oder abgefragt.</p></section>'}
       ${d.tests.length ? `<section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${ico('clock', 'sm')}Letzte Tests</div>
         ${d.tests.map((x) => `<a class="nw-row" href="#/lernen/nw/test/t/${x.id}"><span class="grow">${esc(TEST_NAME[x.type] || x.type)}</span><span class="small secondary">${esc(fmtDay(x.day))}</span></a>`).join('')}</section>` : ''}
       <a class="btn ghost block" href="#/lernen/nw/test/frei">${ico('target', 'sm')}Kurztest mit 10 Fragen</a>`;

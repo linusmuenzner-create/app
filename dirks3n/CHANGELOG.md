@@ -1,5 +1,17 @@
 # Änderungen
 
+## Update 10, Version 2 – Lernphase bis 13.2.2027, Wochenpensum, andere Untertests ab 11.1.
+- Migration 13 (automatische Sicherung „vor-wochenpensum“, Rollback `rollback13.sql`): Unterkapitel-Nr., „lernen“, „Seitenende fehlt“, Tabelle `d3_nw_weeks`.
+- Zeitraum 17.12.–13.2., Abschlusstest 14.2.; freie Tage 24.12., 25.12., 26.12., 31.12., 1.1., 6.1. (alle schaltbar, eigene hinzufügbar); 45 Lerntage, 8 Sonntage.
+- 3 Reserve-Samstage (9.1., 23.1., 13.2.), gleichmäßig verteilt, einstellbar; ungenutzt = Reparatur-Tag.
+- Import: Feld `phase`, `"lernen": false`, `seite_bis: null` (rot, erst nach deiner Eingabe geplant), Zusatzfelder werden ignoriert, Meldungen mit Fach › Kapitel › Unterkapitel; Zuordnung über Fach + Kapitel-Nr. + Unterkapitel-Nr.
+- Deine Lernplan-Datei liegt bei (`private/data/lernplan-naturwissenschaften.json`, 810 Seiten, 119 Unterkapitel), Foto-Limit 28.
+- Planer neu: ganze Unterkapitel, Kalibrierung je Fach (gleitender Mittelwert, Ausreißer gekappt), Reserve zuerst, dann Toleranz 10 min, dann Teilen, sonst ehrliche Warnung mit neuem Enddatum; selbst geänderte Kalenderblöcke bleiben.
+- Andere Untertests ab 11.1.: 25 min je Lerntag, schwächster zuerst, jeder einmal pro Woche, eigener Kalenderblock.
+- Wochenpensum in Minuten mit Aufschlüsselung, Tagesvorschlag, Ampel in Echtzeit, Defizit mit rutschenden Unterkapiteln und Enddatum, Übernehmen.
+- „Richtig, aber geraten“ verlängert den Abstand nicht mehr; Ratekorrektur für Übungsfragen; Sonntagstest über alle gelernten Unterkapitel mit Rotation und Abdeckung „x von y“; Wissenslandkarte je Fach/Kapitel/Unterkapitel/Lernziel mit Trend.
+- Selbsttest 184/184, Genauigkeitstest 7/7 (Gemini nachgebaut). Anleitung `docs/UPDATE10-V2.md`, Testbericht `docs/TESTBERICHT-UPDATE10-V2.md`.
+
 ## Update 11 – Lernphase Naturwissenschaft (16.12.2026 bis 31.1.2027)
 
 ### Teil a–e

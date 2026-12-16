@@ -19,6 +19,8 @@ final class NwCards
     public const GOAL_BONUS = 2.0;
     public const R1_MIN_SHARE = 0.15;
     public const AMPEL_GREEN = 85, AMPEL_YELLOW = 60;
+    /** Antwortmöglichkeiten je Übungsfrage (für die Ratekorrektur) */
+    public const MC_OPTIONS = 5;
     public const MC_LABEL = 'Übungsfrage (KI, aus Buchseite)';
 
     // ------------------------------------------------------------------ Anlegen
@@ -182,8 +184,8 @@ final class NwCards
             $stage = min(count($iv), $stage + 1);
             $due = self::addLearnDays($today, $iv[$stage - 1]);
         } elseif ($result === 'unsicher') {
-            // richtig, aber unsicher: Stufe bleibt, kommt früher wieder
-            $due = self::addLearnDays($today, max(1, intdiv($iv[max(0, $stage - 1)], 2)));
+            // richtig, aber geraten/unsicher: verlängert NICHT – Stufe und Abstand bleiben wie bisher
+            $due = self::addLearnDays($today, $iv[max(0, $stage - 1)]);
         } else {
             $stage = 0;
             $due = self::addLearnDays($today, 1);
@@ -295,31 +297,71 @@ final class NwCards
             'relmap' => ['answered' => !empty($relmap['answered']), 'last' => $relmap['last'] ?? null], 'mc_label' => self::MC_LABEL];
     }
 
-    /** Anteil richtig der letzten Antworten je Unterkapitel; „richtig, aber unsicher“ wird getrennt gezeigt und halb gewertet */
+    /**
+     * Quote mit Ratekorrektur: richtig = 1, „richtig, aber unsicher“ = 0,5 (wird getrennt gezeigt), falsch = 0.
+     * Falsche Antworten in Multiple-Choice-Fragen (5 Optionen) zählen −1/4, damit Raten sich nicht lohnt: (R − F/(k−1)) / n.
+     * $answers: Liste von Ergebnissen oder von ['result' => …, 'kind' => 'q'|'c'].
+     */
     public static function score(array $answers): array
     {
-        $n = count($answers);
-        $r = count(array_filter($answers, fn($a) => $a === 'richtig'));
-        $u = count(array_filter($answers, fn($a) => $a === 'unsicher'));
-        $pct = $n ? (int)round(100 * ($r + 0.5 * $u) / $n) : null;
-        return ['n' => $n, 'richtig' => $r, 'unsicher' => $u, 'falsch' => $n - $r - $u, 'pct' => $pct, 'ampel' => $pct === null ? 'grau' : ($pct >= self::AMPEL_GREEN ? 'gruen' : ($pct >= self::AMPEL_YELLOW ? 'gelb' : 'rot'))];
+        $n = count($answers); $r = 0; $u = 0; $f = 0; $fMc = 0;
+        foreach ($answers as $a) {
+            $res = is_array($a) ? (string)$a['result'] : (string)$a;
+            if ($res === 'richtig') $r++; elseif ($res === 'unsicher') $u++; else { $f++; if (is_array($a) && ($a['kind'] ?? '') === 'q') $fMc++; }
+        }
+        $pct = $n ? (int)round(100 * max(0.0, $r + 0.5 * $u - $fMc / (self::MC_OPTIONS - 1)) / $n) : null;
+        return ['n' => $n, 'richtig' => $r, 'unsicher' => $u, 'falsch' => $f, 'mc_falsch' => $fMc, 'pct' => $pct, 'ampel' => self::ampel($pct)];
     }
 
-    /** Wissenskarte: je Unterkapitel die letzten 12 Antworten */
-    public static function knowledgeMap(): array
+    public static function ampel(?int $pct): string
     {
-        $units = [];
+        return $pct === null ? 'grau' : ($pct >= self::AMPEL_GREEN ? 'gruen' : ($pct >= self::AMPEL_YELLOW ? 'gelb' : 'rot'));
+    }
+
+    /**
+     * Wissenslandkarte je Fach → Kapitel → Unterkapitel → Lernziel: ratekorrigierte Quote (letzte 12 Antworten je Unterkapitel, 6 je Lernziel),
+     * Trend gegenüber der Vorwoche, Ampel 85/60, „richtig, aber unsicher“ getrennt, Reparatur-Liste mit Seiten.
+     */
+    public static function knowledgeMap(?string $today = null): array
+    {
+        $today ??= today();
+        $w1 = (new DateTimeImmutable($today))->modify('-7 days')->format('Y-m-d');
+        $w2 = (new DateTimeImmutable($today))->modify('-14 days')->format('Y-m-d');
+        $units = []; $chapters = []; $subjects = [];
         foreach (NwPlan::units() as $u) {
-            $ans = array_column(Db::all('SELECT result FROM d3_nw_answers WHERE unit_id = ? ORDER BY id DESC LIMIT 12', [$u['id']]), 'result');
+            $ans = Db::all('SELECT result, kind, day FROM d3_nw_answers WHERE unit_id = ? ORDER BY id DESC LIMIT 12', [$u['id']]);
             if (!$ans && $u['status'] === 'offen') continue;
-            $units[] = ['id' => $u['id'], 'title' => $u['title'], 'subject' => $u['subject'], 'chapter' => $u['chapter_nr'], 'relevance' => $u['relevance'], 'status' => $u['status'],
-                'page_from' => $u['page_from'], 'page_to' => $u['page_to']] + self::score($ans);
+            $all = Db::all('SELECT result, kind, day FROM d3_nw_answers WHERE unit_id = ? AND day > ? ORDER BY id DESC', [$u['id'], $w2]);
+            $now = self::score(array_values(array_filter($all, fn($a) => $a['day'] > $w1)));
+            $prev = self::score(array_values(array_filter($all, fn($a) => $a['day'] <= $w1)));
+            $goals = [];
+            foreach (Db::all('SELECT id, nr, text, page FROM d3_nw_goals WHERE unit_id = ? ORDER BY nr', [$u['id']]) as $g) {
+                $ga = Db::all('SELECT result, kind FROM d3_nw_answers WHERE goal_id = ? ORDER BY id DESC LIMIT 6', [$g['id']]);
+                $goals[] = ['id' => (int)$g['id'], 'nr' => (int)$g['nr'], 'text' => $g['text'], 'page' => $g['page'] !== null ? (int)$g['page'] : null] + self::score($ga);
+            }
+            $sc = self::score($ans);
+            $row = ['id' => $u['id'], 'code' => $u['code'], 'title' => $u['title'], 'subject' => $u['subject'], 'subject_id' => $u['subject_id'], 'chapter' => $u['chapter_nr'], 'chapter_title' => $u['chapter_title'],
+                'relevance' => $u['relevance'], 'status' => $u['status'], 'page_from' => $u['page_from'], 'page_to' => $u['page_to'],
+                'trend' => $now['pct'] !== null && $prev['pct'] !== null ? $now['pct'] - $prev['pct'] : null, 'goals' => $goals] + $sc;
+            $units[] = $row;
+            $ck = $u['subject_id'] . ':' . $u['chapter_nr'];
+            $chapters[$ck]['answers'] = array_merge($chapters[$ck]['answers'] ?? [], $ans);
+            $chapters[$ck] += ['subject' => $u['subject'], 'nr' => $u['chapter_nr'], 'title' => $u['chapter_title']];
+            $subjects[$u['subject']] = array_merge($subjects[$u['subject']] ?? [], $ans);
         }
-        $repair = array_values(array_filter($units, fn($u) => $u['ampel'] === 'rot'));
-        usort($repair, fn($a, $b) => ($b['relevance'] ?? 2) <=> ($a['relevance'] ?? 2) ?: $a['pct'] <=> $b['pct']);
+        $chOut = [];
+        foreach ($chapters as $c) $chOut[] = ['subject' => $c['subject'], 'nr' => $c['nr'], 'title' => $c['title']] + self::score($c['answers']);
+        $subOut = [];
+        foreach ($subjects as $name => $a) $subOut[] = ['name' => $name] + self::score($a);
+        // Reparatur: rote Unterkapitel und alle roten/gelben Lernziele mit Seite
+        $repair = array_values(array_filter($units, fn($u) => $u['ampel'] === 'rot' || array_filter($u['goals'], fn($g) => in_array($g['ampel'], ['rot', 'gelb'], true))));
+        foreach ($repair as &$r) $r['weak_goals'] = array_values(array_filter($r['goals'], fn($g) => in_array($g['ampel'], ['rot', 'gelb'], true)));
+        unset($r);
+        usort($repair, fn($a, $b) => ($a['ampel'] === 'rot' ? 0 : 1) <=> ($b['ampel'] === 'rot' ? 0 : 1) ?: ($b['relevance'] ?? 2) <=> ($a['relevance'] ?? 2) ?: ($a['pct'] ?? 0) <=> ($b['pct'] ?? 0));
         $c = ['gruen' => 0, 'gelb' => 0, 'rot' => 0, 'grau' => 0];
         foreach ($units as $u) $c[$u['ampel']]++;
-        return ['units' => $units, 'counts' => $c, 'repair' => $repair, 'unsure_total' => array_sum(array_column($units, 'unsicher')), 'thresholds' => [self::AMPEL_GREEN, self::AMPEL_YELLOW]];
+        return ['units' => $units, 'chapters' => $chOut, 'subjects' => $subOut, 'counts' => $c, 'repair' => $repair, 'unsure_total' => array_sum(array_column($units, 'unsicher')),
+            'thresholds' => [self::AMPEL_GREEN, self::AMPEL_YELLOW], 'learned' => count(array_filter($units, fn($u) => in_array($u['status'], ['teil', 'gelernt'], true)))];
     }
 
     public static function counts(): array

@@ -958,7 +958,12 @@ final class SelfTest
             implode(',', $g3) . ' / ' . implode(',', $g2) . ' / ' . implode(',', $g1));
         $f = NwCards::schedule(['relevance' => 3, 'sr_stage' => 4], 'falsch', '2027-03-01');
         $u = NwCards::schedule(['relevance' => 3, 'sr_stage' => 4], 'unsicher', '2027-03-01');
-        self::check('NW Wiederholung: falsch → Stufe 0, morgen wieder · unsicher → Stufe bleibt, halber Abstand', $f === ['sr_stage' => 0, 'due' => '2027-03-02'] && $u === ['sr_stage' => 4, 'due' => '2027-03-04'], json_encode([$f, $u]));
+        $hi = NwCards::schedule(['relevance' => 3, 'sr_stage' => 4], 'richtig', '2027-03-01');
+        self::check('NW Wiederholung: falsch → Stufe 0, morgen wieder · richtig, aber geraten → verlängert nicht · sicher richtig → verlängert', $f === ['sr_stage' => 0, 'due' => '2027-03-02']
+            && $u === ['sr_stage' => 4, 'due' => '2027-03-08'] && $hi === ['sr_stage' => 5, 'due' => '2027-03-13'], json_encode([$f, $u, $hi]));
+        $rk = NwCards::score([['result' => 'richtig', 'kind' => 'q'], ['result' => 'richtig', 'kind' => 'q'], ['result' => 'falsch', 'kind' => 'q'], ['result' => 'falsch', 'kind' => 'q']]);
+        $rk2 = NwCards::score([['result' => 'richtig', 'kind' => 'c'], ['result' => 'falsch', 'kind' => 'c']]);
+        self::check('NW Ratekorrektur: Multiple Choice (5 Optionen) (R − F/4) / n → 2 richtig, 2 falsch = 38 %; Karten ohne Abzug', $rk['pct'] === 38 && $rk2['pct'] === 50, "{$rk['pct']} / {$rk2['pct']}");
         $fd = NwCards::schedule(['relevance' => 3, 'sr_stage' => 0], 'richtig', '2026-12-24');
         self::check('NW Wiederholung: freie Tage ohne Strafe (fällig nach 25./26.12. erst am 27.12., Überfälligkeit zählt nur Nicht-frei-Tage)', $fd['due'] === '2026-12-27'
             && NwCards::overdueDays('2026-12-24', '2026-12-27') === 1 && NwCards::overdueDays('2026-12-24', '2026-12-26') === 0, $fd['due']);
@@ -1068,13 +1073,21 @@ final class SelfTest
         $redB = array_values(array_filter($map['units'], fn($x) => $x['id'] === $uB))[0]['ampel'] ?? '';
         $sun = NwTests::buildSunday(today(), 6);
         $units = array_column($sun, 'unit_id');
-        self::check('NW Sonntagstest: rote Unterkapitel sind immer dabei (höchstens die Hälfte), Stoff wird gestreut', $redB === 'rot' && in_array($uB, $units, true) && in_array($uC, $units, true)
-            && count(array_filter($sun, fn($x) => $x['pool'] === 'rot')) <= 3 && count($sun) === 6, implode(',', $units));
+        $learnedU = array_values(array_unique(array_column(NwTests::buildSunday(today(), 200), 'unit_id')));
+        $cov = NwTests::coverage($sun);
+        self::check('NW Sonntagstest: deckt alle gelernten Unterkapitel ab, wenn die Zeit reicht; rote immer dabei; Abdeckung x von y', $redB === 'rot' && in_array($uB, $units, true) && in_array($uC, $units, true)
+            && !array_diff($learnedU, $units) && count($sun) === 6 && $cov['units'] === count(array_unique($units)) && $cov['of'] >= $cov['units'], implode(',', $units) . " · {$cov['units']} von {$cov['of']}");
         $cC = array_map('intval', array_column(Db::all("SELECT id FROM d3_nw_cards WHERE unit_id = ? AND status = 'aktiv' ORDER BY id", [$uC]), 'id'));
         Db::run("INSERT INTO d3_nw_answers (kind, ref_id, unit_id, result, context, day) VALUES ('c', ?, ?, 'richtig', 'sonntag', ?)", [$cC[0], $uC, today()]);
-        $sun2 = NwTests::buildSunday(today(), 20);
-        $posC = array_values(array_map(fn($x) => $x['id'], array_filter($sun2, fn($x) => $x['unit_id'] === $uC)));
-        self::check('NW Sonntagstest: Rotation – zuletzt im Sonntagstest gefragte Karte kommt nach hinten', $posC && end($posC) === $cC[0], implode(',', $posC));
+        $tomorrow = (new DateTimeImmutable(today()))->modify('+1 day')->format('Y-m-d');
+        $small = NwTests::buildSunday($tomorrow, count($learnedU) - 1);
+        $smallU = array_column($small, 'unit_id');
+        $old = (new DateTimeImmutable(today()))->modify('-15 days')->format('Y-m-d');
+        Db::run("UPDATE d3_nw_answers SET day = ? WHERE context = 'sonntag' AND ref_id = ? AND unit_id = ?", [$old, $cC[0], $uC]);
+        foreach (array_diff($learnedU, [$uB, $uC]) as $other) Db::run("INSERT INTO d3_nw_answers (kind, ref_id, unit_id, result, context, day) VALUES ('c', 0, ?, 'richtig', 'sonntag', ?)", [$other, today()]);
+        $again = array_column(NwTests::buildSunday($tomorrow, count($learnedU) - 1), 'unit_id');
+        self::check('NW Sonntagstest: Rotation bei wenig Zeit – rote immer, zuletzt gefragtes Unterkapitel wartet, nach 14 Tagen ist es wieder dran', count($learnedU) >= 3
+            && in_array($uB, $smallU, true) && !in_array($uC, $smallU, true) && in_array($uC, $again, true), implode(',', $smallU) . ' / ' . implode(',', $again));
 
         // Test durchspielen: Antworten, Abschluss, Reparaturliste
         $t = NwTests::startFree(5);
@@ -1096,6 +1109,14 @@ final class SelfTest
         $onFree = array_filter(array_merge($s3, $s1, $sw), fn($d) => NwPlan::isFree($d));
         self::check('NW 30-Tage-Simulation: nie an freien Tagen, R3 öfter als R1, nach „falsch“ mehr Wiederholungen', !$onFree && count($s3) > count($s1) && count($sw) > count($s3),
             count($s3) . ' / ' . count($s1) . ' / ' . count($sw) . ' Wiederholungen');
+
+        // Wissenslandkarte: Trend zur Vorwoche, Kapitel- und Fachwerte
+        $d10 = (new DateTimeImmutable(today()))->modify('-10 days')->format('Y-m-d');
+        Db::run("DELETE FROM d3_nw_answers WHERE unit_id = ?", [$uC]);
+        foreach ([[$d10, 'falsch'], [$d10, 'falsch'], [today(), 'richtig'], [today(), 'richtig']] as [$dd, $rr]) Db::run("INSERT INTO d3_nw_answers (kind, ref_id, unit_id, result, context, day) VALUES ('c', 0, ?, ?, 'wdh', ?)", [$uC, $rr, $dd]);
+        $km = NwCards::knowledgeMap();
+        $kc = array_values(array_filter($km['units'], fn($x) => $x['id'] === $uC))[0] ?? [];
+        self::check('NW Wissenslandkarte: Trend zur Vorwoche, Werte je Fach und Kapitel', ($kc['trend'] ?? null) === 100 && ($kc['pct'] ?? null) === 50 && $km['chapters'] && $km['subjects'], json_encode(['trend' => $kc['trend'] ?? null, 'pct' => $kc['pct'] ?? null]));
 
         // Test aus einem Kalenderblock starten (Sonntag) und fortsetzen
         $sid = (int)Db::value("SELECT id FROM d3_tms_sessions WHERE kind = 'nw_sonntag' AND status = 'geplant' ORDER BY day LIMIT 1");

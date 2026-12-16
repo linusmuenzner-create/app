@@ -110,30 +110,46 @@ final class NwTests
         return $out;
     }
 
-    /** Sonntag/final: gelernter Stoff; rote Unterkapitel immer dabei; Rotation: was in den letzten 14 Tagen im Sonntagstest war, kommt nach hinten */
+    /**
+     * Sonntag/final: alle gelernten Unterkapitel. Passt alles in die Zeit (1,5 min je Frage), kommt jedes Unterkapitel vor.
+     * Sonst: rote Unterkapitel immer, danach die, die am längsten nicht im Sonntagstest waren (spätestens alle 14 Tage), dann der Rest.
+     */
     public static function buildSunday(string $day, int $n, bool $final = false): array
     {
-        $map = NwCards::knowledgeMap();
-        $red = array_column(array_filter($map['units'], fn($u) => $u['ampel'] === 'rot'), 'id');
-        $asked = array_map('intval', array_column(Db::all("SELECT DISTINCT ref_id FROM d3_nw_answers WHERE kind = 'c' AND context IN ('sonntag','final') AND day >= ?",
-            [(new DateTimeImmutable($day))->modify('-' . self::ROTATION_DAYS . ' days')->format('Y-m-d')]), 'ref_id'));
-        $rows = Db::all("SELECT c.id, c.unit_id, c.relevance, c.last_at, c.lapses FROM d3_nw_cards c JOIN d3_nw_units u ON u.id = c.unit_id
+        $map = NwCards::knowledgeMap($day);
+        $red = array_map('intval', array_column(array_filter($map['units'], fn($u) => $u['ampel'] === 'rot'), 'id'));
+        $lastAsked = [];
+        foreach (Db::all("SELECT unit_id, MAX(day) d FROM d3_nw_answers WHERE context IN ('sonntag','final') AND day < ? GROUP BY unit_id", [$day]) as $x) $lastAsked[(int)$x['unit_id']] = $x['d'];
+        $limit = (new DateTimeImmutable($day))->modify('-' . self::ROTATION_DAYS . ' days')->format('Y-m-d');
+        $rows = Db::all("SELECT c.id, c.unit_id, c.relevance, c.last_at, c.lapses, u.sort FROM d3_nw_cards c JOIN d3_nw_units u ON u.id = c.unit_id
             WHERE c.status = 'aktiv' AND u.status IN ('teil','gelernt') AND u.active = 1 AND c.created_at <= ?", [$day . ' 23:59:59']);
-        $redItems = []; $rest = [];
-        foreach ($rows as $r) {
-            $it = self::cardItem($r) + ['rel' => (int)($r['relevance'] ?? 2), 'asked' => in_array((int)$r['id'], $asked, true), 'last' => $r['last_at']];
-            in_array((int)$r['unit_id'], $red, true) ? $redItems[] = $it : $rest[] = $it;
+        $byUnit = [];
+        foreach ($rows as $r) $byUnit[(int)$r['unit_id']][] = self::cardItem($r) + ['rel' => (int)($r['relevance'] ?? 2), 'last' => $r['last_at'], 'lapses' => (int)$r['lapses']];
+        // Übungsfragen als Ergänzung je Unterkapitel
+        foreach (Db::all("SELECT q.id, q.unit_id FROM d3_nw_questions q JOIN d3_nw_units u ON u.id = q.unit_id WHERE q.status = 'aktiv' AND u.status IN ('teil','gelernt') AND u.active = 1") as $q)
+            $byUnit[(int)$q['unit_id']][] = ['k' => 'q', 'id' => (int)$q['id'], 'unit_id' => (int)$q['unit_id'], 'rel' => 2, 'last' => null, 'lapses' => 0];
+        $rank = function (int $u) use ($red, $lastAsked, $limit): array {
+            $la = $lastAsked[$u] ?? null;
+            return [in_array($u, $red, true) ? 0 : ($la === null || $la <= $limit ? 1 : 2), (string)$la];
+        };
+        $ids = array_keys($byUnit);
+        usort($ids, fn($a, $b) => $rank($a) <=> $rank($b) ?: $a <=> $b);
+        $items = [];
+        foreach ($ids as $u) {
+            $list = $byUnit[$u];
+            usort($list, fn($a, $b) => $b['lapses'] <=> $a['lapses'] ?: ($a['k'] === 'c' ? 0 : 1) <=> ($b['k'] === 'c' ? 0 : 1) ?: strcmp((string)$a['last'], (string)$b['last']));
+            foreach ($list as $it) $items[] = $it;
         }
-        // rote Themen: höchstens die Hälfte des Tests, Rest nach Rotation, Relevanz, längster Pause
-        $sort = fn($a, $b) => $a['asked'] <=> $b['asked'] ?: $b['rel'] <=> $a['rel'] ?: strcmp((string)$a['last'], (string)$b['last']);
-        usort($redItems, $sort); usort($rest, $sort);
-        // rote Unterkapitel: jedes kommt vor (reihum gestreut), zusammen höchstens die Hälfte – beim großen Abschluss ohne Grenze
-        $out = self::spread($redItems, $final ? $n : max(1, intdiv($n, 2)), max(1, count(array_unique(array_column($redItems, 'unit_id')))));
-        // danach der übrige Stoff, je Unterkapitel gestreut, damit der ganze Stoff vorkommt
-        $out = array_merge($out, self::spread($rest, $n - count($out)));
-        // Übungsfragen (geprüft) ergänzen, falls Karten nicht reichen
-        if (count($out) < $n) foreach (Db::all("SELECT q.id, q.unit_id FROM d3_nw_questions q JOIN d3_nw_units u ON u.id = q.unit_id WHERE q.status = 'aktiv' AND u.status IN ('teil','gelernt') ORDER BY RAND() LIMIT " . ($n - count($out))) as $q) $out[] = ['k' => 'q', 'id' => (int)$q['id'], 'unit_id' => (int)$q['unit_id']];
-        return array_map(fn($it) => ['k' => $it['k'], 'id' => $it['id'], 'unit_id' => $it['unit_id'], 'pool' => in_array($it['unit_id'], $red, true) ? 'rot' : 'stoff'], array_slice($out, 0, $n));
+        // reihum je Unterkapitel: erst je eine Frage für jedes Unterkapitel (in obiger Reihenfolge), dann die zweite usw.
+        $out = self::spread($items, $n, count(array_intersect($ids, $red)));
+        return array_map(fn($it) => ['k' => $it['k'], 'id' => $it['id'], 'unit_id' => $it['unit_id'], 'pool' => in_array($it['unit_id'], $red, true) ? 'rot' : 'stoff'], $out);
+    }
+
+    /** Abdeckung: x von y gelernten Unterkapiteln kommen im Test vor */
+    public static function coverage(array $items): array
+    {
+        $learned = (int)Db::value("SELECT COUNT(*) FROM d3_nw_units WHERE status IN ('teil','gelernt') AND active = 1 AND learn = 1");
+        return ['units' => count(array_unique(array_map(fn($i) => (int)$i['unit_id'], $items))), 'of' => $learned];
     }
 
     public static function get(int $id): array
@@ -160,6 +176,7 @@ final class NwTests
         }
         return ['id' => (int)$t['id'], 'type' => $t['type'], 'day' => $t['day'], 'session_id' => $t['session_id'] !== null ? (int)$t['session_id'] : null, 'status' => $t['status'],
             'items' => $out, 'answered' => count($ans), 'total' => count($out), 'result' => $res['summary'] ?? null,
+            'coverage' => in_array($t['type'], ['sonntag', 'final'], true) ? self::coverage($items) : null,
             'minutes' => $t['session_id'] ? (int)Db::value('SELECT minutes FROM d3_tms_sessions WHERE id = ?', [$t['session_id']]) : (int)round(count($out) * self::MIN_PER_ITEM)];
     }
 
@@ -199,7 +216,7 @@ final class NwTests
             $r = $it['answer']['result'] ?? null;
             if ($r === null) continue;
             $u = (int)Db::value($it['k'] === 'q' ? 'SELECT unit_id FROM d3_nw_questions WHERE id = ?' : 'SELECT unit_id FROM d3_nw_cards WHERE id = ?', [$it['id']]);
-            $per[$u][] = $r;
+            $per[$u][] = ['result' => $r, 'kind' => $it['k']];
         }
         $all = array_merge([], ...array_values($per ?: [[]]));
         $sum = NwCards::score($all);

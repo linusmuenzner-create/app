@@ -62,3 +62,11 @@ nie Gesundheitsdaten. Ohne Zustimmung werden Fotos gespeichert, aber nicht geles
 Fotos liegen in `private/uploads/nw/` (außerhalb des Webverzeichnisses, per `.htaccess` gesperrt).
 Nicht abgeschlossene Uploads werden nach 7 Tagen gelöscht. Was nach der Analyse mit den Fotos passiert,
 stellst du unter „Fotos behalten“ ein.
+
+## Nachtrag Update 10, Version 2 (16.12.2026)
+
+- Foto-Limit pro Upload: längstes Unterkapitel (Bio 7.4, S. 243–267 = 25 Seiten) + 3 = **28 Fotos**.
+- 119 Unterkapitel in 45 Lerntagen: im Schnitt knapp 3 Unterkapitel pro Tag. Pro Unterkapitel braucht die Analyse etwa 5–6 Anfragen
+  (davon 1–2 an Flash zum Prüfen). Das sind etwa 15–18 Anfragen pro Tag, davon 3–6 an Flash.
+  Mit Flash bei etwa 20 Anfragen pro Tag ist das knapp: an Tagen mit vielen kleinen Unterkapiteln wartet die Prüfung teils bis zum nächsten Morgen (9 Uhr).
+  Die Karten erscheinen dann einen Tag später; der Plan läuft trotzdem weiter.
