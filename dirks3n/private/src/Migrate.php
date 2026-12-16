@@ -8,9 +8,9 @@ declare(strict_types=1);
  */
 final class Migrate
 {
-    public const LATEST = 11;
+    public const LATEST = 12;
     /** Name der Sicherung vor dem jeweils neuesten Umbau */
-    private const BACKUP_LABEL = [7 => 'vor-lernumbau', 8 => 'vor-lernumbau', 11 => 'vor-lernphase-nw'];
+    private const BACKUP_LABEL = [7 => 'vor-lernumbau', 8 => 'vor-lernumbau', 11 => 'vor-lernphase-nw', 12 => 'vor-nw-analyse'];
     private static bool $checked = false;
 
     public const SQL_NUTRITION = "CREATE TABLE IF NOT EXISTS d3_nutrition (
@@ -254,6 +254,19 @@ final class Migrate
                 NwPlan::seedFreeDays();
                 Settings::set('nw_enabled', true);
                 TmsPlan::markDirty('Update 11: Lernphase Naturwissenschaft');
+                break;
+            case 12: // Update 11, Teil f–k: Foto-Analyse, Karten, Übungsfragen, Wiederholung nach Relevanz, Tests
+                self::runCreates('update12.sql');
+                self::addColumn('d3_nw_uploads', 'step', "VARCHAR(12) NOT NULL DEFAULT ''");
+                self::addColumn('d3_nw_uploads', 'attempts', 'TINYINT NOT NULL DEFAULT 0');
+                self::addColumn('d3_nw_uploads', 'next_try', 'DATETIME NULL');
+                self::addColumn('d3_nw_uploads', 'analysis_json', 'MEDIUMTEXT NULL');
+                self::addColumn('d3_nw_units', 'coverage', 'TINYINT NULL');
+                self::addColumn('d3_nw_units', 'analysed_at', 'DATETIME NULL');
+                self::addColumn('d3_nw_goals', 'source', "VARCHAR(20) NOT NULL DEFAULT 'foto'");
+                self::addColumn('d3_nw_tests', 'session_id', 'INT UNSIGNED NULL');
+                self::addColumn('d3_nw_tests', 'status', "VARCHAR(10) NOT NULL DEFAULT 'offen'");
+                self::addColumn('d3_nw_tests', 'items_json', 'MEDIUMTEXT NULL');
                 break;
         }
     }

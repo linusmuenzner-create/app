@@ -35,7 +35,7 @@ try {
     if ($method !== 'GET') {
         Auth::requireCsrf();
     }
-    if (in_array($action, ['coach_send', 'goal_chat', 'decide', 'ai_test', 'event_save', 'refresh', 'backup_create', 'selftest', 'tms_home', 'tms_regenerate', 'tms_checkin', 'tms_quiz_finish', 'tms_session_skip', 'tms_move_undo', 'nw', 'nw_import', 'nw_regenerate', 'nw_settings', 'nw_free_day', 'nw_upload_finish', 'nw_upload_page'], true)) {
+    if (in_array($action, ['coach_send', 'goal_chat', 'decide', 'ai_test', 'event_save', 'refresh', 'backup_create', 'selftest', 'tms_home', 'tms_regenerate', 'tms_checkin', 'tms_quiz_finish', 'tms_session_skip', 'tms_move_undo', 'nw', 'nw_import', 'nw_regenerate', 'nw_settings', 'nw_free_day', 'nw_upload_finish', 'nw_upload_page', 'nw_upload_confirm', 'nw_analyse_retry', 'nw_recheck', 'nw_korpus'], true)) {
         @set_time_limit(120); // KI-Anfragen können bei Überlastung länger dauern (falls der Server es erlaubt)
     }
     $post = function () use ($method): array {
@@ -742,7 +742,13 @@ try {
         // ---------------------------------------------------------- Update 11: Lernphase Naturwissenschaft
         case 'nw':
             try { TmsPlan::ensureFresh(); } catch (Throwable $e) { app_log('Lernphase neu verteilen: ' . $e->getMessage()); }
-            Http::json(NwPlan::overview() + ['today_sessions' => TmsPlan::day(today()), 'tomorrow_sessions' => TmsPlan::day(now()->modify('+1 day')->format('Y-m-d'))]);
+            $extra = [];
+            if (class_exists('NwAnalysis') && NwAnalysis::available()) {
+                $rm = (array)Settings::get('nw_relmap', []);
+                $extra = ['day_status' => NwTests::dayStatus(today()), 'cards' => NwCards::counts(), 'relmap_pending' => empty($rm['answered']) && !empty($rm['last']) ? $rm['last'] : null,
+                    'analysing' => (int)Db::value("SELECT COUNT(*) FROM d3_nw_uploads WHERE status = 'analyse'"), 'map' => NwCards::knowledgeMap()['counts']];
+            }
+            Http::json(NwPlan::overview() + $extra + ['today_sessions' => TmsPlan::day(today()), 'tomorrow_sessions' => TmsPlan::day(now()->modify('+1 day')->format('Y-m-d'))]);
         case 'nw_units':
             Http::json(['units' => NwPlan::units(false), 'subjects' => NwPlan::subjects(), 'chapters' => Db::all('SELECT * FROM d3_nw_chapters ORDER BY subject_id, sort')]);
         case 'nw_import':
@@ -803,6 +809,77 @@ try {
         case 'nw_upload_confirm':
             $b = $post();
             Http::json(NwUpload::confirm((int)($b['id'] ?? 0), !empty($b['accept_incomplete'])));
+
+        // Update 11 (f–k): Analyse, Karten, Wiederholung, Tests, Wissenskarte
+        case 'nw_unit':
+            Http::json(NwCards::unitDetail((int)($_GET['id'] ?? 0)));
+
+        case 'nw_analyse_retry':
+            $b = $post();
+            Http::json(NwAnalysis::retry((int)($b['upload_id'] ?? 0)));
+
+        case 'nw_relmap':
+            $b = $post();
+            Http::json(NwAnalysis::confirmRelevanceMap(!empty($b['ok'])));
+
+        case 'nw_cards':
+            Http::json(NwCards::list(['status' => (string)($_GET['status'] ?? ''), 'subject_id' => (int)($_GET['subject'] ?? 0), 'relevance' => (int)($_GET['rel'] ?? 0)]));
+
+        case 'nw_card_save':
+            $b = $post();
+            Http::json(NwCards::save((int)($b['id'] ?? 0), $b));
+
+        case 'nw_card_delete':
+            $b = $post();
+            NwCards::delete((int)($b['id'] ?? 0));
+            Http::json(['ok' => true]);
+
+        case 'nw_report':
+            $b = $post();
+            NwCards::report((string)($b['kind'] ?? 'c'), (int)($b['id'] ?? 0), (string)($b['note'] ?? ''));
+            Http::json(['ok' => true]);
+
+        case 'nw_release':
+            $b = $post();
+            NwCards::release((string)($b['kind'] ?? 'c'), (int)($b['id'] ?? 0));
+            Http::json(['ok' => true]);
+
+        case 'nw_recheck':
+            $b = $post();
+            Http::json(NwCards::recheck((string)($b['kind'] ?? 'c'), (int)($b['id'] ?? 0)));
+
+        case 'nw_review':
+            Http::json(['cards' => NwCards::due(min(50, max(1, (int)($_GET['n'] ?? 20))), ['subject_id' => (int)($_GET['subject'] ?? 0), 'relevance' => (int)($_GET['rel'] ?? 0)]),
+                'counts' => NwCards::counts(), 'subjects' => array_map(fn($x) => ['id' => (int)$x['id'], 'name' => $x['name']], NwPlan::subjects())]);
+
+        case 'nw_answer':
+            $b = $post();
+            Http::json(NwCards::answer((string)($b['kind'] ?? 'c'), (int)($b['id'] ?? 0), (string)($b['result'] ?? '')));
+
+        case 'nw_test_start':
+            $b = $post();
+            Http::json(!empty($b['session_id']) ? NwTests::start((int)$b['session_id']) : NwTests::startFree((int)($b['n'] ?? 10)));
+
+        case 'nw_test':
+            Http::json(NwTests::get((int)($_GET['id'] ?? 0)));
+
+        case 'nw_test_answer':
+            $b = $post();
+            Http::json(NwTests::answer((int)($b['id'] ?? 0), (int)($b['i'] ?? -1), $b));
+
+        case 'nw_test_finish':
+            $b = $post();
+            Http::json(NwTests::finish((int)($b['id'] ?? 0), isset($b['used_min']) ? (int)$b['used_min'] : null));
+
+        case 'nw_map':
+            Http::json(NwCards::knowledgeMap() + ['tests' => array_map(fn($t) => ['id' => (int)$t['id'], 'type' => $t['type'], 'day' => $t['day']],
+                Db::all("SELECT id, type, day FROM d3_nw_tests WHERE status = 'fertig' AND type IN ('sonntag','final','abschluss20') ORDER BY id DESC LIMIT 10"))]);
+
+        case 'nw_korpus':
+            $b = $post();
+            require_once D3_PRIVATE . '/tests/NwKorpus.php';
+            @set_time_limit(120);
+            Http::json(NwKorpus::run(!empty($b['live'])));
 
         case 'nw_page_image':
             $f = NwUpload::imagePath((int)($_GET['id'] ?? 0));

@@ -191,6 +191,15 @@ function d3_run_cron(string $job): string
         } catch (Throwable $e) {
             $log[] = 'Lernphase-Foto-Fehler: ' . $e->getMessage();
         }
+        // Analyse der bestätigten Seiten (Lernziele, Inhalte, Karten, Prüfung)
+        if (class_exists('NwAnalysis') && NwAnalysis::available() && $timeLeft() > 25) {
+            try {
+                $na = NwAnalysis::process(min(60.0, $timeLeft() - 10));
+                if ($na['steps'] || $na['note']) $log[] = "Lernphase-Analyse: {$na['steps']} Schritte" . ($na['note'] ? " ({$na['note']})" : '');
+            } catch (Throwable $e) {
+                $log[] = 'Lernphase-Analyse-Fehler: ' . $e->getMessage();
+            }
+        }
     }
 
     // 6) Gewohnheiten: automatisch abhaken + Erinnerungen

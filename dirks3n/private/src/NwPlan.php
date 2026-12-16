@@ -413,6 +413,8 @@ final class NwPlan
         $full = $done >= $u['page_to'];
         Db::run('UPDATE d3_nw_units SET pages_done_to = ?, status = ?, learned_at = IF(? = 1, COALESCE(learned_at, NOW()), learned_at) WHERE id = ?', [$done, $full ? 'gelernt' : ($done >= $u['page_from'] ? 'teil' : 'offen'), (int)$full, $uid]);
         if (isset($ref['plan_id'])) Db::run("UPDATE d3_nw_plan SET status = 'erledigt' WHERE id = ?", [(int)$ref['plan_id']]);
+        // gelernt erst, wenn auch alle Lernziele eine bestandene Abfrage haben (Teil g)
+        $unitStatus = class_exists('NwCards') && Aggregator::hasTable('d3_nw_cards') ? NwCards::refreshUnit($uid) : ($full ? 'gelernt' : 'teil');
         // Kalibrierung: echte Minuten je Aufwandsseite (ab 3 Blöcken)
         $eff = (float)($ref['effort'] ?? 0);
         if ($eff > 0 && $upTo >= $pt) {
@@ -426,7 +428,7 @@ final class NwPlan
                 Settings::set('nw_mpp_cal', ['mpp' => round(max(2.0, min(10.0, $med)), 2), 'n' => count($samples), 'at' => today()]);
             }
         }
-        return ['read_to' => $upTo, 'pages' => max(0, $upTo - $pf + 1), 'unit_status' => $full ? 'gelernt' : 'teil', 'replan' => !$full];
+        return ['read_to' => $upTo, 'pages' => max(0, $upTo - $pf + 1), 'unit_status' => $unitStatus, 'replan' => !$full];
     }
 
     /** Kompaktmodus für ein Unterkapitel (nur nach deiner Bestätigung, nur Relevanz 1 empfohlen) */

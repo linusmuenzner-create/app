@@ -1,0 +1,18 @@
+{
+  "about": "Testsammlung Lernphase NW: Biologie-Buch S. 10 und 11 (Kapitel 2 Die menschliche Zelle, Unterkapitel 2.1 Die ersten Zellen). Fotos von dir, 16.12.2026.",
+  "photos": [
+    {"file": "bio_s10.jpg", "page": 10, "note": "Seitenzahl 10 oben links gut lesbar; rechts angeschnitten S. 11"},
+    {"file": "bio_s11.jpg", "page": 11, "note": "Seitenzahl auf dem Foto nicht zu sehen (nur die Relevanz-Punkte oben rechts) – die App darf hier unlesbar melden und nach der Seite fragen"}
+  ],
+  "page_from": 10,
+  "page_to": 11,
+  "relevance": 3,
+  "relevance_text": "Hohe Relevanz",
+  "goals": [
+    "Die Endosymbiontentheorie zu erläutern.",
+    "Die wichtigsten Unterschiede zwischen eukaryotischen und prokaryotischen Zellen zu benennen.",
+    "Zu verstehen, was die Kennzeichen von Lebewesen sind und weshalb Viren diese nicht erfüllen."
+  ],
+  "operators": ["erläutern", "benennen", "verstehen"],
+  "min_cards_per_goal": 3
+}

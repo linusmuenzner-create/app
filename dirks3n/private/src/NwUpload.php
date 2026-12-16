@@ -129,6 +129,7 @@ final class NwUpload
         $name = bin2hex(random_bytes(8)) . '.jpg';
         $path = self::dir($id) . '/' . $name;
         if (function_exists('imagecreatefromstring') && ($im = @imagecreatefromstring($raw))) {
+            $im = self::upright($im, $raw);
             $w = imagesx($im); $h = imagesy($im);
             if (max($w, $h) > 2000) { $f = 2000 / max($w, $h); $im2 = imagescale($im, (int)round($w * $f), (int)round($h * $f), IMG_BICUBIC); imagedestroy($im); $im = $im2; }
             $q = PhotoCheck::quality($im);
@@ -173,6 +174,16 @@ final class NwUpload
         if (!$p || $p['file'] === '') return null;
         $f = self::dir((int)$p['upload_id']) . '/' . basename((string)$p['file']);
         return is_file($f) ? $f : null;
+    }
+
+    /** Alle Fotos eines Uploads löschen (Einstellung „Fotos nach der Analyse löschen“) */
+    public static function deleteFiles(int $id): int
+    {
+        $n = 0;
+        foreach (Db::all("SELECT file FROM d3_nw_pages WHERE upload_id = ? AND file <> ''", [$id]) as $p) { self::unlinkFile($id, (string)$p['file']); $n++; }
+        Db::run("UPDATE d3_nw_pages SET file = '' WHERE upload_id = ?", [$id]);
+        @rmdir(self::dir() . '/' . $id);
+        return $n;
     }
 
     private static function unlinkFile(int $upload, string $file): void
@@ -271,10 +282,28 @@ final class NwUpload
         return ['ok' => true, 'pages' => $out];
     }
 
+    /**
+     * Handyfotos sind oft "quer gespeichert" und tragen nur einen Drehhinweis (EXIF Orientation).
+     * Beim Neukodieren geht der Hinweis verloren – deshalb hier vorher richtig drehen.
+     */
+    public static function upright($im, string $raw)
+    {
+        if (!function_exists('exif_read_data') || strncmp($raw, "\xFF\xD8", 2) !== 0) return $im;
+        $exif = @exif_read_data('data://image/jpeg;base64,' . base64_encode($raw));
+        $o = (int)($exif['Orientation'] ?? 1);
+        $angle = [3 => 180, 6 => -90, 8 => 90][$o] ?? 0;
+        if ($angle === 0) return $im;
+        $r = imagerotate($im, $angle, 0);
+        if ($r === false) return $im;
+        imagedestroy($im);
+        return $r;
+    }
+
     /** Für das Seitenzahl-Lesen reicht eine kleine Kopie (spart Tokens) */
     private static function small(string $file): string
     {
         if (!function_exists('imagecreatefromjpeg') || !($im = @imagecreatefromjpeg($file))) return (string)file_get_contents($file);
+        $im = self::upright($im, (string)@file_get_contents($file));
         $w = imagesx($im); $h = imagesy($im);
         if (max($w, $h) > 1200) { $f = 1200 / max($w, $h); $im2 = imagescale($im, (int)round($w * $f), (int)round($h * $f), IMG_BICUBIC); imagedestroy($im); $im = $im2; }
         ob_start(); imagejpeg($im, null, 80); imagedestroy($im);
@@ -339,6 +368,7 @@ final class NwUpload
         if (in_array($status, ['lesen', 'pruefen'], true)) $status = $c['pending'] ? 'lesen' : ($c['complete'] && !$c['foreign'] && !$c['duplicates'] ? 'bereit' : 'pruefen');
         $prog = $c['expected'] ? (int)round(100 * $c['found'] / $c['expected']) : 0;
         Db::run('UPDATE d3_nw_uploads SET check_json = ?, status = ?, progress = ? WHERE id = ?', [json_encode($c, JSON_UNESCAPED_UNICODE), $status, min(100, $prog), $id]);
+        if ($status === 'bereit' && $r['status'] !== 'bereit' && class_exists('NwAnalysis') && NwAnalysis::available()) NwAnalysis::queue($id);
         if ($status === 'bereit' && $r['status'] !== 'bereit' && class_exists('Notify') && PHP_SAPI === 'cli') {
             $u = self::get($id)['unit'];
             Notify::add('lernen', 'Seiten vollständig', 'Alle Seiten von „' . ($u['title'] ?? 'Unterkapitel') . '“ sind da.', '#/lernen/nw/upload/' . ($u['id'] ?? ''));
@@ -358,6 +388,10 @@ final class NwUpload
             foreach ($g['pages'] as $p) if (in_array($p['status'], ['fremd', 'doppelt'], true)) { self::unlinkFile($id, (string)Db::value('SELECT file FROM d3_nw_pages WHERE id = ?', [$p['id']])); Db::run("UPDATE d3_nw_pages SET file = '' WHERE id = ?", [$p['id']]); }
         }
         Db::run("UPDATE d3_nw_uploads SET status = 'bereit', confirmed = ? WHERE id = ?", [$acceptIncomplete && !$c['complete'] ? 1 : 0, $id]);
+        if (class_exists('NwAnalysis') && NwAnalysis::available()) {
+            NwAnalysis::queue($id);
+            try { NwAnalysis::process(20.0, $id); } catch (Throwable $e) { app_log('NW-Analyse sofort: ' . $e->getMessage()); }
+        }
         return self::get($id);
     }
 

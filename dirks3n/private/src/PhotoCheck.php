@@ -112,6 +112,7 @@ final class PhotoCheck
         }
         $im = @imagecreatefromstring($raw);
         if (!$im) throw new InvalidArgumentException('Foto ' . ($n + 1) . ' lässt sich nicht öffnen.');
+        $im = NwUpload::upright($im, $raw);   // Handyfotos: Drehhinweis vor dem Neukodieren anwenden
         $w = imagesx($im);
         $h = imagesy($im);
         $max = 2000;
