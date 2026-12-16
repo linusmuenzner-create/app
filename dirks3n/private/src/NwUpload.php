@@ -50,9 +50,9 @@ final class NwUpload
         $from = $from !== null ? max($u['page_from'], $from) : $u['page_from'];
         $to = $to !== null ? min($u['page_to'], $to) : $u['page_to'];
         if ($to < $from) throw new InvalidArgumentException('Ungültiger Seitenbereich.');
-        $open = Db::one("SELECT id FROM d3_nw_uploads WHERE status IN ('offen','lesen','pruefen') AND units_json = ? AND expected_from = ? AND expected_to = ? ORDER BY id DESC LIMIT 1",
+        $open = Db::one("SELECT id FROM d3_nw_uploads WHERE status IN ('offen','lesen','pruefen','bereit','analyse','fertig') AND units_json = ? AND expected_from = ? AND expected_to = ? ORDER BY id DESC LIMIT 1",
             [json_encode([$unitId]), $from, $to]);
-        if ($open) return self::get((int)$open['id']);
+        if ($open) return self::get((int)$open['id']);   // laufender oder fertiger Upload derselben Seiten wird wieder angezeigt, kein neuer
         Db::run('INSERT INTO d3_nw_uploads (day, units_json, expected_from, expected_to) VALUES (?,?,?,?)', [today(), json_encode([$unitId]), $from, $to]);
         return self::get((int)Db::pdo()->lastInsertId());
     }

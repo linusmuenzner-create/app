@@ -16,6 +16,10 @@
     if (sub === 'einstellungen') return renderSettings();
     if (sub === 'import') return renderImport();
     if (sub === 'upload') return renderUpload(Number(args[2]) || 0, args[3] || '');
+    if (sub === 'unit') return renderUnit(Number(args[2]) || 0);
+    if (sub === 'wiederholen') return renderReview();
+    if (sub === 'test') return renderTest(args);
+    if (sub === 'wissen') return renderMap();
     return renderHome();
   }
 
@@ -29,15 +33,21 @@
     const started = today() >= s.start;
     const todaySess = (d.today_sessions || []).filter((x) => x.kind.startsWith('nw_'));
     const nextDay = Object.keys(d.plan).filter((x) => x >= today()).sort()[0];
-    const goals = '';
+    const cc = d.cards || null;
+    const goals = d.day_status && d.day_status.learn_day ? `<div class="nw-sep"></div>${dayChecklist(d.day_status)}` : '';
     $app.innerHTML = `${topbar()}${nav('#/lernen')}
       <header class="header fade-in"><div><div class="eyebrow">Lernphase Naturwissenschaft · bis ${esc(fmtDay(s.end, { day: 'numeric', month: 'long' }))}</div><h1>Lernen<span class="accent">.</span></h1></div></header>
       ${warn ? `<section class="card fade-in">${warn}</section>` : ''}
+      ${relmapCard(d.relmap_pending)}
       ${d.relevance_unknown ? `<div class="card fade-in nw-hint"><span class="small">Bei ${d.relevance_unknown} Kapiteln ist die Relevanz noch unbekannt. Die Foto-Analyse liest sie vom Kapitelauftakt; bis dahin rechnet der Plan mit „mittel“. <a href="#/lernen/nw/plan">Selbst festlegen</a></span></div>` : ''}
       <section class="card fade-in"><div class="card-head"><div class="card-title">${ico('book', 'sm')}${started ? 'Heute' : 'Erster Lerntag ' + esc(fmtDay(s.start))}</div>${todaySess.length ? `<span class="tag">${todaySess.reduce((a, x) => a + x.minutes, 0)} min</span>` : ''}</div>
         ${todaySess.length ? todaySess.map((x) => D.sessRow(x)).join('') : started ? `<p class="small secondary" style="margin:0">${dayNote(today(), d)}</p>` : ''}
         ${!started && d.plan[s.start] ? planDay(s.start, d.plan[s.start]) : ''}
         ${started && !todaySess.length && nextDay ? `<div class="small secondary" style="margin-top:8px">Nächster Lerntag: ${esc(fmtDay(nextDay))}</div>${planDay(nextDay, d.plan[nextDay])}` : ''}${goals}</section>
+      ${cc ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('refresh', 'sm')}Wiederholen</div>${d.analysing ? `<span class="tag">${d.analysing} Analyse läuft</span>` : ''}</div>
+        <div class="nw-stats"><div><b class="num">${cc.due}</b><span>Karten fällig</span></div><div><b class="num">${cc.cards}</b><span>aktive Karten</span></div>
+          <div><b class="num">${d.map ? d.map.rot : 0}</b><span>Unterkapitel rot</span></div><div><b class="num">${cc.reported}</b><span>gemeldet, pausiert</span></div></div>
+        <div class="row" style="gap:8px;margin-top:12px"><a class="btn ${cc.due ? 'primary' : 'ghost'} grow" href="#/lernen/nw/wiederholen">${ico('refresh', 'sm')}Wiederholen</a><a class="btn ghost grow" href="#/lernen/nw/wissen">${ico('chart', 'sm')}Wissenskarte</a></div></section>` : ''}
       <section class="card fade-in"><div class="card-title" style="margin-bottom:10px">${ico('chart', 'sm')}Fortschritt</div>
         <div class="nw-bar" aria-label="Seiten gelernt"><span style="width:${pct(p.pages_done, p.pages_total)}%"></span></div>
         <div class="nw-stats">
@@ -51,6 +61,7 @@
       <section class="card fade-in"><div class="card-head"><div class="card-title">${ico('calendar', 'sm')}Die nächsten Tage</div><a class="linkbtn" href="#/lernen/nw/plan">Ganzer Plan</a></div>
         ${Object.keys(d.plan).filter((x) => x > today()).sort().slice(0, 4).map((x) => planDay(x, d.plan[x], true)).join('') || '<p class="small muted">Nichts geplant.</p>'}</section>
       <div class="row" style="gap:8px;margin-top:10px"><a class="btn ghost grow" href="#/lernen/nw/einstellungen">${ico('settings', 'sm')}Einstellungen & freie Tage</a><a class="btn ghost grow" href="#/lernen/nw/import">${ico('upload', 'sm')}Lernplan-Import</a></div>`;
+    bindRelmap(renderHome);
   }
 
   function dayNote(day, d) {
@@ -63,7 +74,7 @@
   function planDay(day, rows, withDay) {
     const total = rows.reduce((a, r) => a + r.est_min, 0);
     return `<div class="nw-day">${withDay ? `<div class="nw-dh"><b>${esc(fmtDay(day))}</b><span class="small muted">${rows.length} Unterkapitel · ca. ${total} min + Test</span></div>` : ''}
-      ${rows.map((r) => `<div class="nw-row ${r.status === 'erledigt' ? 'done' : ''}"><span class="grow"><span class="small muted">${esc(r.subject)} · Kap. ${esc(r.chapter_nr)}</span><br>${esc(r.title)}${r.part_of > 1 ? ` <span class="small muted">(Teil ${r.part_no}/${r.part_of})</span>` : ''}</span>
+      ${rows.map((r) => `<div class="nw-row ${r.status === 'erledigt' ? 'done' : ''}"><span class="grow"><span class="small muted">${esc(r.subject)} · Kap. ${esc(r.chapter_nr)}</span><br><a href="#/lernen/nw/unit/${r.unit_id}" class="nw-ulink">${esc(r.title)}</a>${r.part_of > 1 ? ` <span class="small muted">(Teil ${r.part_no}/${r.part_of})</span>` : ''}</span>
         <span class="small secondary num">S. ${r.page_from}–${r.page_to}<br>${r.est_min} min</span>${day <= today() ? `<a class="iconbtn" href="#/lernen/nw/upload/${r.unit_id}/${r.page_from}-${r.page_to}" aria-label="Seiten fotografieren">${ico('camera', 'sm')}</a>` : ''}</div>`).join('')}</div>`;
   }
 
@@ -175,7 +186,9 @@
       <section class="card"><div class="card-title" style="margin-bottom:6px">${ico('lock', 'sm')}Fotos und Datenschutz</div>
         <p class="small" style="margin:0 0 8px">Im kostenlosen Gemini-Tarif kann Google die gesendeten Inhalte zur Verbesserung seiner Produkte nutzen. Deine Buchseiten gingen dann dorthin. Ohne dein Einverständnis bleibt die Foto-Analyse aus; die Alternative wäre ein bezahlter Tarif.</p>
         <label class="toggle-row"><span>Ich akzeptiere das für meine Buchseiten</span><input type="checkbox" id="ftOk" ${s.free_tier_ok ? 'checked' : ''}></label>
-        <label class="field" style="margin-top:8px"><span>Originalfotos nach der Analyse</span><select id="keep">${[['bis_pruefung', 'nach Analyse und Prüfung löschen (empfohlen)'], ['immer', 'behalten (für eine spätere Neu-Analyse)']].map(([k, l]) => `<option value="${k}" ${s.keep_photos === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></section>`;
+        <label class="field" style="margin-top:8px"><span>Originalfotos nach der Analyse</span><select id="keep">${[['bis_pruefung', 'nach Analyse und Prüfung löschen (empfohlen)'], ['immer', 'behalten (für eine spätere Neu-Analyse)']].map(([k, l]) => `<option value="${k}" ${s.keep_photos === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></section>
+      ${d.cards ? korpusCard(d.korpus_last) : ''}`;
+    bindKorpus();
     $app.querySelectorAll('[data-opt]').forEach((c) => c.addEventListener('change', async () => { try { await post('nw_free_day', { day: c.dataset.opt, free: c.checked }); toast(c.checked ? 'Frei' : 'Lerntag'); } catch (e) { toast(e.message, 6000); c.checked = !c.checked; } }));
     $app.querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', async () => { if (!confirm('Freien Tag entfernen? Der Tag wird wieder ein Lerntag.')) return; try { await post('nw_free_day', { day: b.dataset.rm, free: false }); renderSettings(); } catch (e) { toast(e.message, 6000); } }));
     document.getElementById('fdAdd').addEventListener('submit', async (e) => { e.preventDefault(); const fd = new FormData(e.target); try { await post('nw_free_day', { day: fd.get('day'), free: true, reason: fd.get('reason') }); toast('Freier Tag eingetragen – der Plan wird angepasst'); renderSettings(); } catch (ex) { toast(ex.message, 6000); } });
@@ -240,7 +253,7 @@
     const gemNote = !gem.consent ? `Die Seitenzahlen liest Gemini (kostenloser Tarif). Dafür fehlt noch deine Zustimmung: <a href="#/lernen/nw/einstellungen">Einstellungen</a>. Fotos werden trotzdem schon gespeichert.`
       : !gem.configured ? 'Kein Gemini-Schlüssel in config.php – Seitenzahlen bitte von Hand eintragen.'
       : gem.reason ? `${esc(gem.reason)}. Die Fotos warten und werden automatisch gelesen.` : '';
-    const done = g.status === 'bereit';
+    const done = ['bereit', 'analyse', 'fertig'].includes(g.status);
     $app.innerHTML = `${topbar()}${nav('#/lernen')}<a class="backlink" href="#/lernen">${ico('prev', 'sm')}Lernen</a>
       <header class="header" style="margin-top:4px"><div><div class="eyebrow">${esc(g.unit ? g.unit.subject + ' · Kap. ' + g.unit.chapter : '')}</div><h1>${esc(g.unit ? g.unit.title : 'Fotos')}</h1></div></header>
       <section class="card fade-in"><div class="card-head"><div class="card-title">${ico('camera', 'sm')}Seiten ${g.expected_from}–${g.expected_to}</div><span class="tag">${g.pages.length} von ${g.expected} Fotos</span></div>
@@ -298,8 +311,9 @@
     if (c.duplicates.length) items.push(`<li>${c.duplicates.length} Seite(n) doppelt (Foto ${c.duplicates.map((x) => x.seq).join(', ')}). Doppelte werden nicht ausgewertet.</li>`);
     if (c.foreign.length) items.push(`<li>Fremde Seite(n): ${c.foreign.map((x) => 'S. ' + x.page).join(', ')} – gehören nicht zu S. ${g.expected_from}–${g.expected_to} und werden nicht ausgewertet.</li>`);
     if (!c.order_ok) items.push('<li class="muted">Die Fotos kamen nicht in Seitenreihenfolge – kein Problem, sie werden nach Seitenzahl sortiert.</li>');
-    if (g.status === 'bereit') return `<section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${ico('check', 'sm')}Seiten vollständig${g.confirmed ? ' (von dir bestätigt)' : ''}</div>
-      ${items.length ? `<ul class="small">${items.join('')}</ul>` : ''}<p class="small secondary" style="margin:0">Alle ${c.found} Seiten sind da. Als Nächstes liest die Analyse daraus die Lernziele und erstellt die Karten.</p></section>`;
+    if (['bereit', 'analyse', 'fertig'].includes(g.status)) return `<section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${ico('check', 'sm')}Seiten vollständig${g.confirmed ? ' (von dir bestätigt)' : ''}</div>
+      ${items.length ? `<ul class="small">${items.join('')}</ul>` : ''}<p class="small secondary" style="margin:0 0 10px">${g.status === 'fertig' ? 'Die Analyse ist fertig: Lernziele, Karten und Übungsfragen stehen bereit.' : `${c.found} Seiten sind da. Jetzt liest die Analyse die Lernziele und erstellt die Karten – das läuft im Hintergrund, du kannst die App schließen.`}</p>
+      ${g.unit ? `<a class="btn primary block" href="#/lernen/nw/unit/${g.unit.id}">${ico('list', 'sm')}Zum Unterkapitel: Lernziele und Karten</a>` : ''}</section>`;
     return `<section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${ico('list', 'sm')}Seitenprüfung: ${c.found} von ${c.expected}</div>
       <ul class="small">${items.join('') || '<li>Alles da.</li>'}</ul>
       <div class="row" style="gap:8px;flex-wrap:wrap">${c.complete ? `<button class="btn primary grow" id="nwConfirm" data-incomplete="0">${ico('check', 'sm')}Seiten bestätigen</button>` : `<button class="btn ghost grow" id="nwConfirm" data-incomplete="1">Ohne fehlende Seiten weitermachen</button>`}</div></section>`;
@@ -335,6 +349,306 @@
       } catch (e) { q.state = 'fehler'; q.msg = e.message; }
     }
     drawUpload(cur, queue);
+  }
+
+  // ================================================================== Update 11 f–k
+  const CTYPE = { frage: 'Frage', begriff: 'Begriff', luecke: 'Lückentext', prozess: 'Ablauf', formel: 'Formel', nachbau: 'NACHBAU' };
+  const AMP = { gruen: 'grün', gelb: 'gelb', rot: 'rot', grau: 'noch offen' };
+  const ampDot = (a) => `<span class="nw-amp ${esc(a)}" aria-hidden="true"></span>`;
+  const RES = { richtig: 'richtig', unsicher: 'richtig, aber unsicher', falsch: 'falsch' };
+
+  /** Tages-Checkliste: Seiten hochgeladen, Lernziele abgefragt, Abschlusstest */
+  function dayChecklist(ds) {
+    if (!ds || !ds.learn_day) return '';
+    const st = ds.steps;
+    const row = (ok, text) => `<li class="${ok ? 'ok' : ''}">${ico(ok ? 'check' : 'clock', 'sm')}<span>${text}</span></li>`;
+    return `<ul class="nw-check">${row(st.pages, `Seiten hochgeladen (${ds.uploaded} von ${ds.units} Unterkapiteln)`)}
+      ${row(st.goals, ds.goals ? `Lernziele abgefragt (${Math.min(ds.goals_asked, ds.goals)} von ${ds.goals})` : 'Lernziele abgefragt (kommen nach der Foto-Analyse)')}
+      ${row(st.test, '20-Minuten-Abschlusstest beendet')}</ul>
+      <p class="small ${ds.done ? '' : 'secondary'}" style="margin:6px 0 0">${ds.done ? '<b>Lerntag geschafft.</b>' : 'Der Tag zählt als geschafft, wenn alle drei Punkte erledigt sind.'}</p>`;
+  }
+
+  function relmapCard(m) {
+    if (!m) return '';
+    return `<section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${ico('info', 'sm')}Relevanz einmal bestätigen</div>
+      <p class="small" style="margin:0 0 6px">Auf dem Kapitelauftakt stand: <b>${esc(m.text || '–')}</b>${m.dots ? ` (${m.dots} Punkte)` : ''}. Die App hat das als <b>${esc(REL[m.value] || '?')}</b> gelesen.</p>
+      <p class="small secondary" style="margin:0 0 10px">Stimmt diese Zuordnung (3 Punkte / „hohe Relevanz“ = hoch, 2 = mittel, 1 = niedrig)? Danach fragt die App nicht mehr.</p>
+      <div class="row" style="gap:8px"><button class="btn primary grow" data-relmap="1">${ico('check', 'sm')}Ja, stimmt</button><button class="btn ghost grow" data-relmap="0">Nein</button></div></section>`;
+  }
+  function bindRelmap(after) {
+    $app.querySelectorAll('[data-relmap]').forEach((b) => b.addEventListener('click', async () => {
+      const ok = b.dataset.relmap === '1';
+      try { await post('nw_relmap', { ok }); toast(ok ? 'Bestätigt' : 'Gemerkt – lege die Relevanz im Plan selbst fest'); after(); } catch (e) { toast(e.message, 5000); }
+    }));
+  }
+
+  // ------------------------------------------------------------------ Unterkapitel: Lernziele, Karten, Übungsfragen
+  async function renderUnit(id) {
+    $app.innerHTML = topbar() + nav('#/lernen') + '<div class="skeleton" style="height:200px"></div>';
+    let d;
+    try { d = await api('nw_unit', { params: { id } }); } catch (e) { $app.innerHTML = `${topbar()}${nav('#/lernen')}<div class="card"><p>${esc(e.message)}</p></div>`; return; }
+    const u = d.unit; const a = d.analysis;
+    const passed = d.goals.filter((g) => g.passed).length;
+    const anaCard = !d.upload ? `<section class="card fade-in"><p class="small secondary" style="margin:0 0 10px">Noch keine Fotos. Lernziele und Karten entstehen aus den Fotos deiner Buchseiten.</p>
+        <a class="btn primary block" href="#/lernen/nw/upload/${u.id}/${u.page_from}-${u.page_to}">${ico('camera', 'sm')}Seiten fotografieren</a></section>`
+      : a && a.status === 'analyse' ? `<section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${ico('clock', 'sm')}Analyse läuft: ${esc(a.step_name)}</div>
+        <p class="small secondary" style="margin:0 0 8px">${a.next_try ? `Nächster Versuch ${esc(a.next_try.slice(11, 16))} Uhr. ` : ''}${esc(a.note || 'Läuft im Hintergrund – du kannst die App schließen.')}</p>
+        <button class="btn ghost" id="uReload">${ico('refresh', 'sm')}Aktualisieren</button></section>`
+      : a && a.status === 'fehler' ? `<section class="card fade-in"><div class="card-title nw-bad" style="margin-bottom:6px">${ico('warn', 'sm')}Analyse abgebrochen</div>
+        <p class="small" style="margin:0 0 8px">${esc(a.note || 'Unbekannter Fehler')}</p><button class="btn primary" id="uRetry">${ico('refresh', 'sm')}Erneut versuchen</button></section>`
+      : a && a.status !== 'fertig' ? `<section class="card fade-in"><p class="small secondary" style="margin:0 0 8px">Die Fotos sind noch nicht vollständig bestätigt.</p><a class="btn ghost block" href="#/lernen/nw/upload/${u.id}/${u.page_from}-${u.page_to}">${ico('camera', 'sm')}Zu den Fotos</a></section>` : '';
+    $app.innerHTML = `${topbar()}${nav('#/lernen')}<a class="backlink" href="#/lernen">${ico('prev', 'sm')}Lernen</a>
+      <header class="header" style="margin-top:4px"><div><div class="eyebrow">${esc(u.subject)} · Kap. ${esc(u.chapter_nr)} · S. ${u.page_from}–${u.page_to} · Relevanz ${esc(REL[u.relevance] || 'unbekannt')}</div><h1 style="font-size:26px">${esc(u.title)}</h1></div></header>
+      ${anaCard}
+      ${!d.relmap.answered && d.relmap.last ? relmapCard(d.relmap.last) : ''}
+      <section class="card fade-in"><div class="card-head"><div class="card-title">${ico('target', 'sm')}Lernziele</div><span class="tag">${passed} von ${d.goals.length} abgefragt</span></div>
+        ${d.goals.length ? `<ul class="nw-goals">${d.goals.map((g) => `<li class="${g.passed ? 'ok' : ''}">${ico(g.passed ? 'check' : 'target', 'sm')}<span class="grow">${esc(g.text)}<br><span class="small muted">Operator: ${esc(g.operator || '–')}${g.page ? ' · S. ' + g.page : ''} · ${g.cards} Karten${g.questions ? ` · ${g.questions} Übungsfragen` : ''}</span></span></li>`).join('')}</ul>
+          <p class="small secondary" style="margin:8px 0 0">Das Unterkapitel gilt erst als gelernt, wenn jedes Lernziel mindestens einmal richtig abgefragt wurde. Status jetzt: <b>${esc(u.status)}</b>.</p>` : '<p class="small muted" style="margin:0">Noch keine Lernziele erfasst.</p>'}
+        ${d.coverage !== null ? `<p class="small muted" style="margin:6px 0 0">Abdeckung laut Lückenprüfung: ca. ${d.coverage} % (Schätzung der KI) · ${d.items} erfasste Inhalte</p>` : ''}</section>
+      <section class="card fade-in"><div class="card-head"><div class="card-title">${ico('list', 'sm')}Karten</div><span class="tag">${d.cards.length}</span></div>
+        ${d.cards.length ? d.cards.map(cardRow).join('') : '<p class="small muted" style="margin:0">Noch keine Karten.</p>'}</section>
+      ${d.questions.length ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('list', 'sm')}Übungsfragen</div><span class="tag">${d.questions.length}</span></div>
+        <p class="small secondary" style="margin:0 0 8px">${esc(d.mc_label)}. Fünf Antworten, genau eine richtig. Eine Frage wird erst benutzt, wenn die zweite Prüfung dieselbe Lösung findet. Sie zählt nie für Prozent- oder Rang-Aussagen.</p>
+        ${d.questions.map(qRow).join('')}</section>` : ''}`;
+    const re = () => renderUnit(id);
+    bindRelmap(re);
+    const rl = document.getElementById('uReload'); if (rl) rl.onclick = re;
+    const rt = document.getElementById('uRetry');
+    if (rt) rt.onclick = async () => { const stop = spin(rt, 'Startet …'); try { await post('nw_analyse_retry', { upload_id: d.upload.id }); re(); } catch (e) { toast(e.message, 6000); stop(); } };
+    bindItemActions(re);
+  }
+
+  function cardRow(c) {
+    const st = c.status === 'gemeldet' ? `<span class="tag nw-bad">gemeldet${c.note ? ': ' + esc(c.note) : ''} – pausiert</span>` : '';
+    return `<div class="nw-card ${c.status}"><div class="small muted">${esc(CTYPE[c.type] || c.type)}${c.goal ? ' · Lernziel: ' + esc(c.goal) : ''}${c.page ? ' · S. ' + c.page : ''}${c.edited ? ' · von dir bearbeitet' : ''}</div>
+      <div><b>${esc(c.front)}</b></div><div class="secondary">${esc(c.back)}</div>
+      ${c.source ? `<div class="small muted nw-src">Quelle: „${esc(c.source)}“</div>` : ''}${st}
+      <div class="row nw-acts">${c.status === 'gemeldet' ? `<button class="btn ghost sm" data-recheck="c:${c.id}">Prüfen lassen</button><button class="btn ghost sm" data-release="c:${c.id}">Freigeben</button>` : `<button class="btn ghost sm" data-report="c:${c.id}">Melden</button>`}
+        <button class="btn ghost sm" data-edit="${c.id}">Bearbeiten</button><button class="iconbtn" data-cdel="${c.id}" aria-label="Karte löschen">${ico('trash', 'sm')}</button></div></div>`;
+  }
+
+  function qRow(q) {
+    const st = q.status === 'aktiv' ? '' : q.status === 'gemeldet' ? `<span class="tag nw-bad">gemeldet${q.note ? ': ' + esc(q.note) : ''}</span>` : `<span class="tag">pausiert – ${q.checked === 'falsch' ? 'Prüfung fand eine andere Lösung' : 'noch nicht geprüft'}</span>`;
+    return `<div class="nw-card ${q.status}"><div class="small muted">${esc(q.label)}${q.page ? ' · S. ' + esc(q.page) : ''}</div><div><b>${esc(q.stem)}</b></div>
+      <ol class="nw-opts" type="A">${(q.options || []).map((o, i) => `<li class="${i === q.correct ? 'right' : ''}">${esc(o)}${i === q.correct ? ' <span class="small">(richtig)</span>' : ''}</li>`).join('')}</ol>
+      ${q.explanation ? `<div class="small secondary">${esc(q.explanation)}</div>` : ''}${st}
+      <div class="row nw-acts">${q.status !== 'aktiv' ? `<button class="btn ghost sm" data-recheck="q:${q.id}">Prüfen lassen</button>` : `<button class="btn ghost sm" data-report="q:${q.id}">Melden</button>`}
+        ${q.status === 'gemeldet' && q.checked === 'ok' ? `<button class="btn ghost sm" data-release="q:${q.id}">Freigeben</button>` : ''}</div></div>`;
+  }
+
+  function bindItemActions(after) {
+    const kv = (s) => { const [k, i] = s.split(':'); return { kind: k, id: Number(i) }; };
+    $app.querySelectorAll('[data-report]').forEach((b) => b.addEventListener('click', async () => {
+      const note = prompt('Was stimmt nicht? (kurz, optional)', '');
+      if (note === null) return;
+      try { await post('nw_report', { ...kv(b.dataset.report), note }); toast('Gemeldet – pausiert, bis sie geprüft ist'); after(); } catch (e) { toast(e.message, 5000); }
+    }));
+    $app.querySelectorAll('[data-release]').forEach((b) => b.addEventListener('click', async () => {
+      try { await post('nw_release', kv(b.dataset.release)); toast('Wieder aktiv'); after(); } catch (e) { toast(e.message, 5000); }
+    }));
+    $app.querySelectorAll('[data-recheck]').forEach((b) => b.addEventListener('click', async () => {
+      const stop = spin(b, 'Prüft …');
+      try { const r = await post('nw_recheck', kv(b.dataset.recheck)); toast(r.ok ? 'Geprüft: stimmt – wieder aktiv' : 'Geprüft: ' + (r.reason || 'stimmt nicht') + ' – bitte bearbeiten oder löschen', 7000); after(); } catch (e) { toast(e.message, 6000); stop(); }
+    }));
+    $app.querySelectorAll('[data-cdel]').forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm('Diese Karte löschen? Sie taucht dann in keiner Wiederholung mehr auf.')) return;
+      try { await post('nw_card_delete', { id: Number(b.dataset.cdel) }); toast('Gelöscht'); after(); } catch (e) { toast(e.message, 5000); }
+    }));
+    $app.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', async () => {
+      let c;
+      try { c = await api('nw_card', { params: { id: Number(b.dataset.edit) } }); } catch (e) { toast(e.message); return; }
+      sheet(`<h3 style="margin:4px 0 10px">Karte bearbeiten</h3><form id="ceF">
+        <label class="field"><span>Vorderseite</span><textarea name="front" rows="3" required>${esc(c.front)}</textarea></label>
+        <label class="field"><span>Rückseite</span><textarea name="back" rows="4" required>${esc(c.back)}</textarea></label>
+        <p class="small muted" style="margin:0 0 10px">Eine bearbeitete Karte gilt als geprüft und ist sofort wieder aktiv.</p>
+        <div class="row" style="gap:8px"><button type="button" class="btn ghost grow" data-close>Abbrechen</button><button class="btn primary grow">Speichern</button></div></form>`, (el) => {
+        el.querySelector('#ceF').addEventListener('submit', async (e) => {
+          e.preventDefault(); const fd = new FormData(e.target);
+          try { await post('nw_card_save', { id: c.id, front: fd.get('front'), back: fd.get('back') }); closeSheet(); toast('Gespeichert'); after(); } catch (ex) { toast(ex.message, 5000); }
+        });
+      });
+    }));
+  }
+
+  // ------------------------------------------------------------------ Wiederholen (Spaced Repetition)
+  async function renderReview(filter) {
+    filter = filter || { subject: 0, rel: 0 };
+    $app.innerHTML = topbar() + nav('#/lernen') + '<div class="skeleton" style="height:240px"></div>';
+    const d = await api('nw_review', { params: { subject: filter.subject, rel: filter.rel, n: 30 } });
+    const queue = d.cards.slice();
+    let done = 0; let wrong = 0;
+    const chips = (k, list) => list.map(([v, l]) => `<button data-f="${k}:${v}" aria-pressed="${filter[k] === v}">${esc(l)}</button>`).join('');
+    const head = `${topbar()}${nav('#/lernen')}<a class="backlink" href="#/lernen">${ico('prev', 'sm')}Lernen</a>
+      <header class="header" style="margin-top:4px"><div><div class="eyebrow">${d.counts.due} fällig · ${d.counts.cards} aktive Karten${d.counts.reported ? ` · ${d.counts.reported} gemeldet` : ''}</div><h1>Wiederholen<span class="accent">.</span></h1></div></header>
+      <div class="chipsrow">${chips('subject', [[0, 'Alle Fächer'], ...d.subjects.map((s) => [s.id, s.name])])}</div>
+      <div class="chipsrow">${chips('rel', [[0, 'Jede Relevanz'], [3, 'hoch'], [2, 'mittel'], [1, 'niedrig']])}</div>`;
+    const bindF = () => $app.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => { const [k, v] = b.dataset.f.split(':'); renderReview({ ...filter, [k]: Number(v) }); }));
+    const draw = () => {
+      const c = queue[0];
+      if (!c) {
+        $app.innerHTML = `${head}<section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${ico('check', 'sm')}${done ? 'Fertig für jetzt' : 'Nichts fällig'}</div>
+          <p class="small secondary" style="margin:0">${done ? `${done} Karten wiederholt, ${wrong} davon falsch. Falsche Karten kommen morgen wieder.` : 'Gerade ist keine Karte fällig. Neue Karten entstehen nach der Foto-Analyse.'}</p></section>
+          <a class="btn ghost block" href="#/lernen/nw/wissen">${ico('chart', 'sm')}Wissenskarte ansehen</a>`;
+        bindF(); return;
+      }
+      $app.innerHTML = `${head}<div class="small muted" style="margin:0 2px 6px">${esc(c.unit || '')} · ${esc(CTYPE[c.type] || c.type)} · Relevanz ${esc(REL[c.relevance] || '')} · Stufe ${c.stage}${c.page ? ' · S. ' + c.page : ''}</div>
+        <div class="fc-wrap"><div class="fc" id="fc" role="button" tabindex="0" aria-label="Karte umdrehen"><div class="face"><small>${c.goal ? 'Lernziel' : 'Inhalt'}</small><div>${esc(c.front)}</div></div><div class="face back"><div>${esc(c.back)}</div></div></div></div>
+        <div id="rate">${rateRow(false)}</div>
+        <div class="row" style="justify-content:space-between;margin-top:8px"><span class="small muted">${queue.length} in dieser Runde</span><button class="linkbtn" id="rvRep">Karte melden</button></div>`;
+      bindF();
+      const fc = document.getElementById('fc');
+      const flip = () => { fc.classList.add('flip'); document.getElementById('rate').innerHTML = rateRow(true); bindRate(); };
+      fc.addEventListener('click', flip);
+      fc.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); } });
+      const bindRate = () => document.querySelectorAll('[data-rate]').forEach((b) => b.addEventListener('click', async () => {
+        const r = b.dataset.rate;
+        try { await post('nw_answer', { kind: 'c', id: c.id, result: r }); } catch (e) { toast(e.message, 5000); return; }
+        done++; if (r === 'falsch') wrong++;
+        queue.shift(); draw();
+      }));
+      document.getElementById('rvRep').onclick = async () => {
+        const note = prompt('Was stimmt an dieser Karte nicht? (optional)', '');
+        if (note === null) return;
+        try { await post('nw_report', { kind: 'c', id: c.id, note }); toast('Gemeldet – pausiert, bis sie geprüft ist'); queue.shift(); draw(); } catch (e) { toast(e.message, 5000); }
+      };
+    };
+    draw();
+  }
+  function rateRow(open) {
+    if (!open) return '<p class="small secondary" style="text-align:center;margin:0">Erst selbst antworten, dann die Karte antippen.</p>';
+    return `<div class="nw-rate"><button class="btn ghost" data-rate="falsch">Falsch</button><button class="btn ghost" data-rate="unsicher">Richtig, aber unsicher</button><button class="btn primary" data-rate="richtig">Richtig</button></div>`;
+  }
+
+  // ------------------------------------------------------------------ Tests: 20 Minuten, Sonntag, Abschluss
+  const TEST_NAME = { abschluss20: '20-Minuten-Abschlusstest', sonntag: 'Sonntagstest', final: 'Großer Abschlusstest', frei: 'Kurztest' };
+  async function renderTest(args) {
+    $app.innerHTML = topbar() + '<div class="skeleton" style="height:240px"></div>';
+    let t;
+    try {
+      if (args[2] === 't') t = await api('nw_test', { params: { id: Number(args[3]) } });
+      else {
+        t = await post('nw_test_start', args[2] === 'frei' ? { n: 10 } : { session_id: Number(args[2]) });
+        history.replaceState(null, '', '#/lernen/nw/test/t/' + t.id);
+      }
+    } catch (e) { $app.innerHTML = `${topbar()}<a class="backlink" href="#/lernen">${ico('prev', 'sm')}Lernen</a><div class="card"><p>${esc(e.message)}</p></div>`; return; }
+    if (t.status === 'fertig') return drawResult(t);
+    if (!t.items.length) {
+      $app.innerHTML = `${topbar()}<a class="backlink" href="#/lernen">${ico('prev', 'sm')}Lernen</a><section class="card"><div class="card-title" style="margin-bottom:6px">${ico('info', 'sm')}Noch nichts abzufragen</div>
+        <p class="small secondary" style="margin:0 0 10px">Es gibt noch keine Karten. Sie entstehen, sobald die Fotos der Seiten analysiert sind.</p><button class="btn ghost" id="tFin">Test trotzdem abschließen</button></section>`;
+      document.getElementById('tFin').onclick = async () => { try { drawResult(await post('nw_test_finish', { id: t.id, used_min: 0 })); } catch (e) { toast(e.message); } };
+      return;
+    }
+    const key = 'd3-nwtest-' + t.id;
+    let started; try { started = Number(localStorage.getItem(key)) || 0; if (!started) { started = Date.now(); localStorage.setItem(key, String(started)); } } catch (e) { started = Date.now(); }
+    let iv = null;
+    const draw = () => {
+      const it = t.items.find((x) => !x.answer);
+      if (!it) return finish(true);
+      const nr = t.items.indexOf(it) + 1;
+      $app.innerHTML = `${topbar()}<a class="backlink" href="#/lernen">${ico('prev', 'sm')}Lernen</a>
+        <header class="header" style="margin-top:4px"><div><div class="eyebrow">${esc(TEST_NAME[t.type] || 'Test')} · ${t.minutes} min</div><h1 style="font-size:24px">Frage ${nr} von ${t.total}</h1></div><div class="nw-clock num" id="tClock"></div></header>
+        <div class="nw-bar" style="margin-bottom:10px"><span style="width:${pct(t.answered, t.total)}%"></span></div>
+        <div class="small muted" style="margin:0 2px 6px">${esc(it.unit || '')}${it.page ? ' · S. ' + esc(it.page) : ''}</div>
+        ${it.k === 'q' ? `<section class="card"><div class="small muted" style="margin-bottom:4px">${esc(it.label)}</div><div style="font-size:17px;margin-bottom:10px"><b>${esc(it.stem)}</b></div>
+            <div class="nw-mc">${it.options.map((o, i) => `<button class="btn ghost" data-opt="${i}"><b>${'ABCDE'[i]}</b> ${esc(o)}</button>`).join('')}</div>
+            <label class="toggle-row" style="margin-top:10px"><span>Ich bin mir unsicher</span><input type="checkbox" class="switch" id="tUns"></label></section>`
+          : `<div class="fc-wrap"><div class="fc" id="fc" role="button" tabindex="0" aria-label="Karte umdrehen"><div class="face"><small>${it.goal ? 'Lernziel' : 'Inhalt'}</small><div>${esc(it.front)}</div></div><div class="face back"><div>${esc(it.back)}</div></div></div></div><div id="rate">${rateRow(false)}</div>`}
+        <button class="btn ghost block" id="tStop" style="margin-top:14px">${ico('check', 'sm')}Test jetzt beenden</button>`;
+      tick(); clearInterval(iv); iv = setInterval(tick, 1000);
+      const send = async (body) => { try { t = await post('nw_test_answer', { id: t.id, i: it.i, ...body }); } catch (e) { toast(e.message, 5000); return null; } return t; };
+      if (it.k === 'q') {
+        $app.querySelectorAll('[data-opt]').forEach((b) => b.addEventListener('click', async () => {
+          const r = await send({ option: Number(b.dataset.opt), unsure: document.getElementById('tUns').checked });
+          if (!r) return;
+          const a = r.items.find((x) => x.i === it.i);
+          $app.querySelectorAll('[data-opt]').forEach((x) => { x.disabled = true; const i = Number(x.dataset.opt); if (i === a.correct) x.classList.add('nw-right'); else if (i === a.answer.option) x.classList.add('nw-wrong'); });
+          const box = document.createElement('div'); box.className = 'card';
+          box.innerHTML = `<p style="margin:0 0 6px"><b>${a.answer.result === 'falsch' ? 'Leider falsch.' : a.answer.result === 'unsicher' ? 'Richtig – als unsicher vermerkt.' : 'Richtig.'}</b></p>${a.explanation ? `<p class="small secondary" style="margin:0 0 10px">${esc(a.explanation)}</p>` : ''}<button class="btn primary block" id="tNext">Weiter</button>`;
+          $app.querySelector('.nw-mc').closest('.card').after(box);
+          document.getElementById('tNext').onclick = draw;
+          try { box.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { /* alt */ }
+        }));
+      } else {
+        const fc = document.getElementById('fc');
+        const flip = () => { fc.classList.add('flip'); document.getElementById('rate').innerHTML = rateRow(true); $app.querySelectorAll('[data-rate]').forEach((b) => b.addEventListener('click', async () => { if (await send({ result: b.dataset.rate })) draw(); })); };
+        fc.addEventListener('click', flip);
+        fc.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); } });
+      }
+      document.getElementById('tStop').onclick = () => finish(false);
+    };
+    const tick = () => {
+      const el = document.getElementById('tClock'); if (!el) { clearInterval(iv); return; }
+      const left = t.minutes * 60 - Math.round((Date.now() - started) / 1000);
+      el.textContent = (left < 0 ? '+' : '') + mmss(Math.abs(left));
+      el.classList.toggle('over', left < 0);
+    };
+    const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const finish = async (all) => {
+      if (!all && !confirm(`Test beenden? ${t.total - t.answered} Fragen bleiben unbeantwortet und zählen nicht.`)) return;
+      clearInterval(iv);
+      try {
+        const r = await post('nw_test_finish', { id: t.id, used_min: Math.max(1, Math.round((Date.now() - started) / 60000)) });
+        try { localStorage.removeItem(key); } catch (e) { /* privat */ }
+        drawResult(r);
+      } catch (e) { toast(e.message, 6000); }
+    };
+    draw();
+  }
+
+  function drawResult(t) {
+    const r = t.result || { n: 0 };
+    $app.innerHTML = `${topbar()}<a class="backlink" href="#/lernen">${ico('prev', 'sm')}Lernen</a>
+      <header class="header" style="margin-top:4px"><div><div class="eyebrow">${esc(TEST_NAME[t.type] || 'Test')} · ${esc(fmtDay(t.day, { weekday: 'short', day: 'numeric', month: 'long' }))}</div><h1>Ergebnis<span class="accent">.</span></h1></div></header>
+      <section class="card fade-in"><div class="nw-score">${ampDot(r.ampel || 'grau')}<b class="num">${r.pct ?? '–'}${r.pct !== null && r.pct !== undefined ? ' %' : ''}</b><span class="small secondary">${esc(AMP[r.ampel] || '')}</span></div>
+        <div class="nw-stats"><div><b class="num">${r.richtig || 0}</b><span>richtig</span></div><div><b class="num">${r.unsicher || 0}</b><span>richtig, aber unsicher</span></div><div><b class="num">${r.falsch || 0}</b><span>falsch</span></div><div><b class="num">${r.skipped || 0}</b><span>nicht beantwortet</span></div></div>
+        <p class="small muted" style="margin:10px 0 0">Wertung: richtig = 1, unsicher = 0,5. Ab 85 % grün, ab 60 % gelb, darunter rot. Nur deine eigenen Karten und Übungsfragen – keine Aussage über TMS-Prozentränge.</p></section>
+      ${(r.units || []).length ? `<section class="card fade-in"><div class="card-title" style="margin-bottom:8px">${ico('chart', 'sm')}Je Unterkapitel</div>
+        ${r.units.map((u) => `<a class="nw-row" href="#/lernen/nw/unit/${u.id}">${ampDot(u.ampel)}<span class="grow">${esc(u.title)}<br><span class="small muted">S. ${u.page_from}–${u.page_to} · ${u.richtig} richtig, ${u.unsicher} unsicher, ${u.falsch} falsch</span></span><span class="num">${u.pct} %</span></a>`).join('')}</section>` : ''}
+      ${(r.repair || []).length ? `<section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${ico('refresh', 'sm')}Reparaturliste</div>
+        <p class="small secondary" style="margin:0 0 6px">Diese Unterkapitel noch einmal durchgehen; ihre Karten kommen in den nächsten Tagen bevorzugt.</p>
+        <ul class="small">${r.repair.map((u) => `<li>${esc(u.title)} (S. ${u.page_from}–${u.page_to})</li>`).join('')}</ul></section>` : ''}
+      ${(r.wrong || []).length ? `<section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${ico('x', 'sm')}Falsch beantwortet</div>
+        <ul class="small">${r.wrong.map((w) => `<li>${esc(w.text)} <span class="muted">· ${esc(w.unit || '')}</span></li>`).join('')}</ul></section>` : ''}
+      <div class="row" style="gap:8px;margin-top:10px"><a class="btn ghost grow" href="#/lernen/nw/wissen">${ico('chart', 'sm')}Wissenskarte</a><a class="btn primary grow" href="#/lernen">Fertig</a></div>`;
+  }
+
+  // ------------------------------------------------------------------ Wissenskarte
+  async function renderMap() {
+    $app.innerHTML = topbar() + nav('#/lernen') + '<div class="skeleton" style="height:240px"></div>';
+    const d = await api('nw_map');
+    const c = d.counts;
+    const bySub = {};
+    d.units.forEach((u) => { (bySub[u.subject] = bySub[u.subject] || []).push(u); });
+    $app.innerHTML = `${topbar()}${nav('#/lernen')}<a class="backlink" href="#/lernen">${ico('prev', 'sm')}Lernen</a>
+      <header class="header" style="margin-top:4px"><div><div class="eyebrow">Lernphase Naturwissenschaft</div><h1>Wissenskarte<span class="accent">.</span></h1></div></header>
+      <section class="card fade-in"><div class="nw-stats">
+        <div><b class="num">${c.gruen}</b><span>${ampDot('gruen')} grün (ab ${d.thresholds[0]} %)</span></div><div><b class="num">${c.gelb}</b><span>${ampDot('gelb')} gelb (ab ${d.thresholds[1]} %)</span></div>
+        <div><b class="num">${c.rot}</b><span>${ampDot('rot')} rot</span></div><div><b class="num">${d.unsure_total}</b><span>richtig, aber unsicher</span></div></div>
+        <p class="small muted" style="margin:10px 0 0">Grundlage: die letzten 12 Antworten je Unterkapitel. „Unsicher“ wird getrennt gezählt und halb gewertet.${c.grau ? ` ${c.grau} gelernte Unterkapitel sind noch ohne Abfrage.` : ''}</p></section>
+      ${d.repair.length ? `<section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${ico('refresh', 'sm')}Reparaturliste</div>
+        ${d.repair.map((u) => `<a class="nw-row" href="#/lernen/nw/unit/${u.id}">${ampDot('rot')}<span class="grow">${esc(u.title)}<br><span class="small muted">${esc(u.subject)} · S. ${u.page_from}–${u.page_to} · Relevanz ${esc(REL[u.relevance] || '?')}</span></span><span class="num">${u.pct} %</span></a>`).join('')}</section>` : ''}
+      ${Object.keys(bySub).map((s) => `<section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${esc(s)}</div>
+        ${bySub[s].map((u) => `<a class="nw-row" href="#/lernen/nw/unit/${u.id}">${ampDot(u.ampel)}<span class="grow">${esc(u.title)}<br><span class="small muted">Kap. ${esc(u.chapter)} · ${u.n ? `${u.richtig} richtig, ${u.unsicher} unsicher, ${u.falsch} falsch` : 'noch nicht abgefragt'}</span></span><span class="num">${u.pct !== null ? u.pct + ' %' : '–'}</span></a>`).join('')}</section>`).join('') || '<section class="card"><p class="small muted" style="margin:0">Noch nichts gelernt oder abgefragt.</p></section>'}
+      ${d.tests.length ? `<section class="card fade-in"><div class="card-title" style="margin-bottom:6px">${ico('clock', 'sm')}Letzte Tests</div>
+        ${d.tests.map((x) => `<a class="nw-row" href="#/lernen/nw/test/t/${x.id}"><span class="grow">${esc(TEST_NAME[x.type] || x.type)}</span><span class="small secondary">${esc(fmtDay(x.day))}</span></a>`).join('')}</section>` : ''}
+      <a class="btn ghost block" href="#/lernen/nw/test/frei">${ico('target', 'sm')}Kurztest mit 10 Fragen</a>`;
+  }
+
+  // ------------------------------------------------------------------ Genauigkeitstest (Korpus)
+  function korpusCard(last) {
+    const row = (c) => `<li class="${c.ok ? '' : 'nw-bad'}">${c.ok ? 'OK' : 'FEHLT'} – ${esc(c.name)}${c.detail !== undefined && c.detail !== '' ? ` <span class="muted">(${esc(typeof c.detail === 'string' ? c.detail : JSON.stringify(c.detail))})</span>` : ''}</li>`;
+    return `<section class="card" id="korpusCard"><div class="card-title" style="margin-bottom:6px">${ico('shield', 'sm')}Genauigkeitstest der Foto-Analyse</div>
+      <p class="small secondary" style="margin:0 0 8px">Schickt zwei echte Testfotos (Bio-Buch S. 10 und 11) durch die komplette Analyse und vergleicht mit den bekannten richtigen Antworten (Seitenzahl, 3 Lernziele wörtlich, Operatoren, Relevanz, mindestens 3 Karten je Lernziel). Danach wird alles zurückgesetzt. Kostet etwa 5 Gemini-Anfragen.</p>
+      ${last ? `<p class="small" style="margin:0 0 4px"><b>Letzter Lauf ${esc(last.at || '')}: ${last.passed} von ${last.total} bestanden</b>${last.endpoint_test ? ' <span class="muted">(Test-Schnittstelle, nicht das echte Gemini)</span>' : ''}</p><ul class="small" style="margin:0 0 8px">${(last.checks || []).map(row).join('')}</ul>` : ''}
+      <button class="btn ghost" id="korpusRun">${ico('refresh', 'sm')}Test jetzt laufen lassen</button></section>`;
+  }
+  function bindKorpus() {
+    const b = document.getElementById('korpusRun'); if (!b) return;
+    b.onclick = async () => {
+      if (!confirm('Den Genauigkeitstest jetzt laufen lassen? Er braucht etwa 5 Gemini-Anfragen vom Tageslimit.')) return;
+      const stop = spin(b, 'Läuft – bis zu 2 Minuten …');
+      try { const r = await post('nw_korpus', { live: true }); document.getElementById('korpusCard').outerHTML = korpusCard(r); bindKorpus(); toast(`${r.passed} von ${r.total} bestanden`); } catch (e) { toast(e.message, 7000); stop(); }
+    };
   }
 
   D.learnNw = render;

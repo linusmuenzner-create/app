@@ -331,6 +331,18 @@ final class NwAnalysis
         return null;
     }
 
+    /** Lückentext aus einem Satz: das längste Fachwort wird ausgeblendet (nichts erfunden) */
+    public static function cloze(string $text): ?string
+    {
+        preg_match_all('/[\p{L}][\p{L}\-]{5,}/u', $text, $m);
+        if (!$m[0]) return null;
+        $words = $m[0];
+        usort($words, fn($a, $b) => mb_strlen($b) <=> mb_strlen($a));
+        $w = $words[0];
+        $pos = mb_strpos($text, $w);
+        return mb_substr($text, 0, $pos) . '_____' . mb_substr($text, $pos + mb_strlen($w));
+    }
+
     private static function goalNumberMap(int $unitId): array
     {
         $m = [];
@@ -436,10 +448,16 @@ final class NwAnalysis
             foreach ($mine as $i) {
                 $txt = (string)Db::value('SELECT text FROM d3_nw_items WHERE id = ?', [$i['id']]);
                 $cands[] = ['front' => 'Zum Lernziel „' . mb_substr($g['text'], 0, 80) . '“: Was steht im Buch auf S. ' . ($i['page'] ?? '?') . '? (' . mb_substr($txt, 0, 40) . ' …)', 'back' => $txt, 'item' => (int)$i['id'], 'page' => $i['page'], 'source' => $i['source']];
+                if ($gap = self::cloze($txt)) $cands[] = ['front' => 'Lückentext (S. ' . ($i['page'] ?? '?') . '): ' . $gap, 'back' => $txt, 'type' => 'luecke', 'item' => (int)$i['id'], 'page' => $i['page'], 'source' => $i['source']];
+                $src = trim((string)$i['source']);
+                if (mb_strlen($src) > 30 && NwImport::norm($src) !== NwImport::norm($txt)) {
+                    $half = mb_substr($src, 0, (int)(mb_strlen($src) / 2));
+                    $cands[] = ['front' => 'Ergänze den Satz aus dem Buch (S. ' . ($i['page'] ?? '?') . '): „' . preg_replace('/\s+\S*$/u', '', $half) . ' …“', 'back' => $src, 'item' => (int)$i['id'], 'page' => $i['page'], 'source' => $src];
+                }
             }
             foreach ($cands as $c) {
                 if ($have >= 3) break;
-                if (NwCards::add($unitId, ['goal_id' => (int)$g['id'], 'item_id' => $c['item'] ?? null, 'ctype' => 'frage', 'front' => $c['front'], 'back' => $c['back'], 'source' => $c['source'] ?? '', 'page' => $c['page'] ?? $g['page'], 'relevance' => $rel]) === true) { $have++; $cards++; }
+                if (NwCards::add($unitId, ['goal_id' => (int)$g['id'], 'item_id' => $c['item'] ?? null, 'ctype' => $c['type'] ?? 'frage', 'front' => $c['front'], 'back' => $c['back'], 'source' => $c['source'] ?? '', 'page' => $c['page'] ?? $g['page'], 'relevance' => $rel]) === true) { $have++; $cards++; }
             }
         }
         foreach ((array)($d['fragen'] ?? []) as $q) {

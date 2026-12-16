@@ -89,12 +89,13 @@ final class NwCards
             'lapses' => (int)$c['lapses'], 'unsure' => (int)$c['unsure'], 'last' => $c['last_result'], 'edited' => (bool)$c['edited']];
     }
 
+    /** Von dir bearbeitet = von dir geprüft: eine gemeldete Karte wird wieder aktiv */
     public static function save(int $id, array $in): array
     {
         $c = self::card($id);
         $front = trim((string)($in['front'] ?? $c['front'])); $back = trim((string)($in['back'] ?? $c['back']));
         if (mb_strlen($front) < 3 || $back === '') throw new InvalidArgumentException('Vorder- und Rückseite dürfen nicht leer sein.');
-        Db::run('UPDATE d3_nw_cards SET front = ?, back = ?, hash = ?, edited = 1, difficulty = ? WHERE id = ?', [mb_substr($front, 0, 1000), mb_substr($back, 0, 2000), self::hash($front . '#' . $id), max(1, min(3, (int)($in['difficulty'] ?? $c['difficulty']))), $id]);
+        Db::run("UPDATE d3_nw_cards SET front = ?, back = ?, hash = ?, edited = 1, status = IF(status = 'gemeldet', 'aktiv', status), report_note = '', difficulty = ? WHERE id = ?", [mb_substr($front, 0, 1000), mb_substr($back, 0, 2000), self::hash($front . '#' . $id), max(1, min(3, (int)($in['difficulty'] ?? $c['difficulty']))), $id]);
         return self::card($id);
     }
 
@@ -281,7 +282,7 @@ final class NwCards
     {
         $u = NwPlan::unit($unitId);
         if (!$u) throw new InvalidArgumentException('Unterkapitel nicht gefunden.');
-        $up = Db::one('SELECT id FROM d3_nw_uploads WHERE units_json = ? ORDER BY id DESC LIMIT 1', [json_encode([$unitId])]);
+        $up = Db::one("SELECT id FROM d3_nw_uploads WHERE units_json = ? ORDER BY status IN ('analyse','fertig','fehler','bereit') DESC, id DESC LIMIT 1", [json_encode([$unitId])]);
         $cards = array_map(fn($c) => self::present($c), Db::all("SELECT c.*, g.text goal_text, g.operator goal_operator FROM d3_nw_cards c LEFT JOIN d3_nw_goals g ON g.id = c.goal_id WHERE c.unit_id = ? AND c.status <> 'geloescht' ORDER BY c.goal_id IS NULL, c.goal_id, c.id", [$unitId]));
         $qs = array_map(fn($q) => ['id' => (int)$q['id'], 'goal_id' => $q['goal_id'] !== null ? (int)$q['goal_id'] : null, 'stem' => $q['stem'], 'options' => json_decode((string)$q['options_json'], true), 'correct' => (int)$q['correct'],
             'explanation' => $q['explanation'], 'checked' => $q['checked'], 'status' => $q['status'], 'note' => $q['report_note'], 'page' => $q['page'], 'label' => self::MC_LABEL],

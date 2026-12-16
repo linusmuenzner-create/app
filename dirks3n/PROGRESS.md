@@ -1,6 +1,6 @@
 # dirks3n – Fortschritt (Update 11: Lernphase Naturwissenschaft)
 
-Stand: Di, 15.12.2026. Anleitung: `docs/UPDATE11.md`, Gemini-Limits: `docs/limits.md`.
+Stand: Mi, 16.12.2026. Anleitung: `docs/UPDATE11.md`, Gemini-Limits: `docs/limits.md`, Testbericht: `docs/TESTBERICHT-UPDATE11.md`, Änderungen: `CHANGELOG.md`.
 
 ## Entscheidungen (deine Antworten)
 - Immer ganze Unterkapitel; der Planer entscheidet, ob eins oder mehrere an einen Tag passen. Teilen nur, wenn eines länger als ein Lerntag ist.
@@ -17,24 +17,25 @@ Stand: Di, 15.12.2026. Anleitung: `docs/UPDATE11.md`, Gemini-Limits: `docs/limit
 | c | Import JSON/CSV mit Prüfung, Neu-Import behält Fortschritt, Vorlage aus vorhandenem Stoff | fertig |
 | d | Planer (minimale Höchstlast, Puffer, Abschlusstest, Sonntagstests, 31.1.), Warnungen, Neuverteilung | fertig |
 | e | Fotos je Unterkapitel, Seitenprüfung, Warteschlange, limits.md | fertig |
-| f | Analyse: Lernziele wörtlich, Relevanz, 3 Durchgänge, Abdeckung | offen |
-| g | Karten + MC-Übungsfragen, Lernziel-Checkliste | offen |
-| h | Wiederholung nach Relevanz (Intervalle, Priorität) | offen |
-| i | 20-Minuten-Abschlusstest (40/40/20) | offen |
-| j | Sonntagstest, Wissenskarte, Reparaturliste, großer Abschlusstest 31.1. | offen |
-| k | Tests, Genauigkeitsbericht, Doku, komplette ZIP | offen |
+| f | Analyse: Lernziele wörtlich, Relevanz, 3 Durchgänge, Abdeckung | fertig |
+| g | Karten + MC-Übungsfragen, Lernziel-Checkliste | fertig |
+| h | Wiederholung nach Relevanz (Intervalle, Priorität) | fertig |
+| i | 20-Minuten-Abschlusstest (40/40/20) | fertig |
+| j | Sonntagstest, Wissenskarte, Reparaturliste, großer Abschlusstest 31.1. | fertig |
+| k | Tests, Genauigkeitsbericht, Doku, komplette ZIP | fertig |
 
-Selbsttest: 147/147.
+Selbsttest: 172/172. Genauigkeitstest mit deinen Fotos S. 10/11: 7/7 (gegen nachgebaute Gemini-Antwort, siehe Testbericht).
 
-## Ehrliche Grenzen (Stand a–e)
-- Die Blöcke „Abschlusstest“ und „Sonntagstest“ stehen schon im Kalender. Sie werden aber erst mit Teil g–j mit Fragen aus deinen Buchseiten gefüllt. Bis dahin: die Zeit für Wiederholung nutzen.
-- Die Seitenzahl-Erkennung ist nur gegen eine nachgebaute Gemini-Antwort getestet. Mit echten Fotos bitte die ersten Uploads kontrollieren.
-- Gemini-Limits konnten nicht auf der offiziellen Google-Seite geprüft werden, siehe `docs/limits.md`.
-- Nicht auf einem echten iPhone getestet.
+## Ehrliche Grenzen
+- Die Analyse ist nur gegen eine nachgebaute Gemini-Antwort getestet. Bitte einmal den Genauigkeitstest in den Einstellungen laufen lassen und die ersten echten Unterkapitel kontrollieren (Lernziele wörtlich? Karten sinnvoll?).
+- „Abdeckung 95 %“ ist eine Schätzung der KI, keine Messung.
+- Flash (die Prüfung) hat im kostenlosen Tarif nur etwa 20 Anfragen pro Tag. Ist es aufgebraucht, warten die Übungsfragen bis zum nächsten Morgen; die Karten sind schon nutzbar.
+- Auf S. 11 deiner Testfotos ist keine Seitenzahl zu sehen. Solche Fotos markiert die App, und du trägst die Zahl mit einem Tipp nach.
+- Nicht auf einem echten iPhone getestet, Cron auf ALL-INKL nur nachgestellt.
 
-## Realistische Restzeit
-Teil f und g (Analyse, Karten) sind der größte Brocken, danach h–j, zum Schluss k.
-Ziel: f–j fertig, bevor du die Karten wirklich brauchst. Der erste echte Sonntagstest mit Fragen ist frühestens nach Teil g möglich.
+## Nächste Schritte
+- Update einspielen (Anleitung), Selbsttest, Genauigkeitstest.
+- Phase 3 ab 1.2.2027 (Plan bleibt bis dahin leer) folgt mit einem späteren Update.
 
 ---
 

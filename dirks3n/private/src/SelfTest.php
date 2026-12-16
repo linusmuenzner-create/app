@@ -739,6 +739,7 @@ final class SelfTest
         self::check('Prognose: Punkte von 156 mit Bandbreite', $f['total'] === 156 && $f['low'] <= $f['points'] && $f['points'] <= $f['high']);
         Settings::set('nw_enabled', $nwWas);
         self::nw();
+        self::nwLearn();
     }
 
     /** 21) Update 11: Lernphase Naturwissenschaft – freie Tage, Import, Planer */
@@ -857,6 +858,191 @@ final class SelfTest
         $ok = NwUpload::check(10, 12, [$pg(1, 10), $pg(2, 11), $pg(3, 12)]);
         $wait = NwUpload::check(10, 11, [$pg(1, 10), $pg(2, null, 'neu')]);
         self::check('NW Upload: vollständiger Satz ok, wartende Fotos zählen nicht als fehlend-geprüft', $ok['complete'] && $ok['order_ok'] && !$wait['complete'] && $wait['pending'] === [2] && NwUpload::ranges([3, 4, 5, 9]) === '3–5, 9');
+        NwImport::$noBackup = false;
+    }
+
+    /** 19b) Update 11 f–k: Analyse übernehmen, Karten, Übungsfragen, Wiederholung, Tests, Wissenskarte (ohne KI) */
+    private static function nwLearn(): void
+    {
+        if (!class_exists('NwCards') || !NwAnalysis::available()) { self::check('NW Karten: Tabellen vorhanden', false, 'Migration 12 fehlt'); return; }
+        NwImport::$noBackup = true;
+        Settings::set('nw_enabled', true);
+        $units = NwPlan::units();
+        if (count($units) < 3) { self::check('NW Karten: Testdaten vorhanden', false, count($units) . ' Unterkapitel'); return; }
+        $ids = array_map(fn($u) => (int)$u['id'], array_slice($units, 0, 3));
+        $in = implode(',', $ids);
+        Db::run("DELETE FROM d3_nw_answers WHERE unit_id IN ($in)");
+        Db::run("DELETE FROM d3_nw_questions WHERE unit_id IN ($in)");
+        Db::run("DELETE FROM d3_nw_cards WHERE unit_id IN ($in)");
+        Db::run("DELETE FROM d3_nw_items WHERE unit_id IN ($in)");
+        Db::run("DELETE FROM d3_nw_goals WHERE unit_id IN ($in)");
+        Db::run("UPDATE d3_nw_chapters SET relevance = NULL, relevance_src = 'unbekannt' WHERE id IN (SELECT chapter_id FROM d3_nw_units WHERE id IN ($in))");
+        Settings::set('nw_relmap', []);
+        [$uA, $uB, $uC] = $ids;
+        $pA = NwPlan::unit($uA);
+
+        // Wiederholungsabstände je Relevanz (Lerntage, ohne freie Tage)
+        $gaps = function (int $rel) {
+            $c = ['relevance' => $rel, 'sr_stage' => 0]; $day = '2027-03-01'; $out = [];
+            for ($i = 0; $i < 6; $i++) { $n = NwCards::schedule($c, 'richtig', $day); $out[] = (int)(new DateTimeImmutable($day))->diff(new DateTimeImmutable($n['due']))->days; $day = $n['due']; $c['sr_stage'] = $n['sr_stage']; }
+            return $out;
+        };
+        $g3 = $gaps(3); $g2 = $gaps(2); $g1 = $gaps(1);
+        self::check('NW Wiederholung: Abstände R3 1,2,4,7,12,21 · R2 1,3,6,11,19,32 · R1 2,4,9,16,28,45', $g3 === [1, 2, 4, 7, 12, 21] && $g2 === [1, 3, 6, 11, 19, 32] && $g1 === [2, 4, 9, 16, 28, 45],
+            implode(',', $g3) . ' / ' . implode(',', $g2) . ' / ' . implode(',', $g1));
+        $f = NwCards::schedule(['relevance' => 3, 'sr_stage' => 4], 'falsch', '2027-03-01');
+        $u = NwCards::schedule(['relevance' => 3, 'sr_stage' => 4], 'unsicher', '2027-03-01');
+        self::check('NW Wiederholung: falsch → Stufe 0, morgen wieder · unsicher → Stufe bleibt, halber Abstand', $f === ['sr_stage' => 0, 'due' => '2027-03-02'] && $u === ['sr_stage' => 4, 'due' => '2027-03-04'], json_encode([$f, $u]));
+        $fd = NwCards::schedule(['relevance' => 3, 'sr_stage' => 0], 'richtig', '2026-12-24');
+        self::check('NW Wiederholung: freie Tage ohne Strafe (fällig nach 25./26.12. erst am 27.12., Überfälligkeit zählt nur Nicht-frei-Tage)', $fd['due'] === '2026-12-27'
+            && NwCards::overdueDays('2026-12-24', '2026-12-27') === 1 && NwCards::overdueDays('2026-12-24', '2026-12-26') === 0, $fd['due']);
+
+        // Priorität und Mindestanteil Relevanz 1
+        $row = fn($id, $rel, $due, $lapses = 0, $goal = 0) => ['id' => $id, 'unit_id' => $uA, 'goal_id' => null, 'ctype' => 'frage', 'front' => "F$id", 'back' => 'B', 'source' => '', 'page' => null,
+            'relevance' => $rel, 'difficulty' => 2, 'status' => 'aktiv', 'report_note' => '', 'sr_stage' => 1, 'due' => $due, 'lapses' => $lapses, 'unsure' => 0, 'last_result' => null, 'edited' => 0, 'goal_open' => $goal];
+        $pr = [NwCards::priority($row(1, 3, '2027-03-01'), '2027-03-01'), NwCards::priority($row(2, 1, '2027-03-01'), '2027-03-01'), NwCards::priority($row(3, 1, '2027-02-25', 2), '2027-03-01'), NwCards::priority($row(4, 2, '2027-03-01', 0, 1), '2027-03-01')];
+        self::check('NW Priorität: überfällig × Relevanz 3:2:1 × Schwäche + Lernziel-Bonus', $pr === [3.0, 1.0, 10.0, 4.0], implode(' / ', $pr));
+        $rows = []; for ($i = 1; $i <= 20; $i++) $rows[] = $row($i, 3, '2027-03-01'); for ($i = 21; $i <= 25; $i++) $rows[] = $row($i, 1, '2027-03-01');
+        $pk = NwCards::pick($rows, 10, '2027-03-01');
+        $r1 = count(array_filter($pk, fn($c) => $c['relevance'] === 1));
+        self::check('NW Priorität: Relevanz 1 behält einen Mindestanteil (15 %)', count($pk) === 10 && $r1 === 2 && $pk[0]['relevance'] === 3, "$r1 von 10");
+
+        // Übungsfragen: genau 5 Antworten, genau eine richtig
+        $q = ['stem' => 'Welche Aussage stimmt?', 'options' => ['a', 'b', 'c', 'd', 'e'], 'correct' => 2];
+        self::check('NW Übungsfragen: Formprüfung (5 Antworten, keine doppelt/leer, eine richtig)', NwCards::validQuestion($q) === null && NwCards::validQuestion(['options' => ['a', 'b', 'c', 'd']] + $q) !== null
+            && NwCards::validQuestion(['options' => ['a', 'b', 'c', 'd', 'A']] + $q) !== null && NwCards::validQuestion(['options' => ['a', 'b', '', 'd', 'e']] + $q) !== null
+            && NwCards::validQuestion(['correct' => 5] + $q) !== null && NwCards::validQuestion(['correct' => '2'] + $q) !== null);
+
+        // Durchgang 1–3 übernehmen (Daten wie von Gemini)
+        $p = (int)$pA['page_from'];
+        $ex = NwAnalysis::applyExtraction($uA, null, ['relevanz' => ['text' => 'Hohe Relevanz', 'punkte' => 3],
+            'lernziele' => [['text' => '• Die Endosymbiontentheorie zu erläutern.', 'seite' => $p], ['text' => 'Unterschiede zwischen Pro- und Eukaryoten zu benennen.', 'seite' => $p]],
+            'inhalte' => [['text' => 'Mitochondrien stammen von Bakterien ab.', 'quelle' => 'Mitochondrien gehen auf aufgenommene Bakterien zurück.', 'seite' => $p, 'lernziel' => 1, 'typ' => 'fakt'],
+                ['text' => 'Prokaryoten haben keinen Zellkern.', 'quelle' => 'Prokaryoten besitzen keinen echten Zellkern.', 'seite' => $p, 'lernziel' => 2, 'typ' => 'fakt'],
+                ['text' => 'Aufgabe 1: Zeichne eine Zelle.', 'quelle' => 'Aufgabe 1', 'seite' => $p, 'typ' => 'aufgabe']]]);
+        $goals = NwCards::goalsOf($uA);
+        $chap = Db::one('SELECT c.relevance, c.relevance_src FROM d3_nw_chapters c JOIN d3_nw_units u ON u.chapter_id = c.id WHERE u.id = ?', [$uA]);
+        self::check('NW Analyse: Lernziele wörtlich mit Operator, Relevanz aus „Hohe Relevanz“/3 Punkten', count($goals) === 2 && $goals[0]['text'] === 'Die Endosymbiontentheorie zu erläutern.'
+            && $goals[0]['operator'] === 'erläutern' && $goals[1]['operator'] === 'benennen' && (int)$chap['relevance'] === 3 && $chap['relevance_src'] === 'foto' && $ex['items'] === 3, json_encode($goals[0] ?? null, JSON_UNESCAPED_UNICODE));
+        $again = NwAnalysis::applyGap($uA, null, ['lernziele_fehlend' => [['text' => 'Die Endosymbiontentheorie zu erläutern.']], 'fehlend' => [['text' => 'Prokaryoten haben keinen Zellkern.'], ['text' => 'Viren haben keinen Stoffwechsel.', 'seite' => $p]], 'abdeckung_prozent' => 97]);
+        self::check('NW Analyse: Lückenprüfung ergänzt nur Neues (keine Doppelten), Abdeckung', $again['added'] === 1 && $again['coverage'] === 97 && count(NwCards::goalsOf($uA)) === 2);
+        NwAnalysis::confirmRelevanceMap(true);
+        $src = Db::value('SELECT c.relevance_src FROM d3_nw_chapters c JOIN d3_nw_units u ON u.chapter_id = c.id WHERE u.id = ?', [$uA]);
+        self::check('NW Analyse: Relevanz-Zuordnung einmal bestätigt → gilt als bestätigt', $src === 'bestaetigt');
+
+        $items = Db::all('SELECT id, typ FROM d3_nw_items WHERE unit_id = ? ORDER BY id', [$uA]);
+        $task = (int)array_values(array_filter($items, fn($i) => $i['typ'] === 'aufgabe'))[0]['id'];
+        $ac = NwAnalysis::applyCards($uA, ['karten' => [['vorne' => 'Woher stammen Mitochondrien?', 'hinten' => 'Von aufgenommenen Bakterien.', 'lernziel' => 1, 'inhalt' => (int)$items[0]['id']],
+                ['vorne' => 'Woher stammen Mitochondrien?', 'hinten' => 'doppelt', 'lernziel' => 1],
+                ['vorne' => 'Zeichne eine Zelle mit Beschriftung.', 'hinten' => 'Zellmembran, Zytoplasma, Kern.', 'inhalt' => $task]],
+            'fragen' => [['frage' => 'Was fehlt Prokaryoten?', 'optionen' => ['Zellkern', 'Ribosomen', 'Zellmembran', 'DNA', 'Zytoplasma'], 'richtig' => 0, 'lernziel' => 2, 'erklaerung' => 'Kein echter Zellkern.'],
+                ['frage' => 'Kaputte Frage mit vier Antworten?', 'optionen' => ['a', 'b', 'c', 'd'], 'richtig' => 0],
+                ['frage' => 'Woher stammen Chloroplasten?', 'optionen' => ['Cyanobakterien', 'Viren', 'Pilzen', 'Archaeen', 'Mitochondrien'], 'richtig' => 0, 'lernziel' => 1]]]);
+        $per = array_map(fn($g) => $g['cards'], NwCards::goalsOf($uA));
+        $nach = Db::value("SELECT front FROM d3_nw_cards WHERE unit_id = ? AND ctype = 'nachbau'", [$uA]);
+        $qs = Db::all('SELECT id, status, checked FROM d3_nw_questions WHERE unit_id = ? ORDER BY id', [$uA]);
+        self::check('NW Karten: mindestens 3 je Lernziel, Doppelte erkannt, Buchaufgabe = NACHBAU', min($per) >= 3 && $ac['duplicates'] >= 1 && str_starts_with((string)$nach, 'NACHBAU: '), 'je Lernziel ' . implode('/', $per) . ', ' . $ac['duplicates'] . ' doppelt');
+        self::check('NW Übungsfragen: ungültige verworfen, gültige pausiert bis zur zweiten Prüfung', $ac['questions'] === 2 && $ac['questions_rejected'] === 1 && count($qs) === 2 && $qs[0]['status'] === 'pausiert' && $qs[1]['status'] === 'pausiert');
+        $nearDup = NwCards::add($uA, ['front' => 'Woher stammen die Mitochondrien?', 'back' => 'Von aufgenommenen Bakterien.']);
+        self::check('NW Karten: fast gleiche Karte (gleiche Rückseite) gilt als doppelt', $nearDup === 'dup', var_export($nearDup, true));
+
+        $cardOfItem = (int)Db::value('SELECT id FROM d3_nw_cards WHERE item_id = ? LIMIT 1', [$items[0]['id']]);
+        $nachId = (int)Db::value("SELECT id FROM d3_nw_cards WHERE unit_id = ? AND ctype = 'nachbau'", [$uA]);
+        $vr = NwAnalysis::applyVerify($uA, ['inhalte' => [['id' => 'i' . $items[0]['id'], 'urteil' => 'falsch', 'grund' => 'steht so nicht da']], 'karten' => [['id' => 'c' . $nachId, 'urteil' => 'falsch', 'grund' => 'Lösung unvollständig']],
+            'fragen' => [['id' => 'q' . $qs[0]['id'], 'urteil' => 'ok', 'richtige_antwort' => 0], ['id' => 'q' . $qs[1]['id'], 'urteil' => 'ok', 'richtige_antwort' => 3]]]);
+        $qs2 = Db::all('SELECT status, checked FROM d3_nw_questions WHERE unit_id = ? ORDER BY id', [$uA]);
+        self::check('NW Prüfung (Durchgang 2): falscher Inhalt/Karte → gemeldet; Frage nur aktiv, wenn dieselbe Lösung gefunden wird',
+            Db::value('SELECT status FROM d3_nw_cards WHERE id = ?', [$cardOfItem]) === 'gemeldet' && Db::value('SELECT status FROM d3_nw_cards WHERE id = ?', [$nachId]) === 'gemeldet'
+            && $qs2[0]['status'] === 'aktiv' && $qs2[1]['status'] === 'pausiert' && $qs2[1]['checked'] === 'falsch' && $vr['q_ok'] === 1 && $vr['q_bad'] === 1, json_encode($qs2));
+        $err = '';
+        try { NwCards::release('q', (int)$qs[1]['id']); } catch (InvalidArgumentException $e) { $err = $e->getMessage(); }
+        NwCards::save($nachId, ['front' => 'Zeichne eine Zelle.', 'back' => 'Membran, Zytoplasma, Kern, Ribosomen.']);
+        self::check('NW Melden: gemeldete Frage nicht ohne zweite Prüfung freigebbar; bearbeitete Karte wieder aktiv', $err !== '' && Db::value('SELECT status FROM d3_nw_cards WHERE id = ?', [$nachId]) === 'aktiv');
+        NwCards::report('c', $nachId, 'Test');
+        $dueIds = array_column(NwCards::due(50, ['unit_id' => $uA]), 'id');
+        self::check('NW Melden: gemeldete Karten kommen in keiner Wiederholung vor', !in_array($nachId, $dueIds, true) && !in_array($cardOfItem, $dueIds, true) && $dueIds);
+
+        // Lernziel-Checkliste → „gelernt“ erst, wenn jedes Lernziel bestanden ist
+        Db::run('UPDATE d3_nw_units SET pages_done_to = page_to WHERE id = ?', [$uA]);
+        $s0 = NwCards::refreshUnit($uA);
+        $gs = NwCards::goalsOf($uA);
+        $c1 = (int)Db::value("SELECT id FROM d3_nw_cards WHERE goal_id = ? AND status = 'aktiv' LIMIT 1", [$gs[0]['id']]);
+        NwCards::answer('c', $c1, 'falsch');
+        $s1 = Db::value('SELECT status FROM d3_nw_units WHERE id = ?', [$uA]);
+        NwCards::answer('c', $c1, 'richtig');
+        $s2 = Db::value('SELECT status FROM d3_nw_units WHERE id = ?', [$uA]);
+        NwCards::answer('q', (int)$qs[0]['id'], 'unsicher');
+        $s3 = Db::value('SELECT status FROM d3_nw_units WHERE id = ?', [$uA]);
+        self::check('NW Lernziele: Seiten gelesen reicht nicht – „gelernt“ erst, wenn jedes Lernziel richtig abgefragt ist', $s0 === 'teil' && $s1 === 'teil' && $s2 === 'teil' && $s3 === 'gelernt', "$s0 → $s1 → $s2 → $s3");
+
+        // Ampel
+        $sc = fn($r, $u, $f) => NwCards::score(array_merge(array_fill(0, $r, 'richtig'), array_fill(0, $u, 'unsicher'), array_fill(0, $f, 'falsch')));
+        self::check('NW Ampel: ab 85 % grün, ab 60 % gelb, darunter rot; unsicher zählt halb', $sc(17, 0, 3)['ampel'] === 'gruen' && $sc(16, 0, 4)['ampel'] === 'gelb' && $sc(6, 0, 4)['ampel'] === 'gelb'
+            && $sc(59, 0, 41)['ampel'] === 'rot' && $sc(0, 10, 0)['pct'] === 50 && $sc(0, 0, 0)['ampel'] === 'grau');
+
+        // 20-Minuten-Test: 40/40/20
+        $mk = fn($k, $from) => array_map(fn($i) => ['k' => 'c', 'id' => $i, 'unit_id' => 1], range($from, $from + 9));
+        $mix = NwTests::compose(['heute' => $mk('h', 1), 'faellig' => $mk('f', 100), 'schwach' => $mk('s', 200)], 10);
+        $cnt = array_count_values(array_column($mix, 'pool'));
+        $mix2 = NwTests::compose(['heute' => array_slice($mk('h', 1), 0, 1), 'faellig' => $mk('f', 100), 'schwach' => $mk('s', 200)], 10);
+        $dup = NwTests::compose(['heute' => $mk('h', 1), 'faellig' => $mk('f', 1), 'schwach' => $mk('s', 1)], 10);
+        self::check('NW 20-min-Test: Mischung 40 % heute / 40 % fällig / 20 % schwach, Lücken werden aufgefüllt, nichts doppelt',
+            $cnt === ['heute' => 4, 'faellig' => 4, 'schwach' => 2] && count($mix2) === 10 && count($dup) === 10 && count(array_unique(array_column($dup, 'id'))) === 10, json_encode($cnt));
+        self::check('NW Testlänge: Minuten / 1,5 (20 min → 13, 90 min → 60)', NwTests::size(20) === 13 && NwTests::size(90) === 60 && NwTests::size(2) === 3);
+
+        // Sonntagstest: rote Unterkapitel immer dabei, Rotation
+        foreach ([$uB, $uC] as $k => $uid) {
+            Db::run("UPDATE d3_nw_units SET pages_done_to = page_to, status = 'gelernt' WHERE id = ?", [$uid]);
+            for ($i = 1; $i <= 4; $i++) NwCards::add($uid, ['front' => "Selbsttest Karte $i zu Unterkapitel $uid", 'back' => "Antwort $i", 'relevance' => 2]);
+        }
+        Db::run("UPDATE d3_nw_cards SET created_at = '2026-12-01' WHERE unit_id IN ($in)");
+        $cB = array_map('intval', array_column(Db::all("SELECT id FROM d3_nw_cards WHERE unit_id = ? ORDER BY id", [$uB]), 'id'));
+        foreach ($cB as $cid) NwCards::answer('c', $cid, 'falsch');   // B wird rot
+        $map = NwCards::knowledgeMap();
+        $redB = array_values(array_filter($map['units'], fn($x) => $x['id'] === $uB))[0]['ampel'] ?? '';
+        $sun = NwTests::buildSunday(today(), 6);
+        $units = array_column($sun, 'unit_id');
+        self::check('NW Sonntagstest: rote Unterkapitel sind immer dabei (höchstens die Hälfte), Stoff wird gestreut', $redB === 'rot' && in_array($uB, $units, true) && in_array($uC, $units, true)
+            && count(array_filter($sun, fn($x) => $x['pool'] === 'rot')) <= 3 && count($sun) === 6, implode(',', $units));
+        $cC = array_map('intval', array_column(Db::all("SELECT id FROM d3_nw_cards WHERE unit_id = ? AND status = 'aktiv' ORDER BY id", [$uC]), 'id'));
+        Db::run("INSERT INTO d3_nw_answers (kind, ref_id, unit_id, result, context, day) VALUES ('c', ?, ?, 'richtig', 'sonntag', ?)", [$cC[0], $uC, today()]);
+        $sun2 = NwTests::buildSunday(today(), 20);
+        $posC = array_values(array_map(fn($x) => $x['id'], array_filter($sun2, fn($x) => $x['unit_id'] === $uC)));
+        self::check('NW Sonntagstest: Rotation – zuletzt im Sonntagstest gefragte Karte kommt nach hinten', $posC && end($posC) === $cC[0], implode(',', $posC));
+
+        // Test durchspielen: Antworten, Abschluss, Reparaturliste
+        $t = NwTests::startFree(5);
+        foreach ($t['items'] as $it) $t = NwTests::answer($t['id'], $it['i'], $it['k'] === 'q' ? ['option' => 4] : ['result' => 'falsch']);
+        $r = NwTests::finish($t['id'], 5);
+        $err = '';
+        try { NwTests::answer($t['id'], 0, ['result' => 'richtig']); } catch (InvalidArgumentException $e) { $err = $e->getMessage(); }
+        self::check('NW Test: Antworten, Abschluss mit Ergebnis je Unterkapitel, Reparaturliste; danach gesperrt', $r['status'] === 'fertig' && $r['result']['pct'] === 0 && $r['result']['repair'] && count($r['result']['wrong']) === $t['total'] && $err !== '',
+            ($r['result']['pct'] ?? '-') . ' %');
+
+        // 30-Tage-Simulation: Karten nur an Nicht-frei-Tagen, R3 öfter als R1, falsche Karten kommen früher
+        $sim = function (int $rel, callable $res) {
+            $c = ['relevance' => $rel, 'sr_stage' => 0]; $day = '2026-12-16'; $end = '2027-01-15'; $reps = []; $guard = 0;
+            while ($day <= $end && $guard++ < 60) { $reps[] = $day; $n = NwCards::schedule($c, $res(count($reps)), $day); $c['sr_stage'] = $n['sr_stage']; $day = $n['due']; }
+            return $reps;
+        };
+        $always = fn() => 'richtig';
+        $s3 = $sim(3, $always); $s1 = $sim(1, $always); $sw = $sim(3, fn($i) => $i === 3 ? 'falsch' : 'richtig');
+        $onFree = array_filter(array_merge($s3, $s1, $sw), fn($d) => NwPlan::isFree($d));
+        self::check('NW 30-Tage-Simulation: nie an freien Tagen, R3 öfter als R1, nach „falsch“ mehr Wiederholungen', !$onFree && count($s3) > count($s1) && count($sw) > count($s3),
+            count($s3) . ' / ' . count($s1) . ' / ' . count($sw) . ' Wiederholungen');
+
+        // Test aus einem Kalenderblock starten (Sonntag) und fortsetzen
+        $sid = (int)Db::value("SELECT id FROM d3_tms_sessions WHERE kind = 'nw_sonntag' AND status = 'geplant' ORDER BY day LIMIT 1");
+        if ($sid) {
+            $t1 = NwTests::start($sid); $t2 = NwTests::start($sid);
+            $sm = (int)Db::value('SELECT minutes FROM d3_tms_sessions WHERE id = ?', [$sid]);
+            self::check('NW Sonntagstest: Start aus dem Kalender, Länge = Minuten / 1,5, erneutes Öffnen setzt fort', $t1['session_id'] === $sid && $t1['type'] === 'sonntag' && $t2['id'] === $t1['id']
+                && count(json_decode((string)Db::value('SELECT items_json FROM d3_nw_tests WHERE id = ?', [$t1['id']]), true)) <= NwTests::size($sm), "Test {$t1['id']}, $sm min");
+        }
+
+        // Tagesstatus
+        $ds = NwTests::dayStatus('2026-12-16');
+        self::check('NW Tagesstatus: Lerntag mit drei Schritten (Seiten, Lernziele, Test)', isset($ds['steps']) ? array_keys($ds['steps']) === ['pages', 'goals', 'test'] : ($ds['learn_day'] === false), json_encode($ds));
         NwImport::$noBackup = false;
     }
 

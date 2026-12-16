@@ -175,6 +175,7 @@
     const isTimed = ['simulation', 'fl_ein', 'fl_wieder', 'generalprobe'].includes(s.kind);
     const limit = isTimed ? Number((s.ref && s.ref.limit) || s.minutes) : s.minutes;
     const open = s.status === 'geplant';
+    const nwTest = ['nw_test', 'nw_sonntag', 'nw_final'].includes(s.kind);
     const t = getTimer(id);
     $app.innerHTML = `${topbar()}<a class="backlink" href="#/lernen">${ico('prev', 'sm')}Lernen</a>
       <header class="header" style="margin-top:4px"><div><div class="eyebrow">${esc(dayLabel(s.day, { weekday: 'long', day: 'numeric', month: 'long' }))}${s.time ? ' · ' + esc(s.time) : ''} · ${s.minutes} min</div><h1 style="font-size:26px">${esc(s.title)}</h1></div></header>
@@ -182,7 +183,9 @@
         <p style="margin:0">${esc(s.detail)}</p>
         ${s.unit && s.unit.est_end ? `<p class="small" style="color:var(--warning);margin:8px 0 0">Das Ende dieses Abschnitts ist geschätzt. Wenn es anders ist: in „Stoff“ korrigieren.</p>` : ''}
         ${blockExtra(s)}</section>
-      ${open ? `<section class="card" id="timerCard"><div class="card-title">${ico('timer', 'sm')}${isTimed ? `Timer – echtes Zeitlimit ${limit} min` : 'Lernzeit'}</div>
+      ${nwTest ? `<a class="btn ${open ? 'primary' : 'ghost'} block" href="#/lernen/nw/test/${s.id}" style="margin:10px 0">${ico('timer', 'sm')}${open ? 'Test starten' : 'Test und Ergebnis ansehen'}</a>
+        <p class="small muted" style="margin:0 0 10px">${s.kind === 'nw_test' ? 'Mischung: 40 % Stoff von heute, 40 % fällige Karten, 20 % Schwachstellen.' : `Etwa ${Math.max(3, Math.floor(s.minutes / 1.5))} Fragen (1,5 min je Frage). Rote Unterkapitel sind immer dabei.`} Der Termin wird beim Beenden automatisch abgehakt.</p>` : ''}
+      ${open && !nwTest ? `<section class="card" id="timerCard"><div class="card-title">${ico('timer', 'sm')}${isTimed ? `Timer – echtes Zeitlimit ${limit} min` : 'Lernzeit'}</div>
         <div class="timer-big" id="tm">${isTimed ? mmss(limit * 60) : '0:00'}</div>
         <div class="row" style="gap:8px"><button class="btn primary grow" id="tmStart">${ico('play', 'sm')}${t ? 'Läuft' : 'Start'}</button><button class="btn ghost" id="tmReset">${ico('refresh', 'sm')}</button></div></section>` : ''}
       <div id="doneArea"></div>
@@ -243,6 +246,7 @@
 
   function renderDoneForm(s, isTimed) {
     const area = document.getElementById('doneArea');
+    if (['nw_test', 'nw_sonntag', 'nw_final'].includes(s.kind)) return;   // wird über den Test selbst abgehakt
     const id = s.id;
     const usedNow = () => { const t = getTimer(id); return t ? Math.max(1, Math.round((Date.now() - t.start) / 60000)) : ''; };
     const finish = async (btn, body) => {

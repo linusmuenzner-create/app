@@ -62,8 +62,9 @@ final class NwTests
         $items = $type === 'abschluss20' ? self::buildDaily($s['day'], $n) : self::buildSunday($s['day'], $n, $type === 'final');
         Db::run("INSERT INTO d3_nw_tests (type, day, session_id, status, items_json, result_json) VALUES (?,?,?, 'offen', ?, ?)",
             [$type, $s['day'], $sessionId, json_encode($items), json_encode(['answers' => (object)[]])]);
-        TmsPlan::start($sessionId);
-        return self::get((int)Db::pdo()->lastInsertId());
+        $id = (int)Db::pdo()->lastInsertId();   // vor TmsPlan::start lesen – das schreibt selbst
+        try { TmsPlan::start($sessionId); } catch (Throwable $e) { app_log('NW-Test starten: ' . $e->getMessage()); }
+        return self::get($id);
     }
 
     /** Freier Test ohne Kalenderblock (z. B. „jetzt 10 Fragen“) */
@@ -92,6 +93,23 @@ final class NwTests
         return self::compose(['heute' => $heute, 'faellig' => $faellig, 'schwach' => $schwach], $n);
     }
 
+    /** Reihum je Unterkapitel ziehen (Reihenfolge innerhalb eines Unterkapitels bleibt) */
+    public static function spread(array $items, int $n, int $minUnits = 0): array
+    {
+        $n = max($n, min($minUnits, count($items)));
+        $byUnit = [];
+        foreach ($items as $it) $byUnit[$it['unit_id']][] = $it;
+        $out = [];
+        while (count($out) < $n && $byUnit) {
+            foreach (array_keys($byUnit) as $u) {
+                if (count($out) >= $n) break;
+                $out[] = array_shift($byUnit[$u]);
+                if (!$byUnit[$u]) unset($byUnit[$u]);
+            }
+        }
+        return $out;
+    }
+
     /** Sonntag/final: gelernter Stoff; rote Unterkapitel immer dabei; Rotation: was in den letzten 14 Tagen im Sonntagstest war, kommt nach hinten */
     public static function buildSunday(string $day, int $n, bool $final = false): array
     {
@@ -109,18 +127,10 @@ final class NwTests
         // rote Themen: höchstens die Hälfte des Tests, Rest nach Rotation, Relevanz, längster Pause
         $sort = fn($a, $b) => $a['asked'] <=> $b['asked'] ?: $b['rel'] <=> $a['rel'] ?: strcmp((string)$a['last'], (string)$b['last']);
         usort($redItems, $sort); usort($rest, $sort);
-        $out = array_slice($redItems, 0, $final ? $n : max(1, intdiv($n, 2)));
-        // je Unterkapitel streuen, damit der ganze Stoff vorkommt
-        $byUnit = [];
-        foreach ($rest as $it) $byUnit[$it['unit_id']][] = $it;
-        while (count($out) < $n && $byUnit) {
-            foreach ($byUnit as $u => &$list) {
-                if (count($out) >= $n) break;
-                $out[] = array_shift($list);
-                if (!$list) unset($byUnit[$u]);
-            }
-            unset($list);
-        }
+        // rote Unterkapitel: jedes kommt vor (reihum gestreut), zusammen höchstens die Hälfte – beim großen Abschluss ohne Grenze
+        $out = self::spread($redItems, $final ? $n : max(1, intdiv($n, 2)), max(1, count(array_unique(array_column($redItems, 'unit_id')))));
+        // danach der übrige Stoff, je Unterkapitel gestreut, damit der ganze Stoff vorkommt
+        $out = array_merge($out, self::spread($rest, $n - count($out)));
         // Übungsfragen (geprüft) ergänzen, falls Karten nicht reichen
         if (count($out) < $n) foreach (Db::all("SELECT q.id, q.unit_id FROM d3_nw_questions q JOIN d3_nw_units u ON u.id = q.unit_id WHERE q.status = 'aktiv' AND u.status IN ('teil','gelernt') ORDER BY RAND() LIMIT " . ($n - count($out))) as $q) $out[] = ['k' => 'q', 'id' => (int)$q['id'], 'unit_id' => (int)$q['unit_id']];
         return array_map(fn($it) => ['k' => $it['k'], 'id' => $it['id'], 'unit_id' => $it['unit_id'], 'pool' => in_array($it['unit_id'], $red, true) ? 'rot' : 'stoff'], array_slice($out, 0, $n));

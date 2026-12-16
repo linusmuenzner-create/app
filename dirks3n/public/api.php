@@ -746,7 +746,7 @@ try {
             if (class_exists('NwAnalysis') && NwAnalysis::available()) {
                 $rm = (array)Settings::get('nw_relmap', []);
                 $extra = ['day_status' => NwTests::dayStatus(today()), 'cards' => NwCards::counts(), 'relmap_pending' => empty($rm['answered']) && !empty($rm['last']) ? $rm['last'] : null,
-                    'analysing' => (int)Db::value("SELECT COUNT(*) FROM d3_nw_uploads WHERE status = 'analyse'"), 'map' => NwCards::knowledgeMap()['counts']];
+                    'analysing' => (int)Db::value("SELECT COUNT(*) FROM d3_nw_uploads WHERE status = 'analyse'"), 'map' => NwCards::knowledgeMap()['counts'], 'korpus_last' => Settings::get('nw_korpus_last')];
             }
             Http::json(NwPlan::overview() + $extra + ['today_sessions' => TmsPlan::day(today()), 'tomorrow_sessions' => TmsPlan::day(now()->modify('+1 day')->format('Y-m-d'))]);
         case 'nw_units':
@@ -824,6 +824,9 @@ try {
 
         case 'nw_cards':
             Http::json(NwCards::list(['status' => (string)($_GET['status'] ?? ''), 'subject_id' => (int)($_GET['subject'] ?? 0), 'relevance' => (int)($_GET['rel'] ?? 0)]));
+
+        case 'nw_card':
+            Http::json(NwCards::card((int)($_GET['id'] ?? 0)));
 
         case 'nw_card_save':
             $b = $post();

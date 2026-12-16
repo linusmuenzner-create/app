@@ -1,6 +1,6 @@
 # Gemini-Limits für die Lernphase Naturwissenschaft (Update 11)
 
-Stand: 15.12.2026. Ehrlicher Hinweis gleich vorweg: Die offizielle Google-Seite
+Stand: 16.12.2026. Ehrlicher Hinweis gleich vorweg: Die offizielle Google-Seite
 (ai.google.dev/gemini-api/docs/rate-limits) konnte beim Bau dieses Updates nicht abgerufen werden.
 Die Zahlen unten stammen aus Berichten anderer Entwickler und **können für dein Konto anders sein**.
 Google zeigt die echten Limits deines Projekts in **Google AI Studio → Usage / Rate limits**.
@@ -41,12 +41,16 @@ Quellen (keine offiziellen Google-Seiten):
 | Schritt | Modell | Anfragen gesamt | pro Lerntag (36) |
 |---|---|---|---|
 | Seitenzahlen lesen (4 Fotos pro Anfrage) | Flash-Lite | etwa 190 | etwa 5–6 |
-| Analyse Durchgang 1 + 3, Karten (Teil f/g, folgt) | Flash-Lite | geschätzt 4–6 pro Unterkapitel, also 500–700 | etwa 15–20 |
-| Zweitprüfung + MC-Prüfung (Teil f/g, folgt) | Flash | geschätzt 2 pro Unterkapitel, also etwa 240 | etwa 7 |
+| Analyse Durchgang 1 (6 Seiten pro Anfrage) | Flash-Lite | etwa 130 | etwa 4 |
+| Lückenprüfung (1–2 je Unterkapitel) + Karten/Übungsfragen (1 je Unterkapitel) | Flash-Lite | etwa 240–360 | etwa 7–10 |
+| Unabhängige Prüfung (1 je Unterkapitel, mit Fotos) | Flash | etwa 120 | etwa 3–4 |
+| „Prüfen lassen“ bei gemeldeten Karten (nur Text) | Flash | je Meldung 1 | nach Bedarf |
+| Genauigkeitstest (einmalig) | beide | etwa 5 | – |
 
-Fazit: Mit Flash-Lite um 500 pro Tag ist genug Luft. **Engpass ist Flash mit etwa 20 pro Tag.**
-Deshalb prüft Flash nur das Wichtigste, und an Tagen mit viel Stoff kann sich die Zweitprüfung um einen Tag verschieben.
-Das wird in der App angezeigt, nicht still übersprungen.
+Fazit: Pro Lerntag etwa 15–20 Flash-Lite-Anfragen und 3–5 Flash-Anfragen. Mit `gemini_daily_limit` 150 ist genug Luft.
+**Engpass ist Flash mit etwa 20 pro Tag.** Deshalb macht Flash nur die eine unabhängige Prüfung je Unterkapitel.
+Ist Flash gesperrt (Limit), wartet genau dieser Schritt bis zum nächsten Morgen. Die Karten sind dann schon da,
+die Übungsfragen bleiben bis zur Prüfung pausiert. Das zeigt die App beim Unterkapitel an, nichts wird still übersprungen.
 
 ## Datenschutz im kostenlosen Tarif
 
