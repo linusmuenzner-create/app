@@ -1,0 +1,23 @@
+dirks3n – Update 10, Version 2 (Lernphase bis 13.2.2027, Wochenpensum, andere Untertests ab 11.1.)
+====================================================================================================
+
+Diese ZIP-Datei enthält nur die Dateien, die sich seit Update 11 geändert haben (23 Dateien).
+config.php ist NICHT enthalten, deine Zugangsdaten und Schlüssel bleiben also unverändert.
+
+So spielst du das Update ein (ausführlich: docs/UPDATE10-V2.md):
+
+1. Sicherung anlegen: in der App unter Profil > Sicherung & Selbsttest, dazu im KAS
+   unter phpMyAdmin > Exportieren.
+2. Die ZIP-Datei entpacken und die Ordner "private", "public" und "docs" sowie die
+   Dateien CHANGELOG.md und PROGRESS.md mit FileZilla in deinen dirks3n-Ordner hochladen.
+   Vorhandene Dateien überschreiben.
+3. Die App öffnen. Migration 13 läuft automatisch, vorher legt die App eine Sicherung an.
+   Gelöscht wird dabei nichts.
+4. Unter Profil > Sicherung & Selbsttest sollte "Schema 13" stehen.
+   Den Selbsttest starten: 184 von 184.
+5. Unter Lernen > Lernplan-Import die Datei private/data/lernplan-naturwissenschaften.json
+   wählen > Prüfen > Übernehmen (810 Seiten, 119 Unterkapitel).
+6. Unter Lernen > Wochenpensum die Minuten für diese Woche festlegen.
+
+Zurück zur alten Version: Die alten Dateien wieder hochladen und in phpMyAdmin
+private/sql/rollback13.sql ausführen.
