@@ -25,7 +25,7 @@ final class TmsPlan
         'hinweise' => 'Hinweise lesen', 'lesen' => 'Lesen', 'einleitung' => 'Strategie lernen', 'simulation' => 'Simulation',
         'fl_ein' => 'Fakten lernen: Einprägen', 'fl_wieder' => 'Fakten lernen: Wiedergabe', 'karten' => 'Karteikarten', 'wiederholen' => 'Wiederholen',
         'natfragen' => 'Nat-Fragen', 'strategie' => 'Strategie-Training',
-        'nw_lernen' => 'Unterkapitel lernen', 'nw_test' => 'Abschlusstest 20 min', 'nw_reserve' => 'Reserve', 'nw_sonntag' => 'Sonntagstest', 'nw_final' => 'Großer Abschlusstest', 'zwischentest' => 'Zwischentest', 'boss' => 'Wochen-Boss', 'generalprobe' => 'Generalprobe', 'pause' => 'Pause', 'leicht' => 'Locker wiederholen',
+        'nw_lernen' => 'Unterkapitel lernen', 'nw_test' => 'Abschlusstest 20 min', 'nw_reserve' => 'Reserve', 'nw_sonntag' => 'Sonntagstest', 'nw_final' => 'Großer Abschlusstest', 'nw_untertest' => 'Andere Untertests', 'nw_reparatur' => 'Reparatur', 'zwischentest' => 'Zwischentest', 'boss' => 'Wochen-Boss', 'generalprobe' => 'Generalprobe', 'pause' => 'Pause', 'leicht' => 'Locker wiederholen',
     ];
     private const STRAT = ['mng', 'qfp', 'dt', 'aps', 'tv'];
 
@@ -1025,12 +1025,29 @@ final class TmsPlan
                     : 'Puffer (ca. 8 % deiner Zeit): fällige Karten wiederholen oder schon mit dem Stoff von morgen anfangen. Musst du heute früher aufhören, bleibt der Plan trotzdem stabil.';
                 $r['plan_key'] = 'nwr:' . $day;
                 break;
+            case 'nw_untertest':
+                $t = $it['task'];
+                $r['subtest'] = $t['subtest']; $r['book'] = 'nw';
+                $r['title'] = $t['short'] . ': ' . ($t['unit'] ? $t['unit']['title'] : 'Übung') . ' (' . (int)$it['minutes'] . ' min)';
+                $tu = $t['unit'];
+                $where = $tu ? ($tu['kind'] === 'einleitung' ? 'Einleitung im Übungsbuch lesen und die Strategie an den ersten Beispielen ausprobieren' : 'Simulation ' . ($tu['sim_no'] ?? '') . ($tu['page_from'] ? ' (S. ' . $tu['page_from'] . '–' . $tu['page_to'] . ')' : '') . ' aus deinem Übungsbuch: so viele Aufgaben wie in die Zeit passen, mit Stoppuhr')
+                    : 'Aufgaben aus deinem Übungsbuch mit Stoppuhr';
+                $r['detail'] = $t['name'] . ': ' . $where . '.' . ($t['strategy'] !== '' ? ' Strategie: ' . mb_substr($t['strategy'], 0, 300) : '') . ' Reihenfolge nach deinem Einstufungstest (schwächster Untertest zuerst, jeder mindestens einmal pro Woche).';
+                $r['ref'] = ['subtest' => $t['subtest'], 'tms_unit_id' => $tu['id'] ?? null, 'label' => $t['label'], 'label_text' => 'Aufgaben aus deinem Übungsbuch (Original)'];
+                $r['plan_key'] = 'nwu:' . $day;
+                break;
+            case 'nw_reparatur':
+                $r['subtest'] = 'nw'; $r['book'] = 'nw';
+                $r['title'] = 'Reparatur (Reserve-Samstag)';
+                $r['detail'] = 'Kein neuer Stoff. Rote und gelbe Lernziele aus der Wissenslandkarte wiederholen (Seiten stehen in der Reparatur-Liste), danach fällige Karten. Fällt ein Lerntag aus, rückt der Stoff hierher.';
+                $r['plan_key'] = 'nwp:' . $day;
+                break;
             case 'nw_sonntag':
             case 'nw_final':
                 $r['subtest'] = 'nw'; $r['book'] = 'nw';
                 $r['title'] = $it['type'] === 'nw_final' ? 'Großer Abschlusstest Naturwissenschaften' : 'Sonntagstest: gesamter bisheriger Stoff';
                 $r['detail'] = 'Kein neuer Stoff. Fragen aus allen bisher gelernten Unterkapiteln (etwa 1,5 min pro Frage), danach die Wissenslandkarte mit Ampel und Reparatur-Liste.'
-                    . ($it['type'] === 'nw_final' ? ' Grundlage für den Plan ab 1.2.' : '');
+                    . ($it['type'] === 'nw_final' ? ' Grundlage für den Plan ab 15.2.' : '');
                 $r['ref'] = ['limit' => (int)$it['minutes'], 'questions' => max(5, (int)floor($it['minutes'] / 1.5))];
                 $r['plan_key'] = ($it['type'] === 'nw_final' ? 'nwf:' : 'nws:') . $day;
                 break;

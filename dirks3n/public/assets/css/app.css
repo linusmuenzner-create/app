@@ -1306,3 +1306,10 @@ a.nw-row { color: inherit; text-decoration: none; }
 .nw-ulink { color: inherit; text-decoration: none; }
 .nw-ulink:hover { text-decoration: underline; }
 .nw-card .tag { white-space: normal; justify-self: start; max-width: 100%; height: auto; line-height: 1.35; padding-top: 3px; padding-bottom: 3px; }
+/* Update 10 V2: Wochenpensum, fehlendes Seitenende */
+.nw-min { width: 76px; flex: none; text-align: right; padding: 6px 8px; }
+.nw-row select { flex: none; max-width: 110px; }
+.nw-missing { border-left: 3px solid var(--critical); }
+.nw-order select { margin-right: 6px; }
+.nw-row .grow { flex: 1; min-width: 0; }
+.nw-score.sm b { font-size: 22px; }

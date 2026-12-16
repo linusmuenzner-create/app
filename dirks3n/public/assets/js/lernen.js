@@ -14,7 +14,7 @@
   const AMPEL = { gruen: 'grün', gelb: 'gelb', rot: 'rot' };
   const KIND_ICON = { lesen: 'book', hinweise: 'info', einleitung: 'spark', simulation: 'timer', generalprobe: 'flag', fl_ein: 'clock', fl_wieder: 'timer', karten: 'list', leicht: 'list',
     wiederholen: 'refresh', natfragen: 'target', zwischentest: 'flag', boss: 'trophy', pause: 'pause', strategie: 'spark',
-    nw_lernen: 'book', nw_test: 'timer', nw_reserve: 'refresh', nw_sonntag: 'flag', nw_final: 'flag' };
+    nw_lernen: 'book', nw_test: 'timer', nw_reserve: 'refresh', nw_sonntag: 'flag', nw_final: 'flag', nw_untertest: 'target', nw_reparatur: 'refresh' };
   const fcls = (s) => (s.book ? 'f-' + s.book : s.subtest ? 'f-' + s.subtest : '');
   D.fcls = fcls;
 

@@ -8,9 +8,9 @@ declare(strict_types=1);
  */
 final class Migrate
 {
-    public const LATEST = 12;
+    public const LATEST = 13;
     /** Name der Sicherung vor dem jeweils neuesten Umbau */
-    private const BACKUP_LABEL = [7 => 'vor-lernumbau', 8 => 'vor-lernumbau', 11 => 'vor-lernphase-nw', 12 => 'vor-nw-analyse'];
+    private const BACKUP_LABEL = [7 => 'vor-lernumbau', 8 => 'vor-lernumbau', 11 => 'vor-lernphase-nw', 12 => 'vor-nw-analyse', 13 => 'vor-wochenpensum'];
     private static bool $checked = false;
 
     public const SQL_NUTRITION = "CREATE TABLE IF NOT EXISTS d3_nutrition (
@@ -267,6 +267,13 @@ final class Migrate
                 self::addColumn('d3_nw_tests', 'session_id', 'INT UNSIGNED NULL');
                 self::addColumn('d3_nw_tests', 'status', "VARCHAR(10) NOT NULL DEFAULT 'offen'");
                 self::addColumn('d3_nw_tests', 'items_json', 'MEDIUMTEXT NULL');
+                break;
+            case 13: // Update 10 Version 2: Lernphase bis 14.2., Wochenpensum, Zuordnung über Unterkapitel-Nr., Einheiten ohne Lernstoff
+                self::runCreates('update13.sql');
+                self::addColumn('d3_nw_units', 'unit_nr', 'SMALLINT NULL');
+                self::addColumn('d3_nw_units', 'learn', 'TINYINT(1) NOT NULL DEFAULT 1');
+                self::addColumn('d3_nw_units', 'end_missing', 'TINYINT(1) NOT NULL DEFAULT 0');
+                NwPlan::migrateV2();
                 break;
         }
     }

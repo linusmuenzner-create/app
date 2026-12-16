@@ -35,7 +35,7 @@ try {
     if ($method !== 'GET') {
         Auth::requireCsrf();
     }
-    if (in_array($action, ['coach_send', 'goal_chat', 'decide', 'ai_test', 'event_save', 'refresh', 'backup_create', 'selftest', 'tms_home', 'tms_regenerate', 'tms_checkin', 'tms_quiz_finish', 'tms_session_skip', 'tms_move_undo', 'nw', 'nw_import', 'nw_regenerate', 'nw_settings', 'nw_free_day', 'nw_upload_finish', 'nw_upload_page', 'nw_upload_confirm', 'nw_analyse_retry', 'nw_recheck', 'nw_korpus'], true)) {
+    if (in_array($action, ['coach_send', 'goal_chat', 'decide', 'ai_test', 'event_save', 'refresh', 'backup_create', 'selftest', 'tms_home', 'tms_regenerate', 'tms_checkin', 'tms_quiz_finish', 'tms_session_skip', 'tms_move_undo', 'nw', 'nw_import', 'nw_regenerate', 'nw_week_accept', 'nw_settings', 'nw_free_day', 'nw_upload_finish', 'nw_upload_page', 'nw_upload_confirm', 'nw_analyse_retry', 'nw_recheck', 'nw_korpus'], true)) {
         @set_time_limit(120); // KI-Anfragen können bei Überlastung länger dauern (falls der Server es erlaubt)
     }
     $post = function () use ($method): array {
@@ -775,6 +775,20 @@ try {
             $b = $post();
             NwPlan::setChapterRelevance((int)($b['chapter_id'] ?? 0), isset($b['relevance']) && $b['relevance'] !== '' ? (int)$b['relevance'] : null);
             Http::json(['ok' => true]);
+        case 'nw_week':
+            Http::json(NwPlan::week(isset($_GET['monday']) && $_GET['monday'] !== '' ? validDay($_GET['monday']) : null));
+        case 'nw_week_check':
+            $b = $post();
+            Http::json(NwPlan::week(validDay($b['monday'] ?? ''), array_map('intval', (array)($b['minutes'] ?? []))));
+        case 'nw_week_accept':
+            $b = $post();
+            $w = NwPlan::acceptWeek(validDay($b['monday'] ?? ''), array_map('intval', (array)($b['minutes'] ?? [])));
+            $g = TmsPlan::generate(today(), 'Wochenpensum übernommen');
+            Http::json($w + ['generate' => $g]);
+        case 'nw_unit_end':
+            $b = $post();
+            $u = NwPlan::setUnitEnd((int)($b['unit_id'] ?? 0), (int)($b['page_to'] ?? 0));
+            Http::json(['unit' => $u]);
         case 'nw_regenerate':
             $post();
             Http::json(TmsPlan::generate(today(), 'Von dir neu geplant'));

@@ -1,0 +1,1093 @@
+{
+  "version": 1,
+  "faecher": [
+    {
+      "fach": "Biologie",
+      "buch": "MedGurus Biologie",
+      "phase": "NW",
+      "kapitel": [
+        {
+          "nr": 1,
+          "titel": "Einleitung",
+          "relevanz": null,
+          "seite_von": 7,
+          "seite_bis": 8,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Wichtige Hinweise zu diesem Buch",
+              "seite_von": 7,
+              "seite_bis": 8,
+              "seite_von_inhaltsverzeichnis": 8,
+              "lernen": false
+            }
+          ],
+          "lernen": false,
+          "hinweis": "Einleitung, kein Lernstoff"
+        },
+        {
+          "nr": 2,
+          "titel": "Die menschliche Zelle",
+          "relevanz": null,
+          "seite_von": 9,
+          "seite_bis": 54,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Die ersten Zellen",
+              "seite_von": 9,
+              "seite_bis": 19,
+              "seite_von_inhaltsverzeichnis": 10
+            },
+            {
+              "nr": 2,
+              "titel": "Zellmembran, Stofftransport & Zellkontakte",
+              "seite_von": 20,
+              "seite_bis": 27
+            },
+            {
+              "nr": 3,
+              "titel": "Zytosol und Zytoskelett",
+              "seite_von": 28,
+              "seite_bis": 31
+            },
+            {
+              "nr": 4,
+              "titel": "Zellorganellen",
+              "seite_von": 32,
+              "seite_bis": 40
+            },
+            {
+              "nr": 5,
+              "titel": "Enzyme und Zellstoffwechsel",
+              "seite_von": 41,
+              "seite_bis": 54
+            }
+          ]
+        },
+        {
+          "nr": 3,
+          "titel": "Zellzyklus und Zelltod",
+          "relevanz": null,
+          "seite_von": 55,
+          "seite_bis": 64,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Zellzyklus",
+              "seite_von": 55,
+              "seite_bis": 61,
+              "seite_von_inhaltsverzeichnis": 56
+            },
+            {
+              "nr": 2,
+              "titel": "Zelltod",
+              "seite_von": 62,
+              "seite_bis": 64
+            }
+          ]
+        },
+        {
+          "nr": 4,
+          "titel": "Der menschliche Körper",
+          "relevanz": null,
+          "seite_von": 65,
+          "seite_bis": 150,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Zelltypen und Gewebe",
+              "seite_von": 65,
+              "seite_bis": 75,
+              "seite_von_inhaltsverzeichnis": 67
+            },
+            {
+              "nr": 2,
+              "titel": "Skelettsystem",
+              "seite_von": 76,
+              "seite_bis": 81
+            },
+            {
+              "nr": 3,
+              "titel": "Verdauungstrakt",
+              "seite_von": 82,
+              "seite_bis": 92
+            },
+            {
+              "nr": 4,
+              "titel": "Herz- und Kreislaufsystem",
+              "seite_von": 93,
+              "seite_bis": 102
+            },
+            {
+              "nr": 5,
+              "titel": "Atmungssystem",
+              "seite_von": 103,
+              "seite_bis": 110
+            },
+            {
+              "nr": 6,
+              "titel": "Nervensystem",
+              "seite_von": 111,
+              "seite_bis": 124
+            },
+            {
+              "nr": 7,
+              "titel": "Sinnesorgane",
+              "seite_von": 125,
+              "seite_bis": 136
+            },
+            {
+              "nr": 8,
+              "titel": "Endokrines System",
+              "seite_von": 137,
+              "seite_bis": 143
+            },
+            {
+              "nr": 9,
+              "titel": "Harnsystem",
+              "seite_von": 144,
+              "seite_bis": 150
+            }
+          ]
+        },
+        {
+          "nr": 5,
+          "titel": "Immunbiologie",
+          "relevanz": null,
+          "seite_von": 151,
+          "seite_bis": 176,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Angeborenes (unspezifisches) Immunsystem",
+              "seite_von": 151,
+              "seite_bis": 157,
+              "seite_von_inhaltsverzeichnis": 153
+            },
+            {
+              "nr": 2,
+              "titel": "Adaptives (spezifisches) Immunsystem",
+              "seite_von": 158,
+              "seite_bis": 165
+            },
+            {
+              "nr": 3,
+              "titel": "Erkrankungen des Immunsystems",
+              "seite_von": 166,
+              "seite_bis": 169
+            },
+            {
+              "nr": 4,
+              "titel": "Blutgruppen und deren Vererbung",
+              "seite_von": 170,
+              "seite_bis": 176
+            }
+          ]
+        },
+        {
+          "nr": 6,
+          "titel": "Fortpflanzung",
+          "relevanz": null,
+          "seite_von": 177,
+          "seite_bis": 218,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Menschliches Fortpflanzungssystem",
+              "seite_von": 177,
+              "seite_bis": 190,
+              "seite_von_inhaltsverzeichnis": 178
+            },
+            {
+              "nr": 2,
+              "titel": "Keimzellreifung",
+              "seite_von": 191,
+              "seite_bis": 200
+            },
+            {
+              "nr": 3,
+              "titel": "Befruchtung, embryonale Entwicklung und Schwangerschaft",
+              "seite_von": 201,
+              "seite_bis": 218
+            }
+          ]
+        },
+        {
+          "nr": 7,
+          "titel": "Genetik",
+          "relevanz": null,
+          "seite_von": 219,
+          "seite_bis": 286,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "DNA und RNA",
+              "seite_von": 219,
+              "seite_bis": 226,
+              "seite_von_inhaltsverzeichnis": 220
+            },
+            {
+              "nr": 2,
+              "titel": "Replikation und Reparatur der DNA",
+              "seite_von": 227,
+              "seite_bis": 231
+            },
+            {
+              "nr": 3,
+              "titel": "Vom Gen zum Protein",
+              "seite_von": 232,
+              "seite_bis": 242
+            },
+            {
+              "nr": 4,
+              "titel": "Genexpressionskontrolle, Epigenetik und Gentechnik",
+              "seite_von": 243,
+              "seite_bis": 267
+            },
+            {
+              "nr": 5,
+              "titel": "Krebsentstehung",
+              "seite_von": 268,
+              "seite_bis": 278
+            },
+            {
+              "nr": 6,
+              "titel": "Humangenetik",
+              "seite_von": 279,
+              "seite_bis": 286
+            }
+          ]
+        },
+        {
+          "nr": 8,
+          "titel": "Vererbung und Evolution",
+          "relevanz": null,
+          "seite_von": 287,
+          "seite_bis": 327,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Erbgänge und Mendelsche Regeln",
+              "seite_von": 287,
+              "seite_bis": 301,
+              "seite_von_inhaltsverzeichnis": 289
+            },
+            {
+              "nr": 2,
+              "titel": "Chromosomale und nicht-chromosomale Vererbung",
+              "seite_von": 302,
+              "seite_bis": 309
+            },
+            {
+              "nr": 3,
+              "titel": "Mutationen",
+              "seite_von": 310,
+              "seite_bis": 313
+            },
+            {
+              "nr": 4,
+              "titel": "Evolution",
+              "seite_von": 314,
+              "seite_bis": 321
+            },
+            {
+              "nr": 5,
+              "titel": "Phylogenetik",
+              "seite_von": 322,
+              "seite_bis": 327
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "fach": "Chemie",
+      "buch": "MedGurus Chemie",
+      "phase": "NW",
+      "kapitel": [
+        {
+          "nr": 1,
+          "titel": "Einleitung",
+          "relevanz": null,
+          "seite_von": 7,
+          "seite_bis": 8,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Wichtige Hinweise zu diesem Buch",
+              "seite_von": 7,
+              "seite_bis": 8,
+              "seite_von_inhaltsverzeichnis": 8,
+              "lernen": false
+            }
+          ],
+          "lernen": false,
+          "hinweis": "Einleitung, kein Lernstoff"
+        },
+        {
+          "nr": 2,
+          "titel": "Atomaufbau",
+          "relevanz": null,
+          "seite_von": 9,
+          "seite_bis": 28,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Grundlagen zum Atomaufbau",
+              "seite_von": 9,
+              "seite_bis": 15,
+              "seite_von_inhaltsverzeichnis": 11
+            },
+            {
+              "nr": 2,
+              "titel": "Radioaktivität",
+              "seite_von": 16,
+              "seite_bis": 21
+            },
+            {
+              "nr": 3,
+              "titel": "Elektronenhülle",
+              "seite_von": 22,
+              "seite_bis": 28
+            }
+          ]
+        },
+        {
+          "nr": 3,
+          "titel": "Stoffeigenschaften",
+          "relevanz": null,
+          "seite_von": 29,
+          "seite_bis": 44,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Chemische Teilchen",
+              "seite_von": 29,
+              "seite_bis": 32,
+              "seite_von_inhaltsverzeichnis": 30
+            },
+            {
+              "nr": 2,
+              "titel": "Stoffklassen",
+              "seite_von": 33,
+              "seite_bis": 38
+            },
+            {
+              "nr": 3,
+              "titel": "Stofftransport",
+              "seite_von": 39,
+              "seite_bis": 44
+            }
+          ]
+        },
+        {
+          "nr": 4,
+          "titel": "Das Periodensystem der Elemente",
+          "relevanz": null,
+          "seite_von": 45,
+          "seite_bis": 56,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Ordnungsprinzip",
+              "seite_von": 45,
+              "seite_bis": 51,
+              "seite_von_inhaltsverzeichnis": 48
+            },
+            {
+              "nr": 2,
+              "titel": "Periodische Eigenschaften",
+              "seite_von": 52,
+              "seite_bis": 56
+            }
+          ]
+        },
+        {
+          "nr": 5,
+          "titel": "Chemische Reaktionen und Berechnungen",
+          "relevanz": null,
+          "seite_von": 57,
+          "seite_bis": 92,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Stöchiometrie",
+              "seite_von": 57,
+              "seite_bis": 67,
+              "seite_von_inhaltsverzeichnis": 58
+            },
+            {
+              "nr": 2,
+              "titel": "Konzentrationsberechnungen",
+              "seite_von": 68,
+              "seite_bis": 74
+            },
+            {
+              "nr": 3,
+              "titel": "Reaktionsgeschwindigkeit",
+              "seite_von": 75,
+              "seite_bis": 78
+            },
+            {
+              "nr": 4,
+              "titel": "Thermodynamik",
+              "seite_von": 79,
+              "seite_bis": 85
+            },
+            {
+              "nr": 5,
+              "titel": "Chemisches Gleichgewicht",
+              "seite_von": 86,
+              "seite_bis": 92
+            }
+          ]
+        },
+        {
+          "nr": 6,
+          "titel": "Chemische Bindungen",
+          "relevanz": null,
+          "seite_von": 93,
+          "seite_bis": 118,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Ionenbindungen",
+              "seite_von": 93,
+              "seite_bis": 101,
+              "seite_von_inhaltsverzeichnis": 95
+            },
+            {
+              "nr": 2,
+              "titel": "Kovalente Bindungen",
+              "seite_von": 102,
+              "seite_bis": 109
+            },
+            {
+              "nr": 3,
+              "titel": "Metallische Bindungen",
+              "seite_von": 110,
+              "seite_bis": 112
+            },
+            {
+              "nr": 4,
+              "titel": "Intermolekulare Kräfte",
+              "seite_von": 113,
+              "seite_bis": 118
+            }
+          ]
+        },
+        {
+          "nr": 7,
+          "titel": "Redoxchemie",
+          "relevanz": null,
+          "seite_von": 119,
+          "seite_bis": 134,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Redox-Reaktionen",
+              "seite_von": 119,
+              "seite_bis": 128,
+              "seite_von_inhaltsverzeichnis": 120
+            },
+            {
+              "nr": 2,
+              "titel": "Oxidationszahlen",
+              "seite_von": 129,
+              "seite_bis": 134
+            }
+          ]
+        },
+        {
+          "nr": 8,
+          "titel": "Säuren und Basen",
+          "relevanz": null,
+          "seite_von": 135,
+          "seite_bis": 162,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Säure-Konzepte",
+              "seite_von": 135,
+              "seite_bis": 145,
+              "seite_von_inhaltsverzeichnis": 137
+            },
+            {
+              "nr": 2,
+              "titel": "Säure-Base-Gleichgewicht",
+              "seite_von": 146,
+              "seite_bis": 155
+            },
+            {
+              "nr": 3,
+              "titel": "Salze und Puffer",
+              "seite_von": 156,
+              "seite_bis": 162
+            }
+          ]
+        },
+        {
+          "nr": 9,
+          "titel": "Organische Chemie",
+          "relevanz": null,
+          "seite_von": 163,
+          "seite_bis": 188,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Kohlenwasserstoffe",
+              "seite_von": 163,
+              "seite_bis": 174,
+              "seite_von_inhaltsverzeichnis": 165
+            },
+            {
+              "nr": 2,
+              "titel": "Funktionelle Gruppen",
+              "seite_von": 175,
+              "seite_bis": 188
+            }
+          ]
+        },
+        {
+          "nr": 10,
+          "titel": "Naturstoffe",
+          "relevanz": null,
+          "seite_von": 189,
+          "seite_bis": 215,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Kohlenhydrate",
+              "seite_von": 189,
+              "seite_bis": 196,
+              "seite_von_inhaltsverzeichnis": 190
+            },
+            {
+              "nr": 2,
+              "titel": "Aminosäuren und Proteine",
+              "seite_von": 197,
+              "seite_bis": 202
+            },
+            {
+              "nr": 3,
+              "titel": "Nukleinsäuren",
+              "seite_von": 203,
+              "seite_bis": 206
+            },
+            {
+              "nr": 4,
+              "titel": "Lipide",
+              "seite_von": 207,
+              "seite_bis": 211
+            },
+            {
+              "nr": 5,
+              "titel": "Vitamine",
+              "seite_von": 212,
+              "seite_bis": 215
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "fach": "Physik",
+      "buch": "MedGurus Physik",
+      "phase": "NW",
+      "kapitel": [
+        {
+          "nr": 1,
+          "titel": "Einleitung",
+          "relevanz": null,
+          "seite_von": 7,
+          "seite_bis": 8,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Wichtige Hinweise zum Buch",
+              "seite_von": 7,
+              "seite_bis": 8,
+              "seite_von_inhaltsverzeichnis": 8,
+              "lernen": false
+            }
+          ],
+          "lernen": false,
+          "hinweis": "Einleitung, kein Lernstoff"
+        },
+        {
+          "nr": 2,
+          "titel": "Größen und Einheiten",
+          "relevanz": null,
+          "seite_von": 9,
+          "seite_bis": 16,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Grundgrößen",
+              "seite_von": 9,
+              "seite_bis": 12,
+              "seite_von_inhaltsverzeichnis": 10
+            },
+            {
+              "nr": 2,
+              "titel": "Abgeleitete Größen und Einheiten",
+              "seite_von": 13,
+              "seite_bis": 16
+            }
+          ]
+        },
+        {
+          "nr": 3,
+          "titel": "Mechanik",
+          "relevanz": null,
+          "seite_von": 17,
+          "seite_bis": 50,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Grundgesetze der Mechanik",
+              "seite_von": 17,
+              "seite_bis": 21,
+              "seite_von_inhaltsverzeichnis": 18
+            },
+            {
+              "nr": 2,
+              "titel": "Spezifische Kräfte",
+              "seite_von": 22,
+              "seite_bis": 28
+            },
+            {
+              "nr": 3,
+              "titel": "Translation und Rotation",
+              "seite_von": 29,
+              "seite_bis": 33
+            },
+            {
+              "nr": 4,
+              "titel": "Hebel & Drehmoment",
+              "seite_von": 34,
+              "seite_bis": 39
+            },
+            {
+              "nr": 5,
+              "titel": "Arbeit, Energie, Leistung, Impuls und Erhaltungssätze",
+              "seite_von": 40,
+              "seite_bis": 44
+            },
+            {
+              "nr": 6,
+              "titel": "Flüssigkeiten",
+              "seite_von": 45,
+              "seite_bis": 50
+            }
+          ]
+        },
+        {
+          "nr": 4,
+          "titel": "Schwingungen und Wellen",
+          "relevanz": null,
+          "seite_von": 51,
+          "seite_bis": 78,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Schwingungen",
+              "seite_von": 51,
+              "seite_bis": 59,
+              "seite_von_inhaltsverzeichnis": 53
+            },
+            {
+              "nr": 2,
+              "titel": "Wellen",
+              "seite_von": 60,
+              "seite_bis": 63
+            },
+            {
+              "nr": 3,
+              "titel": "Überlagerung von Wellen",
+              "seite_von": 64,
+              "seite_bis": 66
+            },
+            {
+              "nr": 4,
+              "titel": "Welleneffekte",
+              "seite_von": 67,
+              "seite_bis": 69
+            },
+            {
+              "nr": 5,
+              "titel": "Akustik",
+              "seite_von": 70,
+              "seite_bis": 78
+            }
+          ]
+        },
+        {
+          "nr": 5,
+          "titel": "Wärmelehre",
+          "relevanz": null,
+          "seite_von": 79,
+          "seite_bis": 94,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Grundbegriffe",
+              "seite_von": 79,
+              "seite_bis": 84,
+              "seite_von_inhaltsverzeichnis": 80
+            },
+            {
+              "nr": 2,
+              "titel": "Wärme und Arbeit",
+              "seite_von": 85,
+              "seite_bis": 87
+            },
+            {
+              "nr": 3,
+              "titel": "Hauptsätze der Wärmelehre",
+              "seite_von": 88,
+              "seite_bis": 90
+            },
+            {
+              "nr": 4,
+              "titel": "Gasgleichung und Zustandsgleichung",
+              "seite_von": 91,
+              "seite_bis": 94
+            }
+          ]
+        },
+        {
+          "nr": 6,
+          "titel": "Elektrizitätslehre",
+          "relevanz": null,
+          "seite_von": 95,
+          "seite_bis": 122,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Grundbegriffe",
+              "seite_von": 95,
+              "seite_bis": 101,
+              "seite_von_inhaltsverzeichnis": 96
+            },
+            {
+              "nr": 2,
+              "titel": "Ohmsches Gesetz",
+              "seite_von": 102,
+              "seite_bis": 104
+            },
+            {
+              "nr": 3,
+              "titel": "Kirchhoffsche Gesetze",
+              "seite_von": 105,
+              "seite_bis": 107
+            },
+            {
+              "nr": 4,
+              "titel": "Schaltungen",
+              "seite_von": 108,
+              "seite_bis": 111
+            },
+            {
+              "nr": 5,
+              "titel": "Wechselstrom",
+              "seite_von": 112,
+              "seite_bis": 114
+            },
+            {
+              "nr": 6,
+              "titel": "Magnetfeld",
+              "seite_von": 115,
+              "seite_bis": 119
+            },
+            {
+              "nr": 7,
+              "titel": "Elektromagnetische Wellen",
+              "seite_von": 120,
+              "seite_bis": 122
+            }
+          ]
+        },
+        {
+          "nr": 7,
+          "titel": "Optik",
+          "relevanz": null,
+          "seite_von": 123,
+          "seite_bis": 143,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Geometrische Optik",
+              "seite_von": 123,
+              "seite_bis": 127,
+              "seite_von_inhaltsverzeichnis": 124
+            },
+            {
+              "nr": 2,
+              "titel": "Linsen und optische Geräte",
+              "seite_von": 128,
+              "seite_bis": 132
+            },
+            {
+              "nr": 3,
+              "titel": "Spiegel",
+              "seite_von": 133,
+              "seite_bis": 135
+            },
+            {
+              "nr": 4,
+              "titel": "Optik des Auges",
+              "seite_von": 136,
+              "seite_bis": 140
+            },
+            {
+              "nr": 5,
+              "titel": "Welle-Teilchen-Dualismus",
+              "seite_von": 141,
+              "seite_bis": 143
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "fach": "Mathematik",
+      "buch": "MedGurus Mathematik",
+      "phase": "NW",
+      "kapitel": [
+        {
+          "nr": 1,
+          "titel": "Einleitung",
+          "relevanz": null,
+          "seite_von": 7,
+          "seite_bis": 8,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Wichtige Hinweise zu diesem Buch",
+              "seite_von": 7,
+              "seite_bis": 8,
+              "seite_von_inhaltsverzeichnis": 8,
+              "lernen": false
+            }
+          ],
+          "lernen": false,
+          "hinweis": "Einleitung, kein Lernstoff"
+        },
+        {
+          "nr": 2,
+          "titel": "Rechenoperationen und Gleichungen",
+          "relevanz": null,
+          "seite_von": 9,
+          "seite_bis": 70,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Grundbegriffe",
+              "seite_von": 9,
+              "seite_bis": 11,
+              "seite_von_inhaltsverzeichnis": 11
+            },
+            {
+              "nr": 2,
+              "titel": "Rechenoperationen",
+              "seite_von": 12,
+              "seite_bis": 15
+            },
+            {
+              "nr": 3,
+              "titel": "Rechenregeln",
+              "seite_von": 16,
+              "seite_bis": 21
+            },
+            {
+              "nr": 4,
+              "titel": "Negative Zahlen, Negatives und Betrag",
+              "seite_von": 22,
+              "seite_bis": 25
+            },
+            {
+              "nr": 5,
+              "titel": "Bruchrechnung",
+              "seite_von": 26,
+              "seite_bis": 31
+            },
+            {
+              "nr": 6,
+              "titel": "Potenzen",
+              "seite_von": 32,
+              "seite_bis": 40
+            },
+            {
+              "nr": 7,
+              "titel": "Logarithmus",
+              "seite_von": 41,
+              "seite_bis": 45
+            },
+            {
+              "nr": 8,
+              "titel": "Gleichungen und Ungleichungen",
+              "seite_von": 46,
+              "seite_bis": 55
+            },
+            {
+              "nr": 9,
+              "titel": "Mengen und Intervalle",
+              "seite_von": 56,
+              "seite_bis": 58
+            },
+            {
+              "nr": 10,
+              "titel": "Dreisatz",
+              "seite_von": 59,
+              "seite_bis": 62
+            },
+            {
+              "nr": 11,
+              "titel": "Prozentrechnung",
+              "seite_von": 63,
+              "seite_bis": 70
+            }
+          ]
+        },
+        {
+          "nr": 3,
+          "titel": "Winkel, Flächen und Volumina",
+          "relevanz": null,
+          "seite_von": 71,
+          "seite_bis": 96,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Grundbegriffe",
+              "seite_von": 71,
+              "seite_bis": 74,
+              "seite_von_inhaltsverzeichnis": 73
+            },
+            {
+              "nr": 2,
+              "titel": "Winkel",
+              "seite_von": 75,
+              "seite_bis": 77
+            },
+            {
+              "nr": 3,
+              "titel": "Flächenberechnungen",
+              "seite_von": 78,
+              "seite_bis": 84
+            },
+            {
+              "nr": 4,
+              "titel": "Körper",
+              "seite_von": 85,
+              "seite_bis": 91
+            },
+            {
+              "nr": 5,
+              "titel": "Sinus und Cosinus",
+              "seite_von": 92,
+              "seite_bis": 96
+            }
+          ]
+        },
+        {
+          "nr": 4,
+          "titel": "Wahrscheinlichkeitsrechnung und Statistik",
+          "relevanz": null,
+          "seite_von": 97,
+          "seite_bis": 116,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Grundbegriffe",
+              "seite_von": 97,
+              "seite_bis": 99,
+              "seite_von_inhaltsverzeichnis": 99
+            },
+            {
+              "nr": 2,
+              "titel": "Wahrscheinlichkeitsrechnung",
+              "seite_von": 100,
+              "seite_bis": 107
+            },
+            {
+              "nr": 3,
+              "titel": "Statistik",
+              "seite_von": 108,
+              "seite_bis": 116
+            }
+          ]
+        },
+        {
+          "nr": 5,
+          "titel": "Vektoren",
+          "relevanz": null,
+          "seite_von": 117,
+          "seite_bis": 132,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Grundbegriffe",
+              "seite_von": 117,
+              "seite_bis": 122,
+              "seite_von_inhaltsverzeichnis": 119
+            },
+            {
+              "nr": 2,
+              "titel": "Grundrechenarten für Vektoren",
+              "seite_von": 123,
+              "seite_bis": 127
+            },
+            {
+              "nr": 3,
+              "titel": "Betrag",
+              "seite_von": 128,
+              "seite_bis": 132
+            }
+          ]
+        },
+        {
+          "nr": 6,
+          "titel": "Funktionen",
+          "relevanz": null,
+          "seite_von": 133,
+          "seite_bis": 157,
+          "unterkapitel": [
+            {
+              "nr": 1,
+              "titel": "Grundbegriffe",
+              "seite_von": 133,
+              "seite_bis": 137,
+              "seite_von_inhaltsverzeichnis": 135
+            },
+            {
+              "nr": 2,
+              "titel": "Umgang mit Funktionen",
+              "seite_von": 138,
+              "seite_bis": 141
+            },
+            {
+              "nr": 3,
+              "titel": "Wichtige Funktionen",
+              "seite_von": 142,
+              "seite_bis": 149
+            },
+            {
+              "nr": 4,
+              "titel": "Transformation von Funktionen",
+              "seite_von": 150,
+              "seite_bis": 152
+            },
+            {
+              "nr": 5,
+              "titel": "Differentialrechnung",
+              "seite_von": 153,
+              "seite_bis": 157
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
