@@ -77,7 +77,7 @@ final class NwTests
 
     public static function buildDaily(string $day, int $n): array
     {
-        $todayUnits = array_map('intval', array_column(Db::all("SELECT DISTINCT unit_id FROM d3_nw_plan WHERE day = ? AND status <> 'verpasst'", [$day]), 'unit_id'));
+        $todayUnits = array_map('intval', array_column(Db::all("SELECT DISTINCT unit_id FROM d3_nw_plan WHERE day = ? AND status IN ('geplant','erledigt')", [$day]), 'unit_id'));
         $heute = [];
         if ($todayUnits) {
             $in = implode(',', $todayUnits);
@@ -238,7 +238,7 @@ final class NwTests
     /** Ist der Lerntag geschafft? Seiten hochgeladen, Lernziele abgefragt, Abschlusstest beendet */
     public static function dayStatus(string $day): array
     {
-        $rows = Db::all("SELECT DISTINCT p.unit_id, u.title FROM d3_nw_plan p JOIN d3_nw_units u ON u.id = p.unit_id WHERE p.day = ? AND p.status <> 'verpasst'", [$day]);
+        $rows = Db::all("SELECT DISTINCT p.unit_id, u.title FROM d3_nw_plan p JOIN d3_nw_units u ON u.id = p.unit_id WHERE p.day = ? AND p.status IN ('geplant','erledigt')", [$day]);
         if (!$rows) return ['learn_day' => false];
         $ids = array_map('intval', array_column($rows, 'unit_id'));
         $uploaded = 0;

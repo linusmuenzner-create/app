@@ -28,7 +28,7 @@ final class Db
     /** Transaktion starten (verschachtelbar über Savepoints, z. B. Selbsttest um eine Änderung herum) */
     public static function begin(): void
     {
-        if (self::$depth === 0) self::pdo()->beginTransaction();
+        if (self::$depth === 0) { self::pdo()->beginTransaction(); if (class_exists('Settings', false)) Settings::flush(); }
         else self::pdo()->exec('SAVEPOINT sp' . self::$depth);
         self::$depth++;
     }
@@ -43,6 +43,7 @@ final class Db
     public static function rollBack(): void
     {
         self::$depth = max(0, self::$depth - 1);
+        if (class_exists('Settings', false)) Settings::flush();
         if (self::$depth === 0) { if (self::pdo()->inTransaction()) self::pdo()->rollBack(); }
         else self::pdo()->exec('ROLLBACK TO SAVEPOINT sp' . self::$depth);
     }

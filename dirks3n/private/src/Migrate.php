@@ -8,9 +8,9 @@ declare(strict_types=1);
  */
 final class Migrate
 {
-    public const LATEST = 13;
+    public const LATEST = 14;
     /** Name der Sicherung vor dem jeweils neuesten Umbau */
-    private const BACKUP_LABEL = [7 => 'vor-lernumbau', 8 => 'vor-lernumbau', 11 => 'vor-lernphase-nw', 12 => 'vor-nw-analyse', 13 => 'vor-wochenpensum'];
+    private const BACKUP_LABEL = [7 => 'vor-lernumbau', 8 => 'vor-lernumbau', 11 => 'vor-lernphase-nw', 12 => 'vor-nw-analyse', 13 => 'vor-wochenpensum', 14 => 'vor-stabiler-plan'];
     private static bool $checked = false;
 
     public const SQL_NUTRITION = "CREATE TABLE IF NOT EXISTS d3_nutrition (
@@ -275,6 +275,13 @@ final class Migrate
                 self::addColumn('d3_nw_units', 'end_missing', 'TINYINT(1) NOT NULL DEFAULT 0');
                 NwPlan::migrateV2();
                 break;
+            case 14: // Update 11 Hotfix: feste Teile je Unterkapitel, Planversionen, Planprüfung
+                self::runCreates('update14.sql');
+                self::addColumn('d3_nw_plan', 'part_id', 'INT UNSIGNED NULL');
+                Aggregator::resetTableCache();
+                if (NwPlan::imported()) NwPlan::ensureParts();
+                TmsPlan::markDirty('Update 11: stabiler Lernplan mit festen Teilen');
+                break;
         }
     }
 
@@ -326,6 +333,7 @@ final class Migrate
             if (!empty($old['test_date']) && !isset($tms['test_date'])) $tms['test_date'] = (string)$old['test_date'];
             Settings::set('tms', $tms);
         }
+        Settings::flush();
         Db::run("DELETE FROM d3_settings WHERE k = 'study' OR k IN ('study_adapt_day', 'study_review_week') OR k LIKE 'study\\_place\\_warnings%'");
         if (Aggregator::hasTable('d3_push_sent')) Db::run("DELETE FROM d3_push_sent WHERE sent_key LIKE 'study-%' OR sent_key LIKE 'studytest-%'");
         // 5) Nur automatisch geplante Lerneinheiten aus dem Kalender entfernen

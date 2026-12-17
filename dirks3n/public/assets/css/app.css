@@ -1313,3 +1313,23 @@ a.nw-row { color: inherit; text-decoration: none; }
 .nw-order select { margin-right: 6px; }
 .nw-row .grow { flex: 1; min-width: 0; }
 .nw-score.sm b { font-size: 22px; }
+
+/* Update 11: Planprüfung, Vollständigkeit, Änderungsprotokoll */
+.nw-check { display: flex; gap: 10px; align-items: center; padding: 9px 12px; margin: 0 0 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface, transparent); }
+.nw-check.ok svg { color: var(--c-learn); }
+.nw-check.info { border-color: var(--warn-border); background: var(--warn-bg); color: var(--warn-text); }
+.nw-check .linkbtn { flex: none; }
+.nw-checks li { align-items: flex-start; }
+.nw-ck { flex: none; display: inline-flex; width: 26px; height: 26px; border-radius: 50%; align-items: center; justify-content: center; margin-top: 1px; }
+.nw-ck.ok { color: var(--c-learn); background: rgba(127,127,127,.12); }
+.nw-ck.bad { color: var(--critical); background: rgba(220,60,60,.12); }
+.nw-row.missed { opacity: .6; }
+.nw-row.missed .nw-ulink { text-decoration: line-through; }
+.nw-vrow { padding: 7px 0; border-top: 1px solid var(--border); }
+.nw-vrow .nw-bar { margin-top: 5px; height: 6px; }
+.nw-bar.two { display: flex; }
+.nw-bar.two span { border-radius: 99px 0 0 99px; flex: none; }
+.nw-bar.two i { display: block; height: 100%; background: var(--c-learn); opacity: .35; flex: none; }
+.nw-log { margin: 6px 0 0; padding-left: 0; list-style: none; }
+.nw-log li { padding: 4px 0; border-top: 1px solid var(--border); }
+.nw-log .tag { margin-right: 4px; }

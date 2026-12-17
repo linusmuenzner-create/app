@@ -184,6 +184,14 @@ final class TmsPlan
         $dirty = Settings::get('tms_dirty', null);
         $last = (string)Settings::get('tms_regen_day', '');
         $missed = (int)Db::value("SELECT COUNT(*) FROM d3_tms_sessions WHERE day < ? AND status = 'geplant'", [today()]);
+        // Lernphase NW: neu geplant wird nur bei einem Ereignis (Änderung, Import, Wochenpensum, verpasster Tag, „Neu verteilen“).
+        // Ein neuer Tag allein ändert den Plan nicht – dann wird nur geprüft (und Eindeutiges repariert, mit Protokoll).
+        if (class_exists('NwPlan') && NwPlan::enabled() && NwPlan::partsReady()) {
+            if ($dirty || $missed) return self::generate(null, $missed ? 'Verpasster Tag: offene Teile neu verteilt' : ($dirty['why'] ?? 'Änderung'));
+            if ($last !== today()) Settings::set('tms_regen_day', today());
+            NwPlan::dailyCheck();
+            return null;
+        }
         if (!$dirty && $last === today() && !$missed) return null;
         $why = $missed ? 'Verpasste Einheiten neu verteilt' : ($dirty['why'] ?? 'Täglicher Abgleich');
         return self::generate(null, $why);
@@ -1007,9 +1015,9 @@ final class TmsPlan
                 $r['detail'] = $nu['subject'] . ($nu['book'] ? ' (' . $nu['book'] . ')' : '') . ", Kap. {$nu['chapter_nr']} {$nu['chapter_title']}: „{$nu['title']}“ S. {$p['page_from']}–{$p['page_to']}"
                     . '. Im Buch lernen, dann die Seiten fotografieren und hochladen. Danach die neuen Karten (Lernziele zuerst) und zum Schluss der Abschlusstest.';
                 [$r['page_from'], $r['page_to']] = [$p['page_from'], $p['page_to']];
-                $r['ref'] = ['unit_id' => $nu['id'], 'plan_id' => $it['plan_id'] ?? null, 'part_no' => $p['part_no'], 'part_of' => $p['part_of'], 'page_from' => $p['page_from'], 'page_to' => $p['page_to'],
+                $r['ref'] = ['unit_id' => $nu['id'], 'plan_id' => $it['plan_id'] ?? null, 'part_id' => $p['part_id'] ?? null, 'part_no' => $p['part_no'], 'part_of' => $p['part_of'], 'page_from' => $p['page_from'], 'page_to' => $p['page_to'],
                     'pages' => $p['page_to'] - $p['page_from'] + 1, 'effort' => round($p['effort'], 2), 'est' => (int)round($p['est']), 'relevance' => $nu['relevance'], 'subject' => $nu['subject'], 'chapter' => $nu['chapter_nr'] . ' ' . $nu['chapter_title']];
-                $r['plan_key'] = 'nw:' . $nu['id'] . ':' . $p['part_no'];
+                $r['plan_key'] = !empty($p['part_id']) ? 'nwp:' . $p['part_id'] : 'nw:' . $nu['id'] . ':' . $p['part_no'];
                 break;
             case 'nw_test':
                 $r['subtest'] = 'nw'; $r['book'] = 'nw';

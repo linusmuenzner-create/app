@@ -38,6 +38,7 @@
     const goals = d.day_status && d.day_status.learn_day ? `<div class="nw-sep"></div>${dayChecklist(d.day_status)}` : '';
     $app.innerHTML = `${topbar()}${nav('#/lernen')}
       <header class="header fade-in"><div><div class="eyebrow">Lernphase Naturwissenschaft · neuer Stoff bis ${esc(fmtDay(d.days.last_new, { day: 'numeric', month: 'long' }))}</div><h1>Lernen<span class="accent">.</span></h1></div></header>
+      ${checkLine(d.check)}
       ${warn ? `<section class="card fade-in">${warn}</section>` : ''}
       ${relmapCard(d.relmap_pending)}
       ${missingEndCard(d.missing_end)}
@@ -65,6 +66,7 @@
         ${Object.keys(d.plan).filter((x) => x > today()).sort().slice(0, 4).map((x) => planDay(x, d.plan[x], true)).join('') || '<p class="small muted">Nichts geplant.</p>'}</section>
       <div class="row" style="gap:8px;margin-top:10px"><a class="btn ghost grow" href="#/lernen/nw/einstellungen">${ico('settings', 'sm')}Einstellungen & freie Tage</a><a class="btn ghost grow" href="#/lernen/nw/import">${ico('upload', 'sm')}Lernplan-Import</a></div>`;
     bindRelmap(renderHome);
+    bindCheck(renderHome);
     $app.querySelectorAll('[data-end]').forEach((f) => f.addEventListener('submit', async (e) => {
       e.preventDefault(); const v = Number(f.page_to.value);
       try { await post('nw_unit_end', { unit_id: Number(f.dataset.end), page_to: v }); await post('nw_regenerate').catch(() => {}); toast('Seitenende gespeichert – der Plan wird angepasst'); renderHome(); } catch (ex) { toast(ex.message, 6000); }
@@ -96,11 +98,39 @@
     return 'Heute ist nichts geplant.';
   }
 
+  // ------------------------------------------------------------------ Planprüfung (Update 11): ruhige Statuszeile, bei Befund ein klarer Hinweis
+  function checkLine(c) {
+    if (!c || c.status === 'aus') return '';
+    const when = c.at ? ` · ${esc(c.at.slice(8, 10) + '.' + c.at.slice(5, 7) + '. ' + c.at.slice(11, 16))}` : '';
+    if (c.status === 'ok') return `<div class="nw-check ok fade-in">${ico('check', 'sm')}<span class="grow small">${esc(c.summary)}<span class="muted">${when}</span></span><button class="linkbtn" data-check="details">Details</button></div>`;
+    if (c.status === 'repariert') return `<div class="nw-check info fade-in">${ico('info', 'sm')}<span class="grow small">${esc(c.summary)}<span class="muted">${when}</span></span><button class="linkbtn" data-check="details">Details</button></div>`;
+    return `<section class="card fade-in nw-missing"><div class="card-title" style="margin-bottom:6px;color:var(--critical)">${ico('warn', 'sm')}Plan prüfen: Befund</div>
+      <p class="small" style="margin:0 0 8px">${esc(c.summary)}</p>
+      <div class="row" style="gap:8px"><button class="btn sm primary grow" data-check="run">${ico('refresh', 'sm')}Erneut prüfen und reparieren</button><button class="btn sm ghost grow" data-check="details">Details</button></div></section>`;
+  }
+
+  function checkSheet(c) {
+    sheet(`<h2>Planprüfung</h2><p class="small secondary" style="margin:0 0 10px">${esc(c.summary)}</p>
+      <ul class="list nw-checks">${(c.checks || []).map((x) => `<li><span class="nw-ck ${x.ok ? 'ok' : 'bad'}">${ico(x.ok ? 'check' : 'warn', 'sm')}</span><span class="grow"><b>${x.id}. ${esc(x.name)}</b><div class="small secondary">${esc(x.detail)}</div></span></li>`).join('')}</ul>
+      ${(c.repairs || []).length ? `<div class="small" style="margin-top:8px"><b>Automatisch repariert:</b> ${c.repairs.map(esc).join('; ')}</div>` : ''}
+      <div class="row" style="gap:8px;margin-top:12px"><button class="btn primary grow" id="ckRun">${ico('refresh', 'sm')}Jetzt prüfen</button><button class="btn ghost grow" data-close>Schließen</button></div>`, (el) => {
+      el.querySelector('#ckRun').onclick = async (e) => { const done = spin(e.currentTarget, 'Prüfe …'); try { const r = await post('nw_check'); done(); checkSheet(r.check); toast(r.check.status === 'problem' ? 'Befund – siehe Liste' : 'Plan geprüft'); } catch (ex) { toast(ex.message, 6000); done(); } };
+    });
+  }
+
+  function bindCheck(after) {
+    $app.querySelectorAll('[data-check]').forEach((b) => b.addEventListener('click', async () => {
+      if (b.dataset.check === 'details') { const r = await api('nw_check'); if (r.check) checkSheet(r.check); return; }
+      const done = spin(b, 'Prüfe …');
+      try { const r = await post('nw_check'); toast(r.check.status === 'problem' ? 'Befund bleibt – siehe Details' : 'Plan geprüft'); after(); } catch (ex) { toast(ex.message, 6000); done(); }
+    }));
+  }
+
   function planDay(day, rows, withDay) {
     const total = rows.reduce((a, r) => a + r.est_min, 0);
     return `<div class="nw-day">${withDay ? `<div class="nw-dh"><b>${esc(fmtDay(day))}</b><span class="small muted">${rows.length} Unterkapitel · ca. ${total} min + Test</span></div>` : ''}
-      ${rows.map((r) => `<div class="nw-row ${r.status === 'erledigt' ? 'done' : ''}"><span class="grow"><span class="small muted">${esc(r.subject)} · Kap. ${esc(r.chapter_nr)}</span><br><a href="#/lernen/nw/unit/${r.unit_id}" class="nw-ulink">${r.code ? esc(r.code) + ' ' : ''}${esc(r.title)}</a>${r.part_of > 1 ? ` <span class="small muted">(Teil ${r.part_no}/${r.part_of})</span>` : ''}</span>
-        <span class="small secondary num">S. ${r.page_from}–${r.page_to}<br>${r.est_min} min</span>${day <= today() ? `<a class="iconbtn" href="#/lernen/nw/upload/${r.unit_id}/${r.page_from}-${r.page_to}" aria-label="Seiten fotografieren">${ico('camera', 'sm')}</a>` : ''}</div>`).join('')}</div>`;
+      ${rows.map((r) => `<div class="nw-row ${r.status === 'erledigt' ? 'done' : r.status === 'verpasst' ? 'missed' : ''}"><span class="grow"><span class="small muted">${esc(r.subject)} · Kap. ${esc(r.chapter_nr)}</span><br><a href="#/lernen/nw/unit/${r.unit_id}" class="nw-ulink">${r.code ? esc(r.code) + ' ' : ''}${esc(r.title)}</a>${r.part_of > 1 ? ` <span class="small muted">(Teil ${r.part_no}/${r.part_of})</span>` : ''}${r.status === 'verpasst' ? ' <span class="small muted">verpasst, neu eingeplant</span>' : ''}</span>
+        <span class="small secondary num">S. ${r.page_from}–${r.page_to}<br>${r.est_min ? r.est_min + ' min' : ''}</span>${day <= today() ? `<a class="iconbtn" href="#/lernen/nw/upload/${r.unit_id}/${r.page_from}-${r.page_to}" aria-label="Seiten fotografieren">${ico('camera', 'sm')}</a>` : ''}</div>`).join('')}</div>`;
   }
 
   // ------------------------------------------------------------------ Lernplan fehlt
@@ -160,7 +190,10 @@
     $app.innerHTML = `${topbar()}${nav('#/lernen/nw/plan')}<a class="backlink" href="#/lernen">${ico('prev', 'sm')}Lernen</a>
       <header class="header" style="margin-top:4px"><div><div class="eyebrow">bis ${esc(fmtDay(d.settings.end, { day: 'numeric', month: 'long' }))}</div><h1>Lernplan<span class="accent">.</span></h1></div>
         <button class="btn ghost sm" id="nwRe">${ico('refresh', 'sm')}Neu verteilen</button></header>
-      <div class="segment" style="margin-bottom:10px"><button type="button" data-t="tage" aria-pressed="true">Tage</button><button type="button" data-t="stoff" aria-pressed="false">Stoff & Relevanz</button></div>
+      ${checkLine(d.check)}
+      <div class="row" style="gap:8px;margin:0 0 10px"><button class="btn ghost sm grow" data-check="run">${ico('shield', 'sm')}Plan prüfen</button></div>
+      <div class="segment" style="margin-bottom:10px"><button type="button" data-t="tage" aria-pressed="true">Tage</button><button type="button" data-t="stoff" aria-pressed="false">Stoff</button><button type="button" data-t="voll" aria-pressed="false">Vollständig</button><button type="button" data-t="log" aria-pressed="false">Änderungen</button></div>
+      <div id="nwVoll" hidden><div class="skeleton"></div></div><div id="nwLog" hidden><div class="skeleton"></div></div>
       <div id="nwTage">${days.map((x) => `<section class="card ${x < today() ? 'nw-past' : ''}">${planDay(x, d.plan[x], true)}</section>`).join('') || '<p class="small muted">Nichts geplant.</p>'}</div>
       <div id="nwStoffV" hidden>${Object.entries(bySub).map(([sn, chs]) => `<section class="card"><div class="card-title" style="margin-bottom:6px">${esc(sn)}</div>
         ${Object.entries(chs).map(([cid, list]) => { const c = chapters[cid]; return `<div class="nw-ch"><div class="nw-chh"><span class="grow"><b>Kap. ${esc(c.nr)}</b> ${esc(c.title)}</span>
@@ -169,10 +202,15 @@
           ${list.map((x) => `<div class="nw-row ${x.status === 'gelernt' ? 'done' : ''}"><span class="grow">${esc(x.title)}${x.compact ? ' <span class="tag">kompakt</span>' : ''}</span><span class="small secondary num">S. ${x.page_from}–${x.page_to}</span>
             ${x.relevance === 1 || x.compact ? `<button class="linkbtn" data-compact="${x.id}" data-on="${x.compact ? 0 : 1}">${x.compact ? 'normal' : 'kompakt'}</button>` : ''}</div>`).join('')}</div>`; }).join('')}</section>`).join('')}
         <p class="small muted">Kompaktmodus (nur bei niedriger Relevanz): nur Lernziele und Kernbegriffe, etwa ein Drittel der Zeit.</p></div>`;
+    const views = { tage: 'nwTage', stoff: 'nwStoffV', voll: 'nwVoll', log: 'nwLog' };
+    const loaded = {};
     $app.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => {
       $app.querySelectorAll('[data-t]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-      document.getElementById('nwTage').hidden = b.dataset.t !== 'tage'; document.getElementById('nwStoffV').hidden = b.dataset.t !== 'stoff';
+      Object.entries(views).forEach(([k, id]) => { document.getElementById(id).hidden = b.dataset.t !== k; });
+      if (b.dataset.t === 'voll' && !loaded.voll) { loaded.voll = true; drawCompleteness(); }
+      if (b.dataset.t === 'log' && !loaded.log) { loaded.log = true; drawLog(); }
     }));
+    bindCheck(renderPlan);
     $app.querySelectorAll('[data-rel]').forEach((sel) => sel.addEventListener('change', async () => {
       try { await post('nw_relevance', { chapter_id: Number(sel.dataset.rel), relevance: sel.value }); toast('Relevanz gespeichert – der Plan wird angepasst'); } catch (e) { toast(e.message, 6000); }
     }));
@@ -181,7 +219,36 @@
       if (on && !confirm('Dieses Unterkapitel im Kompaktmodus lernen (nur Lernziele und Kernbegriffe)?')) return;
       try { await post('nw_compact', { unit_id: Number(b.dataset.compact), on, confirm: true }); await post('nw_regenerate'); renderPlan(); } catch (e) { toast(e.message, 6000); }
     }));
-    document.getElementById('nwRe').onclick = async (e) => { const done = spin(e.currentTarget, ''); try { const r = await post('nw_regenerate'); toast(`Neu verteilt${r.conflicts ? ` – ${r.conflicts} Hinweis(e)` : ''}`); renderPlan(); } catch (ex) { toast(ex.message, 6000); done(); } };
+    document.getElementById('nwRe').onclick = async (e) => { if (!confirm('Den ganzen Plan neu verteilen? Erledigtes und selbst verschobene Blöcke bleiben. Jede Verschiebung steht danach unter „Änderungen“.')) return; const done = spin(e.currentTarget, ''); try { const r = await post('nw_regenerate'); toast(`Neu verteilt${r.conflicts ? ` – ${r.conflicts} Hinweis(e)` : ''}`); renderPlan(); } catch (ex) { toast(ex.message, 6000); done(); } };
+  }
+
+  async function drawCompleteness() {
+    const el = document.getElementById('nwVoll');
+    try {
+      const c = await api('nw_completeness');
+      const t = c.total;
+      const bar = (x) => `<div class="nw-bar two" aria-hidden="true"><span style="width:${pct(x.done, x.pages)}%"></span><i style="width:${pct(x.planned, x.pages)}%"></i></div>`;
+      el.innerHTML = `<section class="card"><div class="card-title" style="margin-bottom:6px">${ico('list', 'sm')}Vollständigkeit</div>
+        <p class="small secondary" style="margin:0 0 8px">Seiten im Import / im Plan / erledigt. ${t.missing ? `<b style="color:var(--critical)">${t.missing} Seiten weder geplant noch erledigt${c.left_pages ? ' (davon ' + c.left_pages + ' ausdrücklich als „passt nicht bis zum Ende“ gemeldet)' : ''}.</b>` : 'Jede Seite ist entweder erledigt oder eingeplant.'}</p>
+        <table class="nw-table"><thead><tr><th>Fach</th><th>Import</th><th>Plan</th><th>Erledigt</th></tr></thead><tbody>
+        ${c.subjects.map((x) => `<tr><td>${esc(x.name)}</td><td class="num">${x.pages}</td><td class="num">${x.planned}</td><td class="num">${x.done}</td></tr>`).join('')}
+        <tr><td><b>Summe</b></td><td class="num"><b>${t.pages}</b></td><td class="num"><b>${t.planned}</b></td><td class="num"><b>${t.done}</b></td></tr></tbody></table></section>
+        ${c.subjects.map((x) => `<section class="card"><div class="card-head"><div class="card-title">${esc(x.name)}</div><span class="small secondary">${x.units_done}/${x.units} Unterkapitel</span></div>
+          ${x.chapters.map((ch) => `<div class="nw-vrow"><div class="row" style="gap:6px"><span class="grow small"><b>Kap. ${esc(ch.nr)}</b> ${esc(ch.title)}</span><span class="small secondary num">${ch.pages} · ${ch.planned} · ${ch.done}${ch.missing ? ` <b style="color:var(--critical)">−${ch.missing}</b>` : ''}</span></div>${bar(ch)}</div>`).join('')}</section>`).join('')}
+        <p class="small muted">Balken: dunkel = erledigt, hell = eingeplant. Zahlen: Seiten im Import · im Plan · erledigt.</p>`;
+    } catch (ex) { el.innerHTML = `<p class="small">${esc(ex.message)}</p>`; }
+  }
+
+  async function drawLog() {
+    const el = document.getElementById('nwLog');
+    try {
+      const r = await api('nw_versions', { params: { limit: 30 } });
+      const typ = { verschoben: 'verschoben', neu: 'neu', erledigt: 'erledigt', passt_nicht: 'passt nicht', heraus: 'heraus' };
+      el.innerHTML = r.versions.length ? r.versions.map((v) => `<section class="card"><div class="card-head"><div class="card-title" style="font-size:15px">${esc(v.reason)}</div><span class="small muted">${esc(v.at.slice(8, 10) + '.' + v.at.slice(5, 7) + '. ' + v.at.slice(11, 16))}</span></div>
+        <div class="small secondary">${v.parts} Teile, ${v.pages} Seiten im Plan · Prüfung: ${v.check === 'ok' ? 'in Ordnung' : v.check === 'repariert' ? 'repariert' : esc(v.check_text || v.check || '–')}</div>
+        ${v.changes.length ? `<details style="margin-top:6px"><summary class="small">${v.changes.length} Änderung(en)${v.moved ? `, davon ${v.moved} verschoben` : ''}</summary><ul class="small nw-log">${v.changes.slice(0, 120).map((c) => `<li><span class="tag">${esc(typ[c.type] || c.type)}</span> ${esc(c.text)}</li>`).join('')}</ul></details>` : '<div class="small muted" style="margin-top:4px">Keine Änderung an der Zuordnung.</div>'}</section>`).join('')
+        : '<p class="small muted">Noch keine Planversion gespeichert.</p>';
+    } catch (ex) { el.innerHTML = `<p class="small">${esc(ex.message)}</p>`; }
   }
 
   // ------------------------------------------------------------------ Einstellungen & freie Tage
@@ -206,6 +273,8 @@
         <div class="row"><label class="field"><span>Reparatur je Lernziel (min)</span><input type="number" name="repair_min" min="2" max="20" value="${s.repair_min}"></label>
           <label class="field"><span>Reparatur höchstens (min/Woche)</span><input type="number" name="repair_cap" min="0" max="600" value="${s.repair_cap}"></label></div>
         <label class="field"><span>Puffer im Wochenpensum (%)</span><input type="number" name="pensum_buffer" min="0" max="30" value="${Math.round(s.pensum_buffer * 100)}"></label>
+        <label class="field"><span>Teilen ab (min Grundaufwand)</span><input type="number" name="split_min" min="30" max="240" value="${s.split_min || 75}"></label>
+        <p class="small muted" style="margin:-4px 0 8px">Ein Unterkapitel bleibt ganz, bis Seiten × Fachfaktor × 4 min diesen Wert übersteigt. Erst dann wird es in feste, gleich große Teile geschnitten. Die Teile bleiben gespeichert und werden nie still neu nummeriert.</p>
         <label class="field"><span>Minuten pro Seite (Standard)</span><input type="number" name="min_per_page" min="1" max="15" step="0.5" value="${s.min_per_page}"></label>
         <p class="small muted" style="margin:-4px 0 8px">${s.mpp_calibrated && Object.keys(s.mpp_calibrated).length ? `Aus deinen echten Zeiten kalibriert (je Fach, ab 3 Blöcken): ${Object.entries(s.mpp_calibrated).filter(([, v]) => v.n >= 3).map(([k, v]) => `${esc(k)} ${String(v.mpp).replace('.', ',')} min (${v.n} Blöcke)`).join(', ') || 'noch zu wenige Blöcke'}. <button type="button" class="linkbtn" id="calReset">zurücksetzen</button>` : 'Wird je Fach nach den ersten 3 erledigten Unterkapiteln aus deinen echten Zeiten kalibriert.'}</p>
         <div class="small secondary" style="margin:4px 0">Fachfaktoren (Aufwand pro Seite)</div>
@@ -234,7 +303,7 @@
       try {
         const phases = {}; f.querySelectorAll('[data-phase]').forEach((i) => { phases[i.dataset.phase] = i.value; });
         await post('nw_settings', { start: f.start.value, end: f.end.value, reserve_days: f.reserve_days.value, test_min: f.test_min.value, subtest_min: f.subtest_min.value, sunday_min: f.sunday_min.value,
-          repair_min: f.repair_min.value, repair_cap: f.repair_cap.value, pensum_buffer: f.pensum_buffer.value, min_per_page: f.min_per_page.value, factors, order, phases, upload_limit: f.upload_limit.value });
+          repair_min: f.repair_min.value, repair_cap: f.repair_cap.value, pensum_buffer: f.pensum_buffer.value, min_per_page: f.min_per_page.value, split_min: f.split_min.value, factors, order, phases, upload_limit: f.upload_limit.value });
         const r = await post('nw_regenerate'); toast(`Gespeichert und neu verteilt${r.conflicts ? ` – ${r.conflicts} Hinweis(e)` : ''}`); location.hash = '#/lernen';
       } catch (ex) { toast(ex.message, 7000); done(); }
     });

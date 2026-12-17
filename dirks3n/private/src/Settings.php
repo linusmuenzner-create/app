@@ -19,9 +19,18 @@ final class Settings
         'height_cm'       => null,
     ];
 
+    /** Zwischenspeicher je Aufruf (geleert bei jedem Schreiben, bei Transaktionsbeginn und beim Zurückrollen) */
+    private static array $cache = [];
+
+    public static function flush(): void
+    {
+        self::$cache = [];
+    }
+
     public static function get(string $key, $default = null)
     {
-        $v = Db::value('SELECT v FROM d3_settings WHERE k = ?', [$key]);
+        if (!array_key_exists($key, self::$cache)) self::$cache[$key] = Db::value('SELECT v FROM d3_settings WHERE k = ?', [$key]);
+        $v = self::$cache[$key];
         if ($v === null) {
             return $default;
         }
@@ -31,6 +40,7 @@ final class Settings
 
     public static function set(string $key, $value): void
     {
+        unset(self::$cache[$key]);
         Db::run(
             'INSERT INTO d3_settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)',
             [$key, json_encode($value, JSON_UNESCAPED_UNICODE)]

@@ -188,6 +188,7 @@ final class Calendar
         } else {
             Db::run('DELETE FROM d3_calendar_events WHERE id = ?', [$id]);
             Db::run('DELETE FROM d3_settings WHERE k = ?', ['cal_skip_' . $id]);
+            Settings::flush();
         }
         self::afterChange($onlyDay ?: substr($row['start_at'], 0, 10), (string)$row['category']);
     }

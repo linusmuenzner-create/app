@@ -220,7 +220,7 @@ final class NwImport
         Db::begin();
         try {
             Db::run('UPDATE d3_nw_units SET active = 0');
-            $sSort = 0; $uSort = 0; $order = [];
+            $sSort = 0; $uSort = 0; $order = []; $nUnits = 0; $nPages = 0;
             foreach ($subjects as $s) {
                 $skey = self::slug($s['name']);
                 Db::run('INSERT INTO d3_nw_subjects (skey, name, book, phase, sort) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE name = VALUES(name), book = VALUES(book), phase = VALUES(phase), sort = VALUES(sort)', [$skey, mb_substr($s['name'], 0, 60), mb_substr($s['book'], 0, 160), $s['phase'] ?? 'NW', ++$sSort]);
@@ -248,6 +248,7 @@ final class NwImport
                         $urel = $u['relevance'] === null || $u['relevance'] === '' ? null : (int)$u['relevance'];
                         $noEnd = $u['to'] === null;
                         $k = self::ukey($skey, $c['nr'], (int)$u['nr']);
+                        if ($u['learn'] && ($s['phase'] ?? 'NW') === 'NW') { $nUnits++; if (!$noEnd) $nPages += (int)$u['to'] - $pf + 1; }
                         // Seitenende fehlt: ein vorhandenes (von dir eingetragenes) Ende bleibt, sonst Platzhalter = Startseite + Markierung
                         Db::run('INSERT INTO d3_nw_units (ukey, subject_id, chapter_id, unit_nr, title, page_from, page_to, end_missing, learn, phase, relevance, sort, active, tms_unit_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,?)
                             ON DUPLICATE KEY UPDATE subject_id = VALUES(subject_id), chapter_id = VALUES(chapter_id), unit_nr = VALUES(unit_nr), title = VALUES(title), page_from = VALUES(page_from),
@@ -261,7 +262,8 @@ final class NwImport
             $st = (array)Settings::get('nw', []);
             $st['order'] = $order;
             Settings::set('nw', $st);
-            Settings::set('nw_import', ['at' => now()->format('Y-m-d H:i:s'), 'origin' => $origin]);
+            Settings::set('nw_import', ['at' => now()->format('Y-m-d H:i:s'), 'origin' => $origin, 'units' => $nUnits, 'pages' => $nPages]);
+            Settings::set('nw_done_snap', null);   // neuer Import (deine Aktion): Vergleichsstand neu setzen
             Db::commit();
         } catch (Throwable $e) {
             Db::rollBack();

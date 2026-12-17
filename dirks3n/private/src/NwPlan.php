@@ -17,8 +17,10 @@ final class NwPlan
         'start' => '2026-12-17', 'end' => '2027-02-14', 'buffer' => 0.92, 'min_per_page' => 4.0, 'test_min' => 20,
         'reserve_days' => 3, 'subtest_min' => 25, 'subtest_from' => '2027-01-11', 'repair_min' => 6, 'repair_cap' => 120, 'pensum_buffer' => 0.08, 'sunday_min' => 60,
         'rel_factor' => [1 => 0.9, 2 => 1.0, 3 => 1.1], 'factors' => [], 'order' => [], 'upload_limit' => null,
-        'keep_photos' => 'bis_pruefung', 'free_tier_ok' => false,
+        'keep_photos' => 'bis_pruefung', 'free_tier_ok' => false, 'split_min' => 75,
     ];
+    /** Feste Teilungsregel: Grundaufwand = Seiten × Fachfaktor × 4 min (nie kalibriert, nie abhängig von Tageszeiten oder Datum) */
+    public const SPLIT_MPP = 4.0;
     /** Fachfaktoren nach Fachname (konfigurierbar) */
     /** Toleranz: so viele Minuten darf ein Lerntag über deiner eingetragenen Zeit liegen, bevor Unterkapitel geteilt werden */
     public const TOLERANCE = 10;
@@ -33,6 +35,10 @@ final class NwPlan
     private const OLD_DEFAULTS = ['start' => '2026-12-16', 'end' => '2027-01-31'];
 
     private static ?array $freeCache = null;
+    /** true: „Neu verteilen“ von dir – komplett neu verteilen statt den bisherigen Plan zu behalten */
+    public static bool $fresh = false;
+    /** Sekunden, die eine Neuplanung auf eine laufende wartet */
+    public static int $lockWait = 30;
     private static array $warnings = [];
 
     public static function available(): bool
@@ -95,6 +101,7 @@ final class NwPlan
         if (isset($in['keep_photos'])) $s['keep_photos'] = in_array($in['keep_photos'], ['bis_pruefung', 'immer', 'sofort'], true) ? $in['keep_photos'] : 'bis_pruefung';
         if (isset($in['free_tier_ok'])) $s['free_tier_ok'] = (bool)$in['free_tier_ok'];
         if (isset($in['reset_calibration'])) Settings::set('nw_mpp_cal', null);
+        if (isset($in['split_min'])) $s['split_min'] = max(30, min(240, (int)$in['split_min']));
         Settings::set('nw', $s);
         TmsPlan::markDirty('Lernphase-Einstellungen geändert');
         return self::settings();
@@ -249,7 +256,7 @@ final class NwPlan
         foreach ($subs as $i => $s) $rank[(int)$s['id']] = $i;
         $rows = Db::all('SELECT u.*, c.nr chapter_nr, c.title chapter_title, c.relevance ch_relevance, c.relevance_src, s.name subject, s.skey, s.book
             FROM d3_nw_units u JOIN d3_nw_chapters c ON c.id = u.chapter_id JOIN d3_nw_subjects s ON s.id = u.subject_id' . ($onlyActive ? " WHERE u.active = 1 AND u.learn = 1 AND s.phase = 'NW'" : '') . ' ORDER BY u.sort, u.id');
-        usort($rows, fn($a, $b) => ($rank[(int)$a['subject_id']] ?? 99) <=> ($rank[(int)$b['subject_id']] ?? 99) ?: (int)$a['sort'] <=> (int)$b['sort']);
+        usort($rows, fn($a, $b) => ($rank[(int)$a['subject_id']] ?? 99) <=> ($rank[(int)$b['subject_id']] ?? 99) ?: (int)$a['sort'] <=> (int)$b['sort'] ?: (int)$a['id'] <=> (int)$b['id']);
         $bySub = [];
         foreach ($subs as $s) $bySub[(int)$s['id']] = $s;
         return array_map(fn($u) => self::presentUnit($u, $bySub[(int)$u['subject_id']] ?? ['skey' => $u['skey'], 'name' => $u['subject']]), $rows);
@@ -480,6 +487,7 @@ final class NwPlan
         $s = self::settings();
         self::$warnings = [];
         self::$freeCache = null;
+        $today = $from ?? today();
         $start = $from !== null ? max($from, $s['start']) : max(today(), $s['start']);   // $from nur für den Selbsttest
         if ($from === null && $start === today()) {
             $w = TmsPlan::windowOn($start);
@@ -487,27 +495,46 @@ final class NwPlan
             if ((int)now()->format('G') * 60 + (int)now()->format('i') > $endMin - 45) $start = (new DateTimeImmutable($start))->modify('+1 day')->format('Y-m-d');
         }
         $placed = 0; $minutes = 0;
+        $useParts = self::partsReady();
+        // nur eine Neuplanung gleichzeitig (Cron und Öffnen der App können sich sonst überschneiden)
+        $locked = (int)Db::value('SELECT GET_LOCK(?, ?)', ['d3_nw_generate', self::$lockWait]) === 1;
+        if (!$locked) throw new RuntimeException('Der Plan wird gerade schon neu verteilt – bitte gleich noch einmal öffnen.');
         Db::begin();
         try {
+            if ($useParts) self::ensureParts();
             Db::run("UPDATE d3_tms_sessions SET status = 'verpasst' WHERE day < ? AND status = 'geplant'", [today()]);
             Db::run("UPDATE d3_nw_plan SET status = 'verpasst' WHERE day < ? AND status = 'geplant'", [today()]);
+            // Was bleibt, wie es ist: selbst verschobene (fix), erledigte, im Rückstand und heute schon Geplantes vor dem Planungsstart.
+            // Erkannt wird ein Teil über seine feste ID (part_id) – nie über die Teilnummer.
+            $fixedParts = []; $fixedMin = []; $fixedKinds = []; $keepPlan = [];
+            foreach (Db::all("SELECT id, day, minutes, kind, status, fix, ref_json FROM d3_tms_sessions WHERE day >= ? AND (fix = 1 OR status IN ('erledigt','rueckstand') OR (status = 'geplant' AND day < ?)) ORDER BY day, id", [min($today, $start), $start]) as $f) {
+                $ref = $f['ref_json'] ? (array)json_decode((string)$f['ref_json'], true) : [];
+                if ($f['kind'] === 'nw_lernen' && $f['status'] !== 'erledigt') {
+                    $pid = $useParts ? self::partIdForRef($ref) : null;
+                    if ($pid && !isset($fixedParts[$pid])) {
+                        $fixedParts[$pid] = ['day' => $f['day'], 'session' => (int)$f['id'], 'plan_id' => (int)($ref['plan_id'] ?? 0), 'status' => $f['status']];
+                        if (!empty($ref['plan_id'])) $keepPlan[] = (int)$ref['plan_id'];
+                    }
+                }
+                if ($f['day'] < $start) continue;
+                $fixedKinds[$f['day']][$f['kind']] = true;
+                if (!in_array($f['kind'], ['nw_test', 'nw_untertest'], true)) $fixedMin[$f['day']] = ($fixedMin[$f['day']] ?? 0) + (int)$f['minutes'];
+            }
+            // bisherige Zuordnung merken: sie bleibt, solange sie noch passt (stabiler Plan)
+            $prevDay = [];
+            if ($useParts) foreach (Db::all("SELECT part_id, day FROM d3_nw_plan WHERE day >= ? AND status = 'geplant' AND part_id IS NOT NULL ORDER BY day, id", [$start]) as $r) $prevDay[(int)$r['part_id']] ??= $r['day'];
             Db::run("DELETE FROM d3_calendar_events WHERE origin = 'study' AND uid IN (SELECT CONCAT('tms-', id) FROM d3_tms_sessions WHERE day >= ? AND status = 'geplant' AND fix = 0)", [$start]);
             Db::run("DELETE FROM d3_tms_sessions WHERE day >= ? AND status = 'geplant' AND fix = 0", [$start]);
-            Db::run("DELETE FROM d3_nw_plan WHERE day >= ? AND status = 'geplant'", [$start]);
+            // nur noch nicht begonnene, automatisch geplante Einträge werden ersetzt (ihr Stand steht in der Planversion)
+            Db::run("DELETE FROM d3_nw_plan WHERE day >= ? AND status = 'geplant'" . ($keepPlan ? ' AND id NOT IN (' . implode(',', array_map('intval', $keepPlan)) . ')' : ''), [$start]);
             // alte NW-Blöcke vor dem (neuen) Start, z. B. aus der ersten Plan-Version, entfernen
             if ($from === null && today() < $s['start']) {
                 Db::run("DELETE FROM d3_calendar_events WHERE origin = 'study' AND uid IN (SELECT CONCAT('tms-', id) FROM d3_tms_sessions WHERE day >= ? AND day < ? AND kind LIKE 'nw\\_%' AND status = 'geplant' AND fix = 0)", [today(), $s['start']]);
                 Db::run("DELETE FROM d3_tms_sessions WHERE day >= ? AND day < ? AND kind LIKE 'nw\\_%' AND status = 'geplant' AND fix = 0", [today(), $s['start']]);
-                Db::run("DELETE FROM d3_nw_plan WHERE day >= ? AND day < ? AND status = 'geplant'", [today(), $s['start']]);
+                Db::run("DELETE FROM d3_nw_plan WHERE day >= ? AND day < ? AND status = 'geplant'" . ($keepPlan ? ' AND id NOT IN (' . implode(',', array_map('intval', $keepPlan)) . ')' : ''), [today(), $s['start']]);
             }
-            // Selbst verschobene/geteilte Blöcke (fix) und erledigte bleiben – der Planer prüft nur, er überschreibt nicht
-            $fixedUnits = []; $fixedMin = []; $fixedKinds = [];
-            foreach (Db::all("SELECT day, minutes, kind, ref_json FROM d3_tms_sessions WHERE day >= ? AND (fix = 1 OR status = 'erledigt' OR status = 'rueckstand')", [$start]) as $f) {
-                $ref = $f['ref_json'] ? (array)json_decode((string)$f['ref_json'], true) : [];
-                if ($f['kind'] === 'nw_lernen' && isset($ref['unit_id'])) $fixedUnits[(int)$ref['unit_id'] . ':' . (int)($ref['part_no'] ?? 1)] = true;
-                $fixedKinds[$f['day']][$f['kind']] = true;
-                if (!in_array($f['kind'], ['nw_test', 'nw_untertest'], true)) $fixedMin[$f['day']] = ($fixedMin[$f['day']] ?? 0) + (int)$f['minutes'];
-            }
+            // Planzeilen der festgehaltenen Teile: auf den Tag der Einheit setzen, fehlende ergänzen
+            if ($useParts) foreach ($fixedParts as $pid => $fp) self::syncFixedRow($pid, $fp);
             $units = self::units();
             $lastNew = self::lastNewDay();
             $days = self::learnDaysBetween($start, $lastNew);
@@ -515,58 +542,63 @@ final class NwPlan
             $caps = [];
             foreach ($days as $d) $caps[$d] = max(0, self::contentCap($d) - ($fixedMin[$d] ?? 0));
             $normal = array_diff_key($caps, array_flip($reserve));
-            // geteilt wird nur, was länger ist als ein typischer Lerntag (Median der Tageszeiten) – sonst bleibt das Unterkapitel ganz
             $pos = array_values(array_filter($normal ?: $caps, fn($c) => $c > 0)); sort($pos);
             $maxCap = $pos ? (int)$pos[intdiv(count($pos), 2)] : 0;
-            $pieces = array_values(array_filter(self::pieces($units, $maxCap), fn($p) => !isset($fixedUnits[$p['unit']['id'] . ':' . $p['part_no']])));
+            // feste Teile (nie neu geschnitten); ohne Teile-Tabelle (vor Migration 14) wie bisher
+            $all = $useParts ? self::openParts($units) : self::pieces($units, $maxCap);
+            $pieces = array_values(array_filter($all, fn($p) => !isset($fixedParts[$p['part_id'] ?? 0])));
             $items = array_map(fn($p) => ['est' => $p['est']], $pieces);
-            $res = self::partition($items, $normal);
-            $usedReserve = [];
-            $left = []; $knapp = false;
-            $over = function (array $r, array $its, array $cp): float {   // größte Überschreitung in Minuten
+            $kept = !self::$fresh && $pieces ? self::keepPrevious($pieces, $prevDay, $caps, $reserve) : null;
+            $res = $kept ?? self::partition($items, $normal);
+            $usedReserve = $kept ? array_values(array_filter($reserve, fn($d) => !empty($kept['days'][$d]))) : [];
+            $left = []; $knapp = false; $over = [];
+            $overMax = function (array $r, array $its, array $cp): float {   // größte Überschreitung in Minuten
                 $m = 0.0;
                 foreach ($r['days'] as $d => $idx) $m = max($m, array_sum(array_map(fn($i) => $its[$i]['est'], $idx)) - $cp[$d]);
                 return $m;
             };
             if (!$res['ok']) {
-                $all = self::partition($items, $caps);
-                if (!$all['ok'] && $all['days'] && $over($all, $items, $caps) <= self::TOLERANCE) {
-                    $all['ok'] = true; $knapp = true;   // höchstens 10 min über deiner Zeit an einzelnen Tagen: Unterkapitel bleiben ganz
-                    self::$warnings[] = ['day' => $start, 'type' => 'knapp', 'text' => 'Der Plan ist knapp: an einzelnen Tagen etwa ' . (int)ceil($over($all, $items, $caps)) . ' min mehr als eingetragen, und die Reserve-Samstage werden für Stoff gebraucht. Mit etwas mehr Zeit im Wochenpensum bleibt die Reserve frei.'];
+                $allRes = self::partition($items, $caps);
+                if (!$allRes['ok'] && $allRes['days'] && $overMax($allRes, $items, $caps) <= self::TOLERANCE) {
+                    $allRes['ok'] = true; $knapp = true;   // höchstens 10 min über deiner Zeit an einzelnen Tagen: Unterkapitel bleiben ganz
+                    self::$warnings[] = ['day' => $start, 'type' => 'knapp', 'text' => 'Der Plan ist knapp: an einzelnen Tagen etwa ' . (int)ceil($overMax($allRes, $items, $caps)) . ' min mehr als eingetragen, und die Reserve-Samstage werden für Stoff gebraucht. Mit etwas mehr Zeit im Wochenpensum bleibt die Reserve frei.'];
                 }
-                if ($all['ok']) {
-                    $res = $all;
-                    $usedReserve = array_values(array_filter($reserve, fn($d) => !empty($all['days'][$d])));
+                if ($allRes['ok']) {
+                    $res = $allRes;
+                    $usedReserve = array_values(array_filter($reserve, fn($d) => !empty($allRes['days'][$d])));
                 } else {
-                    // Notfall: lange Unterkapitel in Teile (je höchstens 40 min) zerlegen, damit Tageszeit nicht verfällt
-                    $split = array_values(array_filter(self::pieces($units, 40), fn($p) => !isset($fixedUnits[$p['unit']['id'] . ':' . $p['part_no']])));
-                    $sItems = array_map(fn($p) => ['est' => $p['est']], $split);
-                    $sp = self::partition($sItems, $caps);
-                    if ($sp['ok']) {
-                        $pieces = $split; $items = $sItems; $res = $sp;
-                        $usedReserve = array_values(array_filter($reserve, fn($d) => !empty($sp['days'][$d])));
-                        self::$warnings[] = ['day' => $start, 'type' => 'geteilt', 'text' => 'Damit alles bis ' . (new DateTimeImmutable($lastNew))->format('j.n.') . ' passt, werden einige Unterkapitel auf zwei Tage geteilt. Mit etwas mehr Zeit im Wochenpensum bleiben sie ganz.'];
+                    // Ein Teil ist länger als jeder Lerntag: er bleibt ganz und füllt einen Tag allein (ehrlicher Hinweis statt neuem Zerschneiden)
+                    $cm = $caps ? max($caps) : 0;
+                    $clip = array_map(fn($x) => ['est' => min($x['est'], (float)$cm)], $items);
+                    $cr = $cm > 0 ? self::partition($clip, $caps) : ['ok' => false, 'days' => [], 'ratio' => INF];
+                    if ($cr['ok']) {
+                        $res = $cr;
+                        $usedReserve = array_values(array_filter($reserve, fn($d) => !empty($cr['days'][$d])));
+                    } else {
+                        // passt nicht: Tage nur bis zu deiner eingetragenen Zeit füllen, Rest ehrlich melden
+                        [$assign, $n] = self::fillAt($clip, $caps, 1.0);
+                        $res = ['days' => $assign, 'ratio' => $allRes['ratio'], 'ok' => false];
+                        $left = array_slice($pieces, $n);
+                        $usedReserve = $reserve;
                     }
-                }
-                if (!$res['ok']) {
-                    // passt nicht: Tage nur bis zu deiner eingetragenen Zeit füllen, Rest ehrlich melden
-                    $pieces = $split; $items = $sItems;
-                    [$assign, $n] = self::fillAt($items, $caps, 1.0);
-                    $res = ['days' => $assign, 'ratio' => $all['ratio'], 'ok' => false];
-                    $left = array_slice($pieces, $n);
-                    $usedReserve = $reserve;
+                    foreach ($res['days'] as $d => $idx) {
+                        $sum = array_sum(array_map(fn($i) => $items[$i]['est'], $idx));
+                        if ($sum - $caps[$d] > self::TOLERANCE) $over[$d] = (int)ceil($sum - $caps[$d]);
+                    }
+                    if ($over) self::$warnings[] = ['day' => array_key_first($over), 'type' => 'lang', 'text' => 'An ' . count($over) . ' Tag(en) ist ein Unterkapitel länger als deine eingetragene Zeit (bis ' . max($over) . ' min mehr). Es bleibt ganz, damit nichts zerrissen wird. Mehr Zeit eintragen oder in den Einstellungen „Teilen ab“ senken.'];
                 }
             }
             $sum = array_sum($caps); $cnt = count(array_filter($caps, fn($c) => $c > 0));
             $missing = array_sum(array_column($left, 'est'));
             $newEnd = $left ? self::estimateEnd($missing, $cnt ? $sum / $cnt : 0) : null;
             Settings::set('nw_last', ['ratio' => is_finite($res['ratio']) ? round($res['ratio'], 3) : null, 'ok' => $res['ok'], 'at' => now()->format('Y-m-d H:i:s'), 'start' => $start, 'reason' => $reason,
-                'reserve' => $reserve, 'reserve_used' => $usedReserve, 'left' => count($left), 'left_min' => (int)round($missing), 'new_end' => $newEnd]);
+                'reserve' => $reserve, 'reserve_used' => $usedReserve, 'left' => count($left), 'left_min' => (int)round($missing), 'new_end' => $newEnd,
+                'left_parts' => array_values(array_filter(array_map(fn($p) => $p['part_id'] ?? null, $left))), 'left_pages' => array_sum(array_map(fn($p) => $p['page_to'] - $p['page_from'] + 1, $left)), 'over' => $over, 'kept' => $kept !== null]);
             if ($usedReserve && !$left && !$knapp) self::$warnings[] = ['day' => $usedReserve[0], 'type' => 'reserve', 'text' => 'Der Stoff passt nur mit Reserve-Samstag(en) (' . implode(', ', array_map(fn($d) => (new DateTimeImmutable($d))->format('j.n.'), $usedReserve)) . '). Das Enddatum hält noch.'];
             if ($left) {
                 $titles = array_slice(array_unique(array_map(fn($p) => $p['unit']['code'] . ' ' . $p['unit']['title'], $left)), 0, 6);
                 self::$warnings[] = ['day' => $lastNew, 'type' => 'zu_voll', 'left' => count($left), 'new_end' => $newEnd,
-                    'text' => 'Mit deinen eingetragenen Zeiten passen ' . count($left) . ' Unterkapitel (etwa ' . (int)round($missing) . ' min) nicht mehr bis ' . (new DateTimeImmutable($lastNew))->format('j.n.') . ': ' . implode(', ', $titles) . (count($left) > 6 ? ' …' : '') . '. '
+                    'text' => 'Mit deinen eingetragenen Zeiten passen ' . count($left) . ' Unterkapitel-Teile (etwa ' . (int)round($missing) . ' min) nicht mehr bis ' . (new DateTimeImmutable($lastNew))->format('j.n.') . ': ' . implode(', ', $titles) . (count($left) > 6 ? ' …' : '') . '. '
                         . ($newEnd ? 'Bei gleicher Tageszeit wärst du etwa am ' . (new DateTimeImmutable($newEnd))->format('j.n.Y') . ' fertig. ' : '')
                         . 'Optionen: mehr Minuten im Wochenpensum eintragen, einen freien Tag zum Lerntag machen oder – nur mit deiner Bestätigung – Unterkapitel mit Relevanz 1 im Kompaktmodus lernen.'];
             }
@@ -582,8 +614,8 @@ final class NwPlan
                     $sumMin = 0;
                     foreach ($assigned[$day] ?? [] as $p) {
                         $min = max(5, (int)round($p['est']));
-                        Db::run('INSERT INTO d3_nw_plan (day, unit_id, part_no, part_of, page_from, page_to, effort, est_min) VALUES (?,?,?,?,?,?,?,?)',
-                            [$day, $p['unit']['id'], $p['part_no'], $p['part_of'], $p['page_from'], $p['page_to'], round($p['effort'], 2), $min]);
+                        Db::run('INSERT INTO d3_nw_plan (day, unit_id, part_no, part_of, page_from, page_to, effort, est_min' . ($useParts ? ', part_id' : '') . ') VALUES (?,?,?,?,?,?,?,?' . ($useParts ? ',?' : '') . ')',
+                            array_merge([$day, $p['unit']['id'], $p['part_no'], $p['part_of'], $p['page_from'], $p['page_to'], round($p['effort'], 2), $min], $useParts ? [$p['part_id'] ?? null] : []));
                         $dayItems[] = ['type' => 'nw_lernen', 'book' => 'nw', 'minutes' => $min, 'piece' => $p, 'plan_id' => (int)Db::pdo()->lastInsertId()];
                         $sumMin += $min;
                     }
@@ -622,11 +654,481 @@ final class NwPlan
             Db::commit();
         } catch (Throwable $e) {
             Db::rollBack();
+            Db::value("SELECT RELEASE_LOCK('d3_nw_generate')");
             throw $e;
         }
         $moved = class_exists('Scheduler') && Scheduler::available() ? count(Scheduler::resolveRange($start, (new DateTimeImmutable($start))->modify('+13 days')->format('Y-m-d'), 'Lernplan neu verteilt')) : 0;
+        $version = null;
+        if ($useParts) {
+            try { $version = self::saveVersion($reason, $start, $from ?? today()); } catch (Throwable $e) { app_log('Planversion: ' . $e->getMessage()); }
+        }
+        Db::value("SELECT RELEASE_LOCK('d3_nw_generate')");
         app_log("Lernphase NW neu verteilt ($reason): $placed Blöcke");
-        return ['sessions' => $placed, 'minutes' => $minutes, 'conflicts' => count(self::$warnings), 'training_moved' => $moved, 'reason' => $reason, 'phase' => 'NW'];
+        return ['sessions' => $placed, 'minutes' => $minutes, 'conflicts' => count(self::$warnings), 'training_moved' => $moved, 'reason' => $reason, 'phase' => 'NW', 'version' => $version];
+    }
+
+    // ------------------------------------------------------------------ Feste Teile (Update 11 Hotfix)
+
+    /**
+     * Stabilität: Die bisherige Zuordnung bleibt, wenn jeder offene Teil schon einen gültigen Lerntag ab Planungsstart hat,
+     * die Reihenfolge stimmt, kein Reserve-Samstag belegt ist und kein Tag über deiner Zeit liegt. Sonst null (dann wird neu verteilt).
+     */
+    public static function keepPrevious(array $pieces, array $prevDay, array $caps, array $reserve = []): ?array
+    {
+        $days = []; $load = []; $last = ''; $k = count($pieces);
+        foreach ($pieces as $i => $p) {
+            $d = $prevDay[$p['part_id'] ?? 0] ?? null;
+            if ($d === null) { $k = $i; break; }
+            if (!isset($caps[$d]) || $d < $last || in_array($d, $reserve, true)) return null;   // Reserve-Samstage: neu entscheiden
+            $last = $d;
+            $days[$d][] = $i;
+            $load[$d] = ($load[$d] ?? 0) + $p['est'];
+        }
+        // Teile ohne bisherigen Tag (neu oder bisher „passt nicht“) nur am Ende anhängen – und nur, wenn alle passen
+        for ($i = $k; $i < count($pieces); $i++) if (isset($prevDay[$pieces[$i]['part_id'] ?? 0])) return null;
+        if ($k < count($pieces)) {
+            $rest = [];
+            foreach ($caps as $d => $c) if ($d >= $last && !in_array($d, $reserve, true)) $rest[$d] = max(0, $c - ($load[$d] ?? 0));
+            if ($last !== '' && isset($rest[$last]) && $rest[$last] < 1) unset($rest[$last]);
+            $items = array_map(fn($p) => ['est' => $p['est']], array_slice($pieces, $k));
+            [$as, $n] = self::fillAt($items, $rest, 1.0);
+            if ($n < count($items)) return null;
+            foreach ($as as $d => $idx) foreach ($idx as $j) { $days[$d][] = $k + $j; $load[$d] = ($load[$d] ?? 0) + $items[$j]['est']; }
+            ksort($days);
+        }
+        $ratio = 0.0;
+        foreach ($load as $d => $l) {
+            if ($l > $caps[$d] + 1e-6) return null;   // nur behalten, was ohne Überziehen passt
+            $ratio = max($ratio, $caps[$d] > 0 ? $l / $caps[$d] : INF);
+        }
+        return ['days' => $days, 'ratio' => $ratio, 'ok' => true, 'kept' => true];
+    }
+
+    public static function partsReady(): bool
+    {
+        return Aggregator::hasTable('d3_nw_parts') && Migrate::hasColumn('d3_nw_plan', 'part_id');
+    }
+
+    /**
+     * Feste Teilungsregel (deterministisch): Grundaufwand = Seiten × Fachfaktor × 4 min.
+     * Bis „Teilen ab“ (Standard 75 min) bleibt ein Unterkapitel ganz, sonst gleich große Teile nach Seitengrenzen.
+     * Hängt NICHT von Tageszeiten, Datum, Uhrzeit oder Kalibrierung ab – gleiche Eingabe, gleiche Teile.
+     */
+    public static function splitRule(array $u, ?int $splitMin = null): array
+    {
+        $splitMin ??= (int)self::settings()['split_min'];
+        $pf = (int)$u['page_from']; $pt = (int)$u['page_to'];
+        $pages = max(1, $pt - $pf + 1);
+        $base = $pages * (float)($u['factor'] ?? 1.0) * self::SPLIT_MPP;
+        $parts = $splitMin > 0 && $base > $splitMin ? (int)ceil($base / $splitMin) : 1;
+        $parts = max(1, min($parts, $pages));
+        $size = $pages / $parts; $out = [];
+        for ($p = 0; $p < $parts; $p++) {
+            $a = $pf + (int)round($p * $size);
+            $b = $p === $parts - 1 ? $pt : $pf + (int)round(($p + 1) * $size) - 1;
+            $out[] = ['part_no' => $p + 1, 'part_of' => $parts, 'page_from' => $a, 'page_to' => $b];
+        }
+        return $out;
+    }
+
+    /**
+     * Teile anlegen bzw. nur dann neu schneiden, wenn sich Seitenbereich, Fachfaktor oder „Teilen ab“ geändert haben.
+     * Alte Teile bleiben mit status = 'alt' erhalten, Erledigtes bleibt erledigt. Rückgabe: Protokoll der Änderungen.
+     */
+    public static function ensureParts(): array
+    {
+        if (!self::partsReady()) return [];
+        $log = [];
+        $split = (int)self::settings()['split_min'];
+        $cur = [];
+        foreach (Db::all("SELECT * FROM d3_nw_parts WHERE status <> 'alt' ORDER BY unit_id, part_no") as $p) $cur[(int)$p['unit_id']][] = $p;
+        foreach (self::units() as $u) {
+            if ($u['end_missing']) continue;
+            $want = self::splitRule($u, $split);
+            $have = $cur[$u['id']] ?? [];
+            $same = count($have) === count($want);
+            if ($same) foreach ($want as $i => $w) if ((int)$have[$i]['page_from'] !== $w['page_from'] || (int)$have[$i]['page_to'] !== $w['page_to']) { $same = false; break; }
+            if ($same) continue;
+            $gen = (int)Db::value('SELECT COALESCE(MAX(gen), 0) FROM d3_nw_parts WHERE unit_id = ?', [$u['id']]) + 1;
+            if ($have) Db::run("UPDATE d3_nw_parts SET status = 'alt' WHERE unit_id = ? AND status <> 'alt'", [$u['id']]);
+            foreach ($want as $w) {
+                $done = $u['status'] === 'gelernt' || ($u['pages_done_to'] !== null && $u['pages_done_to'] >= $w['page_to']);
+                Db::run('INSERT INTO d3_nw_parts (unit_id, gen, part_no, part_of, page_from, page_to, status, done_at) VALUES (?,?,?,?,?,?,?,?)',
+                    [$u['id'], $gen, $w['part_no'], $w['part_of'], $w['page_from'], $w['page_to'], $done ? 'erledigt' : 'offen', $done ? now()->format('Y-m-d H:i:s') : null]);
+            }
+            if ($have) $log[] = $u['code'] . ' ' . $u['title'] . ': Teile neu geschnitten (' . count($have) . ' → ' . count($want) . ', S. ' . $u['page_from'] . '–' . $u['page_to'] . ')';
+        }
+        self::syncParts();
+        return $log;
+    }
+
+    /** Teile, deren Seiten schon gelesen sind, als erledigt markieren (Erledigtes wird nie wieder offen) */
+    public static function syncParts(): void
+    {
+        if (!self::partsReady()) return;
+        Db::run("UPDATE d3_nw_parts p JOIN d3_nw_units u ON u.id = p.unit_id SET p.status = 'erledigt', p.done_at = COALESCE(p.done_at, NOW())
+            WHERE p.status = 'offen' AND (u.status = 'gelernt' OR (u.pages_done_to IS NOT NULL AND u.pages_done_to >= p.page_to))");
+    }
+
+    /** Offene Teile in Lernreihenfolge (Fach, Kapitel/Buchreihenfolge, Unterkapitel, Teil). Teilweise Gelesenes: Rest ab der nächsten Seite. */
+    public static function openParts(?array $units = null): array
+    {
+        $units ??= self::units();
+        $byUnit = [];
+        foreach (Db::all("SELECT * FROM d3_nw_parts WHERE status = 'offen' ORDER BY unit_id, part_no") as $p) $byUnit[(int)$p['unit_id']][] = $p;
+        $out = [];
+        foreach ($units as $u) {
+            if ($u['status'] === 'gelernt' || $u['end_missing']) continue;
+            foreach ($byUnit[$u['id']] ?? [] as $p) {
+                $from = max((int)$p['page_from'], $u['pages_done_to'] !== null ? (int)$u['pages_done_to'] + 1 : 0);
+                $to = (int)$p['page_to'];
+                if ($from > $to) continue;
+                $perPage = $u['effort'] / max(1, $u['pages']);
+                $eff = ($to - $from + 1) * $perPage;
+                $out[] = ['unit' => $u, 'part_id' => (int)$p['id'], 'part_no' => (int)$p['part_no'], 'part_of' => (int)$p['part_of'], 'page_from' => $from, 'page_to' => $to,
+                    'part_from' => (int)$p['page_from'], 'effort' => $eff, 'est' => $eff * self::mppFor($u['skey'])];
+            }
+        }
+        return $out;
+    }
+
+    /** Teil-ID zu einem Lernblock: direkt aus dem Block, sonst (ältere Blöcke) der aktuelle Teil, der die Startseite enthält */
+    public static function partIdForRef(array $ref): ?int
+    {
+        if (!self::partsReady()) return null;
+        if (!empty($ref['part_id']) && Db::value("SELECT id FROM d3_nw_parts WHERE id = ? AND status <> 'alt'", [(int)$ref['part_id']])) return (int)$ref['part_id'];
+        $uid = (int)($ref['unit_id'] ?? 0);
+        if (!$uid) return null;
+        $pf = (int)($ref['page_from'] ?? 0);
+        $id = Db::value("SELECT id FROM d3_nw_parts WHERE unit_id = ? AND status <> 'alt' AND ? BETWEEN page_from AND page_to ORDER BY part_no LIMIT 1", [$uid, $pf])
+            ?: Db::value("SELECT id FROM d3_nw_parts WHERE unit_id = ? AND status <> 'alt' ORDER BY part_no LIMIT 1", [$uid]);
+        return $id ? (int)$id : null;
+    }
+
+    /** Planzeile eines festgehaltenen Teils (selbst verschoben, Rückstand, heute schon geplant) auf den Tag der Einheit setzen bzw. ergänzen */
+    private static function syncFixedRow(int $pid, array $fp): void
+    {
+        $part = Db::one('SELECT p.*, u.pages_done_to FROM d3_nw_parts p JOIN d3_nw_units u ON u.id = p.unit_id WHERE p.id = ?', [$pid]);
+        if (!$part) return;
+        $row = $fp['plan_id'] ? Db::one('SELECT id, status FROM d3_nw_plan WHERE id = ?', [$fp['plan_id']]) : null;
+        $day = $fp['status'] === 'rueckstand' ? null : $fp['day'];
+        if ($row && $row['status'] === 'geplant') {
+            if ($day) Db::run('UPDATE d3_nw_plan SET day = ?, part_id = ? WHERE id = ?', [$day, $pid, $row['id']]);
+            else Db::run('UPDATE d3_nw_plan SET part_id = ? WHERE id = ?', [$pid, $row['id']]);
+            return;
+        }
+        if (!$day) return;
+        $from = max((int)$part['page_from'], $part['pages_done_to'] !== null ? (int)$part['pages_done_to'] + 1 : 0);
+        Db::run('INSERT INTO d3_nw_plan (day, unit_id, part_no, part_of, page_from, page_to, effort, est_min, part_id) VALUES (?,?,?,?,?,?,?,?,?)',
+            [$day, $part['unit_id'], $part['part_no'], $part['part_of'], min($from, (int)$part['page_to']), $part['page_to'], 0, 0, $pid]);
+        $nid = (int)Db::pdo()->lastInsertId();
+        $s = Db::one('SELECT ref_json FROM d3_tms_sessions WHERE id = ?', [$fp['session']]);
+        $ref = $s && $s['ref_json'] ? (array)json_decode((string)$s['ref_json'], true) : [];
+        $ref['plan_id'] = $nid; $ref['part_id'] = $pid;
+        Db::run('UPDATE d3_tms_sessions SET ref_json = ? WHERE id = ?', [json_encode($ref, JSON_UNESCAPED_UNICODE), $fp['session']]);
+    }
+
+    // ------------------------------------------------------------------ Planversionen
+
+    /** Aktuelle Zuordnung Teil → Tag (alles Geplante ab heute) */
+    public static function assignment(?string $today = null): array
+    {
+        $out = [];
+        foreach (Db::all("SELECT part_id, day, page_from, page_to FROM d3_nw_plan WHERE status = 'geplant' AND day >= ? AND part_id IS NOT NULL ORDER BY day, id", [$today ?? today()]) as $r)
+            $out[(int)$r['part_id']] = ['day' => $r['day'], 'from' => (int)$r['page_from'], 'to' => (int)$r['page_to']];
+        return $out;
+    }
+
+    /** Neue Planversion: Zuordnung, Änderungsprotokoll (was wurde von wann nach wann verschoben, und warum) und Planprüfung */
+    public static function saveVersion(string $reason, string $start, ?string $today = null): array
+    {
+        $assign = self::assignment($today);
+        $prev = Db::one('SELECT id, assign_json FROM d3_nw_plan_versions ORDER BY id DESC LIMIT 1');
+        $old = $prev ? (array)json_decode((string)$prev['assign_json'], true) : [];
+        $changes = self::diffAssign($old, $assign, $reason);
+        $check = self::check(false, $today);
+        $pages = array_sum(array_map(fn($a) => $a['to'] - $a['from'] + 1, $assign));
+        Db::run('INSERT INTO d3_nw_plan_versions (reason, start_day, parts_planned, pages_planned, assign_json, changes_json, check_json) VALUES (?,?,?,?,?,?,?)',
+            [mb_substr($reason, 0, 200), $start, count($assign), $pages, json_encode($assign), json_encode(array_slice($changes, 0, 400), JSON_UNESCAPED_UNICODE), json_encode($check, JSON_UNESCAPED_UNICODE)]);
+        return ['id' => (int)Db::pdo()->lastInsertId(), 'changes' => count($changes), 'check' => $check['status']];
+    }
+
+    /** Änderungen zwischen zwei Zuordnungen in Worten */
+    public static function diffAssign(array $old, array $new, string $reason): array
+    {
+        $ids = array_unique(array_merge(array_map('intval', array_keys($old)), array_map('intval', array_keys($new))));
+        if (!$ids) return [];
+        $info = [];
+        foreach (Db::all('SELECT p.id, p.part_no, p.part_of, p.status, u.title, u.unit_nr, c.nr chapter_nr, s.name subject FROM d3_nw_parts p JOIN d3_nw_units u ON u.id = p.unit_id JOIN d3_nw_chapters c ON c.id = u.chapter_id JOIN d3_nw_subjects s ON s.id = u.subject_id WHERE p.id IN (' . implode(',', $ids) . ')') as $r) $info[(int)$r['id']] = $r;
+        $left = array_flip(array_map('intval', (array)(Settings::get('nw_last', [])['left_parts'] ?? [])));
+        $fmt = fn(string $d) => (new DateTimeImmutable($d))->format('j.n.');
+        $out = [];
+        foreach ($ids as $id) {
+            $i = $info[$id] ?? null;
+            $name = $i ? $i['subject'] . ' ' . trim((string)$i['chapter_nr']) . ($i['unit_nr'] !== null ? '.' . (int)$i['unit_nr'] : '') . ' ' . $i['title'] . ((int)$i['part_of'] > 1 ? ' (Teil ' . $i['part_no'] . '/' . $i['part_of'] . ')' : '') : 'Teil #' . $id;
+            $o = $old[$id] ?? null; $n = $new[$id] ?? null;
+            if ($o && $n && $o['day'] !== $n['day']) $out[] = ['part_id' => $id, 'type' => 'verschoben', 'text' => "$name: " . $fmt($o['day']) . ' → ' . $fmt($n['day']), 'why' => $reason, 'from' => $o['day'], 'to' => $n['day']];
+            elseif (!$o && $n) $out[] = ['part_id' => $id, 'type' => 'neu', 'text' => "$name: eingeplant am " . $fmt($n['day']), 'why' => $reason, 'to' => $n['day']];
+            elseif ($o && !$n) {
+                $done = $i && $i['status'] === 'erledigt';
+                $out[] = ['part_id' => $id, 'type' => $done ? 'erledigt' : (isset($left[$id]) ? 'passt_nicht' : 'heraus'), 'from' => $o['day'],
+                    'text' => "$name: " . ($done ? 'erledigt' : (isset($left[$id]) ? 'passt mit deinen Zeiten nicht mehr bis zum Ende (siehe Hinweis)' : 'nicht mehr ab heute geplant')), 'why' => $reason];
+            }
+        }
+        usort($out, fn($a, $b) => strcmp($a['to'] ?? $a['from'] ?? '', $b['to'] ?? $b['from'] ?? ''));
+        return $out;
+    }
+
+    public static function versions(int $limit = 20): array
+    {
+        if (!Aggregator::hasTable('d3_nw_plan_versions')) return [];
+        return array_map(function ($v) {
+            $ch = (array)json_decode((string)$v['changes_json'], true);
+            $c = (array)json_decode((string)$v['check_json'], true);
+            return ['id' => (int)$v['id'], 'at' => $v['created_at'], 'reason' => $v['reason'], 'parts' => (int)$v['parts_planned'], 'pages' => (int)$v['pages_planned'],
+                'changes' => $ch, 'moved' => count(array_filter($ch, fn($x) => $x['type'] === 'verschoben')), 'check' => $c['status'] ?? null, 'check_text' => $c['summary'] ?? ''];
+        }, Db::all('SELECT * FROM d3_nw_plan_versions ORDER BY id DESC LIMIT ' . max(1, min(100, $limit))));
+    }
+
+    // ------------------------------------------------------------------ Planprüfung (8 Regeln)
+
+    /**
+     * Prüft den gespeicherten Plan gegen die Datenbank. $repair: eindeutige Fehler automatisch beheben (mit Protokoll).
+     * Nichts verschwindet still: alles, was nicht eingeplant ist, ist entweder erledigt oder wird ausdrücklich gemeldet.
+     */
+    public static function check(bool $repair = false, ?string $today = null): array
+    {
+        if (!self::partsReady() || !self::imported()) return ['status' => 'aus', 'summary' => 'Noch kein Lernplan importiert.', 'checks' => [], 'repairs' => [], 'at' => now()->format('Y-m-d H:i:s')];
+        $today ??= today();
+        $r = self::runChecks($today);
+        $repairs = [];
+        if ($repair && $r['status'] !== 'ok') {
+            $why = [];
+            $byId = array_column($r['checks'], null, 'id');
+            if (!$byId[2]['ok']) { $l = self::ensureParts(); $repairs[] = 'Teile neu angelegt' . ($l ? ': ' . implode('; ', array_slice($l, 0, 3)) : ''); $why[] = 'Teile ergänzt'; }
+            if (!empty($r['orphans'])) {
+                Db::run("UPDATE d3_nw_plan SET status = 'verwaist' WHERE status = 'geplant' AND id IN (" . implode(',', array_map('intval', $r['orphans'])) . ')');
+                $repairs[] = count($r['orphans']) . ' verwaiste Planzeile(n) stillgelegt (Status „verwaist“, nichts gelöscht)'; $why[] = 'verwaiste Zeilen';
+            }
+            if (!$byId[1]['ok'] || !$byId[4]['ok'] || !$byId[5]['ok'] || !$byId[8]['ok'] || !$byId[2]['ok']) {
+                $why[] = implode(', ', array_map(fn($c) => $c['short'], array_filter($r['checks'], fn($c) => !$c['ok'] && in_array($c['id'], [1, 4, 5, 8], true))));
+                self::generate('Planprüfung: automatisch repariert (' . implode(', ', array_filter($why)) . ')', $today === today() ? null : $today);
+                $repairs[] = 'Plan neu verteilt, damit jeder offene Teil genau einmal eingeplant ist';
+            }
+            $r = self::runChecks($today);
+            if ($repairs) app_log('Planprüfung repariert: ' . implode(' | ', $repairs));
+            if ($r['status'] === 'ok' && $repairs) { $r['status'] = 'repariert'; $r['summary'] = 'Automatisch repariert: ' . implode('; ', $repairs) . '. ' . $r['summary']; }
+        }
+        $r['repairs'] = $repairs;
+        unset($r['orphans']);
+        Settings::set('nw_check_last', $r);
+        return $r;
+    }
+
+    /** Einmal am Tag (Cron oder erstes Öffnen): prüfen und Eindeutiges reparieren */
+    public static function dailyCheck(): ?array
+    {
+        if (!self::partsReady() || !self::imported() || Settings::get('nw_check_day') === today()) return null;
+        Settings::set('nw_check_day', today());
+        return self::check(true);
+    }
+
+    private static function runChecks(string $today): array
+    {
+        $units = self::units();
+        $byUnit = [];
+        foreach ($units as $u) $byUnit[$u['id']] = $u;
+        $parts = [];
+        foreach (Db::all("SELECT * FROM d3_nw_parts WHERE status <> 'alt' ORDER BY unit_id, part_no") as $p) $parts[(int)$p['unit_id']][] = $p;
+        $partUnit = [];
+        foreach ($parts as $uid => $list) foreach ($list as $p) $partUnit[(int)$p['id']] = $uid;
+        $rows = Db::all("SELECT p.*, u.active, u.learn FROM d3_nw_plan p LEFT JOIN d3_nw_units u ON u.id = p.unit_id WHERE p.status = 'geplant' AND p.day >= ? ORDER BY p.day, p.id", [$today]);
+        $sess = [];
+        foreach (Db::all("SELECT id, day, start_time, minutes, fix, status, ref_json FROM d3_tms_sessions WHERE kind = 'nw_lernen' AND (day >= ? OR status = 'rueckstand')", [$today]) as $x) {
+            $ref = (array)json_decode((string)$x['ref_json'], true);
+            $sess[] = $x + ['part' => self::partIdForRef($ref), 'plan_id' => (int)($ref['plan_id'] ?? 0)];
+        }
+        $fixedPart = []; $backlog = [];
+        foreach ($sess as $x) {
+            if ((int)$x['fix'] === 1 && $x['status'] === 'geplant' && $x['part']) $fixedPart[$x['part']] = true;
+            if ($x['status'] === 'rueckstand' && $x['part']) $backlog[$x['part']] = true;
+        }
+        $last = (array)Settings::get('nw_last', []);
+        $leftParts = array_flip(array_map('intval', (array)($last['left_parts'] ?? [])));
+        $open = self::openParts($units);
+        $orderIdx = [];
+        foreach ($open as $i => $p) $orderIdx[$p['part_id']] = $i;
+        $checks = []; $orphans = [];
+        $fmtU = fn(array $u) => $u['subject'] . ' ' . $u['code'] . ' ' . $u['title'];
+
+        // 1) jedes Unterkapitel genau einmal im Plan (bzw. mit allen offenen Teilen)
+        $cnt = [];
+        foreach ($rows as $row) if ($row['part_id'] !== null) $cnt[(int)$row['part_id']] = ($cnt[(int)$row['part_id']] ?? 0) + 1;
+        $missing = []; $dupes = []; $reported = [];
+        foreach ($open as $p) {
+            $n = $cnt[$p['part_id']] ?? 0;
+            if ($n === 0 && isset($backlog[$p['part_id']])) continue;
+            if ($n === 0 && isset($leftParts[$p['part_id']])) { $reported[] = $p; continue; }
+            if ($n === 0) $missing[] = $fmtU($p['unit']) . ($p['part_of'] > 1 ? ' Teil ' . $p['part_no'] . '/' . $p['part_of'] : '') . ' (S. ' . $p['page_from'] . '–' . $p['page_to'] . ')';
+            if ($n > 1) $dupes[] = $fmtU($p['unit']) . ($p['part_of'] > 1 ? ' Teil ' . $p['part_no'] : '') . " ({$n}×)";
+        }
+        $checks[] = ['id' => 1, 'name' => 'Jedes Unterkapitel genau einmal im Plan', 'short' => 'fehlende oder doppelte Teile', 'ok' => !$missing && !$dupes,
+            'detail' => $missing || $dupes ? trim(($missing ? count($missing) . ' fehlen: ' . implode(', ', array_slice($missing, 0, 5)) . '. ' : '') . ($dupes ? count($dupes) . ' doppelt: ' . implode(', ', array_slice($dupes, 0, 5)) . '.' : ''))
+                : count($open) . ' offene Teile, alle eingeplant' . ($reported ? ', davon ' . count($reported) . ' ausdrücklich als „passt nicht bis zum Ende“ gemeldet' : '') . ($backlog ? ', ' . count($backlog) . ' im Rückstand' : '') . '.',
+            'items' => array_slice(array_merge($missing, $dupes), 0, 30)];
+
+        // 2) Teile decken den Seitenbereich lückenlos und ohne Überschneidung ab
+        $bad = [];
+        foreach ($units as $u) {
+            if ($u['end_missing']) continue;
+            $list = $parts[$u['id']] ?? [];
+            if (!$list) { $bad[] = $fmtU($u) . ': keine Teile'; continue; }
+            $expect = $u['page_from'];
+            foreach ($list as $i => $p) {
+                if ((int)$p['page_from'] !== $expect) { $bad[] = $fmtU($u) . ': ' . ((int)$p['page_from'] > $expect ? 'Lücke vor S. ' . $p['page_from'] : 'Überschneidung bei S. ' . $p['page_from']); break; }
+                if ((int)$p['part_no'] !== $i + 1 || (int)$p['part_of'] !== count($list)) { $bad[] = $fmtU($u) . ': Teilnummern nicht fortlaufend'; break; }
+                $expect = (int)$p['page_to'] + 1;
+            }
+            if ($expect !== $u['page_to'] + 1 && !in_array($fmtU($u), array_map(fn($b) => explode(':', $b)[0], $bad), true)) $bad[] = $fmtU($u) . ': Teile enden bei S. ' . ($expect - 1) . ' statt ' . $u['page_to'];
+        }
+        $checks[] = ['id' => 2, 'name' => 'Teile lückenlos, ohne Überschneidung', 'short' => 'Teile mit Lücke', 'ok' => !$bad, 'detail' => $bad ? implode('; ', array_slice($bad, 0, 5)) : 'Alle Teile decken ihr Unterkapitel Seite für Seite ab.', 'items' => array_slice($bad, 0, 30)];
+
+        // 3) Seitensumme: erledigt + geplant + Rückstand + gemeldet = Import
+        $total = 0; $done = 0;
+        foreach ($units as $u) {
+            $total += $u['pages'];
+            if ($u['status'] === 'gelernt') $done += $u['pages'];
+            elseif ($u['pages_done_to'] !== null) $done += max(0, min($u['page_to'], $u['pages_done_to']) - $u['page_from'] + 1);
+        }
+        $openPages = array_sum(array_map(fn($p) => $p['page_to'] - $p['page_from'] + 1, $open));
+        $planned = 0; $seen = [];
+        foreach ($rows as $row) { $pid = (int)$row['part_id']; if (!$pid || isset($seen[$pid]) || !isset($orderIdx[$pid])) continue; $seen[$pid] = true; $planned += $open[$orderIdx[$pid]]['page_to'] - $open[$orderIdx[$pid]]['page_from'] + 1; }
+        $back = 0; foreach (array_keys($backlog) as $pid) if (isset($orderIdx[$pid]) && !isset($seen[$pid])) $back += $open[$orderIdx[$pid]]['page_to'] - $open[$orderIdx[$pid]]['page_from'] + 1;
+        $rep = array_sum(array_map(fn($p) => $p['page_to'] - $p['page_from'] + 1, $reported));
+        $imp = (array)Settings::get('nw_import', []);
+        $impPages = isset($imp['pages']) ? (int)$imp['pages'] : null;
+        $sumOk = $done + $openPages === $total && $planned + $back + $rep === $openPages && ($impPages === null || $impPages === $total);
+        $checks[] = ['id' => 3, 'name' => 'Seitensumme stimmt mit dem Import', 'short' => 'Seitensumme', 'ok' => $sumOk,
+            'detail' => "Import: " . ($impPages ?? $total) . " Seiten / " . count($units) . " Unterkapitel. Erledigt $done + geplant $planned" . ($back ? " + Rückstand $back" : '') . ($rep ? " + gemeldet $rep" : '') . ' = ' . ($done + $planned + $back + $rep) . ($sumOk ? '.' : ' – stimmt nicht mit ' . $total . ' überein.')];
+
+        // 4) nichts an Sonntagen/freien Tagen, keine Doppelbuchung mit festen Terminen
+        $badDays = []; $ownDays = 0;
+        foreach ($rows as $row) {
+            $t = self::dayType($row['day']);
+            if ($t === 'lern') continue;
+            if (isset($fixedPart[(int)$row['part_id']])) { $ownDays++; continue; }   // von dir selbst dorthin verschoben: erlaubt, nur erwähnt
+            $badDays[] = (new DateTimeImmutable($row['day']))->format('j.n.') . ' (' . ($t === 'frei' ? 'frei' : ($t === 'sonntag' ? 'Sonntag' : $t)) . ')';
+        }
+        $clash = [];
+        $horizon = (new DateTimeImmutable($today))->modify('+14 days')->format('Y-m-d');
+        foreach (Db::all("SELECT id, day, start_time, minutes, title FROM d3_tms_sessions WHERE day >= ? AND day <= ? AND status = 'geplant' AND kind LIKE 'nw\\_%' AND start_time IS NOT NULL", [$today, $horizon]) as $x) {
+            $a = strtotime($x['day'] . ' ' . $x['start_time']); $b = $a + 60 * (int)$x['minutes'];
+            foreach (Calendar::eventsForDay($x['day']) as $e) {
+                if ($e['origin'] === 'study' || $e['all_day'] || !$e['fixed']) continue;
+                if (strtotime($e['start_at']) < $b && strtotime($e['end_at']) > $a) $clash[] = (new DateTimeImmutable($x['day']))->format('j.n.') . ' ' . substr($x['start_time'], 0, 5) . ' ' . $x['title'] . ' / ' . $e['title'];
+            }
+        }
+        $checks[] = ['id' => 4, 'name' => 'Nichts an Sonntagen, freien Tagen oder auf festen Terminen', 'short' => 'Sonntag/frei/Termin', 'ok' => !$badDays && !$clash,
+            'detail' => $badDays || $clash ? trim(($badDays ? 'Stoff an: ' . implode(', ', array_slice(array_unique($badDays), 0, 5)) . '. ' : '') . ($clash ? 'Überschneidung: ' . implode(', ', array_slice($clash, 0, 3)) : '')) : 'Keine Lernblöcke an Sonntagen oder freien Tagen, keine Überschneidung mit festen Terminen (nächste 14 Tage).' . ($ownDays ? " $ownDays selbst verschobene(r) Block/Blöcke an einem Sonntag oder freien Tag – von dir so gewollt." : '')];
+
+        // 5) Reihenfolge folgt der Fach- und Buchreihenfolge (selbst verschobene Blöcke ausgenommen)
+        $prev = -1; $wrong = [];
+        foreach ($rows as $row) {
+            $pid = (int)$row['part_id'];
+            if (!$pid || isset($fixedPart[$pid]) || !isset($orderIdx[$pid])) continue;
+            if ($orderIdx[$pid] < $prev) $wrong[] = $fmtU($open[$orderIdx[$pid]]['unit']) . ' am ' . (new DateTimeImmutable($row['day']))->format('j.n.');
+            $prev = max($prev, $orderIdx[$pid]);
+        }
+        $checks[] = ['id' => 5, 'name' => 'Reihenfolge wie eingestellt (Fach, Kapitel, Unterkapitel, Teil)', 'short' => 'Reihenfolge', 'ok' => !$wrong, 'detail' => $wrong ? 'Außer der Reihe: ' . implode(', ', array_slice($wrong, 0, 5)) : 'Die Reihenfolge stimmt' . ($fixedPart ? ' (' . count($fixedPart) . ' selbst verschobene Blöcke ausgenommen)' : '') . '.'];
+
+        // 6) Erledigtes bleibt erledigt
+        $snap = (array)Settings::get('nw_done_snap', []);
+        $drop = []; $newSnap = [];
+        foreach ($units as $u) {
+            $d = $u['status'] === 'gelernt' ? $u['pages'] : ($u['pages_done_to'] !== null ? max(0, min($u['page_to'], $u['pages_done_to']) - $u['page_from'] + 1) : 0);
+            $newSnap[$u['id']] = $d;
+            if (isset($snap[$u['id']]) && $d < (int)$snap[$u['id']]) $drop[] = $fmtU($u) . ': ' . $snap[$u['id']] . ' → ' . $d . ' Seiten';
+        }
+        $doneParts = (int)Db::value("SELECT COUNT(*) FROM d3_nw_parts WHERE status = 'erledigt'");
+        $checks[] = ['id' => 6, 'name' => 'Erledigtes bleibt erledigt', 'short' => 'Erledigtes', 'ok' => !$drop, 'detail' => $drop ? 'Weniger erledigte Seiten als zuletzt: ' . implode(', ', array_slice($drop, 0, 5)) . '. Wurde der Plan neu importiert oder ein Seitenende geändert?' : "$done Seiten erledigt ($doneParts Teile), nichts ist zurückgefallen."];
+        if (!$drop) Settings::set('nw_done_snap', $newSnap);
+
+        // 7) Anzeige = Datenbank (getrennt gerechnet)
+        $sql = Db::one("SELECT COUNT(*) n, COALESCE(SUM(IF(u.end_missing = 1, 0, u.page_to - u.page_from + 1)), 0) pages,
+            COALESCE(SUM(CASE WHEN u.end_missing = 1 THEN 0 WHEN u.status = 'gelernt' THEN u.page_to - u.page_from + 1 WHEN u.pages_done_to IS NULL THEN 0 ELSE GREATEST(0, LEAST(u.page_to, u.pages_done_to) - u.page_from + 1) END), 0) done,
+            SUM(u.status = 'gelernt') units_done
+            FROM d3_nw_units u JOIN d3_nw_subjects s ON s.id = u.subject_id WHERE u.active = 1 AND u.learn = 1 AND s.phase = 'NW'");
+        $ov = self::overview(false);
+        $p = $ov['progress'];
+        $planSql = (int)Db::value("SELECT COUNT(*) FROM d3_nw_plan WHERE day >= ? AND status IN ('geplant','erledigt','verpasst')", [self::settings()['start']]);
+        $planOv = array_sum(array_map('count', $ov['plan']));
+        $diff = [];
+        if ((int)$sql['n'] !== $p['units_total']) $diff[] = "Unterkapitel {$p['units_total']} statt {$sql['n']}";
+        if ((int)$sql['pages'] !== $p['pages_total']) $diff[] = "Seiten {$p['pages_total']} statt {$sql['pages']}";
+        if ((int)$sql['done'] !== $p['pages_done']) $diff[] = "erledigte Seiten {$p['pages_done']} statt {$sql['done']}";
+        if ((int)$sql['units_done'] !== $p['units_done']) $diff[] = "erledigte Unterkapitel {$p['units_done']} statt {$sql['units_done']}";
+        if ($planSql !== $planOv) $diff[] = "Planzeilen $planOv statt $planSql";
+        $checks[] = ['id' => 7, 'name' => 'Anzeige stimmt mit der Datenbank', 'short' => 'Anzeige', 'ok' => !$diff, 'detail' => $diff ? 'Abweichung: ' . implode(', ', $diff) : "Angezeigt: {$p['pages_done']} von {$p['pages_total']} Seiten, {$p['units_done']} von {$p['units_total']} Unterkapiteln – identisch mit der Datenbank."];
+
+        // 8) keine doppelten oder verwaisten Einträge
+        $orph = []; $orphTxt = [];
+        foreach ($rows as $row) {
+            $pid = $row['part_id'] !== null ? (int)$row['part_id'] : 0;
+            $why = null;
+            if (!(int)$row['active'] || !(int)$row['learn']) $why = 'Unterkapitel nicht mehr im Import';
+            elseif (!$pid) $why = 'ohne Teil-ID';
+            elseif (!isset($partUnit[$pid])) $why = 'Teil gibt es nicht mehr';
+            elseif (!isset($orderIdx[$pid])) $why = 'Teil ist schon erledigt';
+            if ($why) { $orph[] = (int)$row['id']; $orphTxt[] = (new DateTimeImmutable($row['day']))->format('j.n.') . ' S. ' . $row['page_from'] . '–' . $row['page_to'] . ": $why"; }
+        }
+        $sDup = [];
+        foreach ($sess as $x) if ($x['status'] === 'geplant' && $x['day'] >= $today && $x['part']) $sDup[$x['part']] = ($sDup[$x['part']] ?? 0) + 1;
+        $sDup = array_filter($sDup, fn($n) => $n > 1);
+        $noRow = count(array_filter($sess, fn($x) => $x['status'] === 'geplant' && $x['day'] >= $today && $x['plan_id'] && !in_array($x['plan_id'], array_map(fn($r) => (int)$r['id'], $rows), true)));
+        $checks[] = ['id' => 8, 'name' => 'Keine doppelten oder verwaisten Einträge', 'short' => 'verwaiste Einträge', 'ok' => !$orph && !$sDup && !$noRow,
+            'detail' => $orph || $sDup || $noRow ? trim(($orph ? count($orph) . ' verwaiste Planzeile(n): ' . implode(', ', array_slice($orphTxt, 0, 3)) . '. ' : '') . ($sDup ? count($sDup) . ' Teil(e) doppelt im Kalender. ' : '') . ($noRow ? "$noRow Lernblock/-blöcke ohne Planzeile." : '')) : 'Keine Dubletten, keine verwaisten Einträge.'];
+        $orphans = $orph;
+
+        $bad = array_values(array_filter($checks, fn($c) => !$c['ok']));
+        $summary = $bad ? count($bad) . ' von 8 Prüfungen mit Befund: ' . implode(', ', array_map(fn($c) => $c['name'], $bad)) . '.'
+            : 'Plan vollständig: ' . count($units) . ' Unterkapitel, ' . $total . ' Seiten – ' . $done . ' erledigt, ' . $planned . ' geplant' . ($rep ? ', ' . $rep . ' passen nicht bis zum Ende (gemeldet)' : '') . '.';
+        return ['status' => $bad ? 'problem' : 'ok', 'summary' => $summary, 'checks' => $checks, 'at' => now()->format('Y-m-d H:i:s'), 'orphans' => $orphans,
+            'counts' => ['units' => count($units), 'pages' => $total, 'done' => $done, 'planned' => $planned, 'backlog' => $back, 'reported' => $rep, 'parts' => array_sum(array_map('count', $parts)), 'open_parts' => count($open)]];
+    }
+
+    /** Vollständigkeit je Fach und Kapitel: Seiten im Import / im Plan / erledigt */
+    public static function completeness(): array
+    {
+        $units = self::units();
+        $planned = [];
+        if (self::partsReady()) {
+            $open = self::openParts($units);
+            $byPart = [];
+            foreach ($open as $p) $byPart[$p['part_id']] = $p;
+            foreach (Db::all("SELECT DISTINCT part_id FROM d3_nw_plan WHERE status = 'geplant' AND day >= ? AND part_id IS NOT NULL", [today()]) as $r) {
+                $p = $byPart[(int)$r['part_id']] ?? null;
+                if ($p) $planned[$p['unit']['id']] = ($planned[$p['unit']['id']] ?? 0) + $p['page_to'] - $p['page_from'] + 1;
+            }
+        }
+        $out = [];
+        foreach ($units as $u) {
+            $done = $u['status'] === 'gelernt' ? $u['pages'] : ($u['pages_done_to'] !== null ? max(0, min($u['page_to'], $u['pages_done_to']) - $u['page_from'] + 1) : 0);
+            $s = &$out[$u['subject_id']];
+            $s['name'] ??= $u['subject'];
+            $s['pages'] = ($s['pages'] ?? 0) + $u['pages']; $s['planned'] = ($s['planned'] ?? 0) + ($planned[$u['id']] ?? 0); $s['done'] = ($s['done'] ?? 0) + $done;
+            $s['units'] = ($s['units'] ?? 0) + 1; $s['units_done'] = ($s['units_done'] ?? 0) + (int)($u['status'] === 'gelernt');
+            $c = &$s['chapters'][$u['chapter_id']];
+            $c['nr'] ??= $u['chapter_nr']; $c['title'] ??= $u['chapter_title'];
+            $c['pages'] = ($c['pages'] ?? 0) + $u['pages']; $c['planned'] = ($c['planned'] ?? 0) + ($planned[$u['id']] ?? 0); $c['done'] = ($c['done'] ?? 0) + $done;
+            $c['units'] = ($c['units'] ?? 0) + 1;
+            $c['missing'] = ($c['missing'] ?? 0) + max(0, $u['pages'] - $done - ($planned[$u['id']] ?? 0));
+            unset($s, $c);
+        }
+        foreach ($out as &$s) { $s['chapters'] = array_values($s['chapters']); $s['missing'] = array_sum(array_column($s['chapters'], 'missing')); }
+        unset($s);
+        $list = array_values($out);
+        return ['subjects' => $list, 'total' => ['pages' => array_sum(array_column($list, 'pages')), 'planned' => array_sum(array_column($list, 'planned')), 'done' => array_sum(array_column($list, 'done')),
+            'missing' => array_sum(array_column($list, 'missing')), 'units' => array_sum(array_column($list, 'units'))], 'left_pages' => (int)(Settings::get('nw_last', [])['left_pages'] ?? 0)];
     }
 
     // ------------------------------------------------------------------ Wochenpensum (Teil 5)
@@ -752,7 +1254,7 @@ final class NwPlan
     private static function learnedBefore(string $day): bool
     {
         return (int)Db::value("SELECT COUNT(*) FROM d3_nw_units WHERE active = 1 AND status IN ('gelernt','teil')") > 0
-            || (int)Db::value("SELECT COUNT(*) FROM d3_nw_plan WHERE day < ? AND status <> 'verpasst'", [$day]) > 0;
+            || (int)Db::value("SELECT COUNT(*) FROM d3_nw_plan WHERE day < ? AND status IN ('geplant','erledigt')", [$day]) > 0;
     }
 
     public static function warnings(): array
@@ -775,7 +1277,14 @@ final class NwPlan
         $done = max((int)($u['pages_done_to'] ?? 0), $upTo);
         $full = $done >= $u['page_to'];
         Db::run('UPDATE d3_nw_units SET pages_done_to = ?, status = ?, learned_at = IF(? = 1, COALESCE(learned_at, NOW()), learned_at) WHERE id = ?', [$done, $full ? 'gelernt' : ($done >= $u['page_from'] ? 'teil' : 'offen'), (int)$full, $uid]);
-        if (isset($ref['plan_id'])) Db::run("UPDATE d3_nw_plan SET status = 'erledigt' WHERE id = ?", [(int)$ref['plan_id']]);
+        // Planzeile: erledigt mit den wirklich gelesenen Seiten; nichts gelesen = verpasst. Der Teil bleibt offen, bis seine letzte Seite gelesen ist.
+        if (isset($ref['plan_id'])) {
+            if ($upTo >= $pf) Db::run("UPDATE d3_nw_plan SET status = 'erledigt', page_to = ? WHERE id = ?", [min($pt, $upTo), (int)$ref['plan_id']]);
+            else Db::run("UPDATE d3_nw_plan SET status = 'verpasst' WHERE id = ?", [(int)$ref['plan_id']]);
+        }
+        $pid = self::partIdForRef($ref);
+        if ($pid) Db::run("UPDATE d3_nw_parts SET status = 'erledigt', done_at = NOW() WHERE id = ? AND status = 'offen' AND page_to <= ?", [$pid, $done]);
+        self::syncParts();
         // gelernt erst, wenn auch alle Lernziele eine bestandene Abfrage haben (Teil g)
         $unitStatus = class_exists('NwCards') && Aggregator::hasTable('d3_nw_cards') ? NwCards::refreshUnit($uid) : ($full ? 'gelernt' : 'teil');
         // Kalibrierung je Fach: echte Minuten je Aufwandsseite (gleitender Mittelwert, Ausreißer gekappt, wirkt ab 3 Blöcken)
@@ -793,6 +1302,7 @@ final class NwPlan
         $next = Db::one('SELECT n.page_from, n.title FROM d3_nw_units n JOIN d3_nw_units u ON u.chapter_id = n.chapter_id WHERE u.id = ? AND n.sort > u.sort AND n.active = 1 ORDER BY n.sort LIMIT 1', [$unitId]);
         if ($next && $pageTo >= (int)$next['page_from']) throw new InvalidArgumentException('Überschneidet sich mit „' . $next['title'] . '“ (beginnt S. ' . $next['page_from'] . ').');
         Db::run('UPDATE d3_nw_units SET page_to = ?, end_missing = 0 WHERE id = ?', [$pageTo, $unitId]);
+        Settings::set('nw_done_snap', null);   // von dir geändert: Vergleichsstand für „Erledigtes bleibt erledigt“ neu setzen
         TmsPlan::markDirty('Seitenende eingetragen');
         return self::unit($unitId);
     }
@@ -813,7 +1323,7 @@ final class NwPlan
 
     // ------------------------------------------------------------------ Übersicht
 
-    public static function overview(): array
+    public static function overview(bool $full = true): array
     {
         $s = self::settings();
         $imported = self::imported();
@@ -829,8 +1339,13 @@ final class NwPlan
         $lastNew = (new DateTimeImmutable($s['end']))->modify('-1 day')->format('Y-m-d');
         $remDays = count(array_filter($count['lern_days'], fn($d) => $d <= $lastNew));
         $plan = [];
-        foreach (Db::all('SELECT p.*, u.title, u.unit_nr, s.name subject, c.nr chapter_nr FROM d3_nw_plan p JOIN d3_nw_units u ON u.id = p.unit_id JOIN d3_nw_chapters c ON c.id = u.chapter_id JOIN d3_nw_subjects s ON s.id = u.subject_id WHERE p.day >= ? ORDER BY p.day, p.id', [$s['start']]) as $p) {
-            $plan[$p['day']][] = ['unit_id' => (int)$p['unit_id'], 'title' => $p['title'], 'code' => trim((string)$p['chapter_nr']) . ($p['unit_nr'] !== null ? '.' . (int)$p['unit_nr'] : ''), 'subject' => $p['subject'], 'chapter_nr' => $p['chapter_nr'], 'part_no' => (int)$p['part_no'], 'part_of' => (int)$p['part_of'],
+        // Anzeige liest nur den gespeicherten Plan (nie neu rechnen); feste Reihenfolge: Tag, Fach, Kapitel, Unterkapitel, Teil
+        $rank = [];
+        foreach ($imported ? self::subjects() : [] as $i => $sub) $rank[(int)$sub['id']] = $i;
+        $rows = Db::all("SELECT p.*, u.title, u.unit_nr, u.sort usort, u.subject_id, s.name subject, c.nr chapter_nr FROM d3_nw_plan p JOIN d3_nw_units u ON u.id = p.unit_id JOIN d3_nw_chapters c ON c.id = u.chapter_id JOIN d3_nw_subjects s ON s.id = u.subject_id WHERE p.day >= ? AND p.status IN ('geplant','erledigt','verpasst') ORDER BY p.day, p.id", [$s['start']]);
+        usort($rows, fn($a, $b) => strcmp($a['day'], $b['day']) ?: ($rank[(int)$a['subject_id']] ?? 99) <=> ($rank[(int)$b['subject_id']] ?? 99) ?: (int)$a['usort'] <=> (int)$b['usort'] ?: (int)$a['part_no'] <=> (int)$b['part_no'] ?: (int)$a['id'] <=> (int)$b['id']);
+        foreach ($rows as $p) {
+            $plan[$p['day']][] = ['id' => (int)$p['id'], 'unit_id' => (int)$p['unit_id'], 'part_id' => isset($p['part_id']) ? (int)$p['part_id'] : null, 'title' => $p['title'], 'code' => trim((string)$p['chapter_nr']) . ($p['unit_nr'] !== null ? '.' . (int)$p['unit_nr'] : ''), 'subject' => $p['subject'], 'chapter_nr' => $p['chapter_nr'], 'part_no' => (int)$p['part_no'], 'part_of' => (int)$p['part_of'],
                 'page_from' => (int)$p['page_from'], 'page_to' => (int)$p['page_to'], 'est_min' => (int)$p['est_min'], 'status' => $p['status']];
         }
         $futurePlanned = array_filter(array_keys($plan), fn($d) => $d >= $from);
@@ -840,7 +1355,7 @@ final class NwPlan
         $last = Settings::get('nw_last', null);
         $reserve = self::reserveDays();
         $week = null;
-        if ($imported) { try { $w = self::week(); $week = ['monday' => $w['monday'], 'total' => $w['total'], 'planned' => $w['planned'], 'ampel' => $w['ampel'], 'text' => $w['text'], 'accepted_at' => $w['accepted_at'], 'deficit' => $w['deficit']]; } catch (Throwable $e) { app_log('Wochenpensum: ' . $e->getMessage()); } }
+        if ($imported && $full) { try { $w = self::week(); $week = ['monday' => $w['monday'], 'total' => $w['total'], 'planned' => $w['planned'], 'ampel' => $w['ampel'], 'text' => $w['text'], 'accepted_at' => $w['accepted_at'], 'deficit' => $w['deficit']]; } catch (Throwable $e) { app_log('Wochenpensum: ' . $e->getMessage()); } }
         $missingEnd = $imported ? array_values(array_map(fn($u) => ['id' => $u['id'], 'code' => $u['code'], 'title' => $u['title'], 'subject' => $u['subject'], 'page_from' => $u['page_from']], array_filter($units, fn($u) => $u['end_missing']))) : [];
         $relUnknown = $imported ? (int)Db::value('SELECT COUNT(*) FROM d3_nw_chapters c WHERE c.relevance IS NULL AND EXISTS (SELECT 1 FROM d3_nw_units u WHERE u.chapter_id = c.id AND u.active = 1)') : 0;
         return [
@@ -857,6 +1372,7 @@ final class NwPlan
             'plan' => $plan, 'last_run' => $last, 'load_ratio' => $last['ratio'] ?? null,
             'free_days' => array_values(self::freeDays()), 'upload' => self::uploadLimit(), 'relevance_unknown' => $relUnknown,
             'today_plan' => $plan[today()] ?? [], 'warnings' => TmsPlan::conflicts(),
+            'check' => Settings::get('nw_check_last', null), 'version' => $full && Aggregator::hasTable('d3_nw_plan_versions') ? Db::one('SELECT id, created_at, reason, parts_planned, pages_planned FROM d3_nw_plan_versions ORDER BY id DESC LIMIT 1') : null,
         ];
     }
 }

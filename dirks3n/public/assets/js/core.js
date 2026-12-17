@@ -42,7 +42,7 @@
     toast._t = setTimeout(() => { $toast.hidden = true; }, ms);
   }
 
-  const APP_V = 30; // gleiche Zahl wie D3_APP_VERSION (PHP) und ?v= in index.html
+  const APP_V = 31; // gleiche Zahl wie D3_APP_VERSION (PHP) und ?v= in index.html
   async function api(action, { method = 'GET', body = null, params = {} } = {}, retried = false) {
     const qs = new URLSearchParams({ a: action, ...params }).toString();
     let res;

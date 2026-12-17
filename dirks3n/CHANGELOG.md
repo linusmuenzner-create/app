@@ -1,5 +1,16 @@
 # Änderungen
 
+## Update 11, Hotfix – Lernplan stabil und lückenlos
+- Fehler behoben: Bei geteilten Unterkapiteln konnte „Teil 2“ still aus dem Plan fallen, und der Plan sah bei jedem Öffnen anders aus. Ursache und Fix: `docs/bugbericht-update11.md`.
+- Migration 14 (automatische Sicherung „vor-stabiler-plan“, Rollback `rollback14.sql`): Tabelle `d3_nw_parts` (feste Teile je Unterkapitel), `d3_nw_plan_versions` (Planversionen mit Änderungsprotokoll), Spalte `part_id` in `d3_nw_plan`.
+- Feste Teilungsregel: Seiten × Fachfaktor × 4 min, geteilt erst über „Teilen ab“ (Standard 75 min, einstellbar). Teile werden gespeichert, nie neu nummeriert.
+- Neu geplant wird nur bei Ereignissen. Die bisherige Zuordnung bleibt, solange sie passt. „Neu verteilen“ verteilt bewusst komplett neu.
+- Planprüfung mit 8 Regeln (täglich, nach jeder Neuplanung, Knopf „Plan prüfen“). Eindeutige Fehler werden automatisch repariert und protokolliert, sonst erscheint ein deutlicher Hinweis.
+- Selbst verschobene und heute schon geplante Blöcke behalten ihre Planzeile. Am Abend wird nichts mehr doppelt geplant.
+- Sperre gegen gleichzeitige Neuplanung (Cron und App). Einstellungen werden je Aufruf zwischengespeichert, die Neuplanung ist etwa doppelt so schnell.
+- Lern-Tab: Statuszeile, Ansichten „Vollständig“ und „Änderungen“, verpasste Blöcke sichtbar markiert, feste Sortierung.
+- Tests: `private/tests/NwStabil.php` (im Selbsttest) und `php private/tests/stabil.php 200` (200 Zufallspläne). Bericht: `docs/testbericht-update11-plan.md`.
+
 ## Update 10, Version 2 – Lernphase bis 13.2.2027, Wochenpensum, andere Untertests ab 11.1.
 - Migration 13 (automatische Sicherung „vor-wochenpensum“, Rollback `rollback13.sql`): Unterkapitel-Nr., „lernen“, „Seitenende fehlt“, Tabelle `d3_nw_weeks`.
 - Zeitraum 17.12.–13.2., Abschlusstest 14.2.; freie Tage 24.12., 25.12., 26.12., 31.12., 1.1., 6.1. (alle schaltbar, eigene hinzufügbar); 45 Lerntage, 8 Sonntage.

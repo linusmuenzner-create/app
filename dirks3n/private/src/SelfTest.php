@@ -740,6 +740,9 @@ final class SelfTest
         Settings::set('nw_enabled', $nwWas);
         self::nw();
         self::nwLearn();
+        // Update 11: stabiler, lückenloser Plan (Regression, Stabilität, 8 Prüfregeln, Datenerhalt, Fehlerfälle, Sperre, 5 Zufallspläne)
+        require_once D3_PRIVATE . '/tests/NwStabil.php';
+        foreach (NwStabil::run(5) as $t) self::check('Plan U11: ' . $t['name'], $t['ok'], $t['detail']);
     }
 
     /** 21) Update 11: Lernphase Naturwissenschaft – freie Tage, Import, Planer */
@@ -837,7 +840,7 @@ final class SelfTest
         $tpT = $tp; $tpT['week_avail'] = []; $tpT['avail'] = [1 => 150, 2 => 150, 3 => 150, 4 => 150, 5 => 150, 6 => 180, 7 => 90];
         Settings::set('tms_plan', $tpT);
         Db::run("DELETE FROM d3_tms_sessions WHERE day >= '2026-12-17' AND (fix = 1 OR kind LIKE 'nw\\_%')");
-        NwPlan::generate('Selbsttest', '2026-12-17');
+        NwPlan::$fresh = true; NwPlan::generate('Selbsttest', '2026-12-17'); NwPlan::$fresh = false;
         $rows = Db::all('SELECT p.*, u.sort usort, u.subject_id FROM d3_nw_plan p JOIN d3_nw_units u ON u.id = p.unit_id WHERE p.day >= ? ORDER BY p.day, p.id', ['2026-12-17']);
         $bad = array_filter($rows, fn($x) => NwPlan::dayType($x['day']) !== 'lern' || $x['day'] > '2027-02-13');
         self::check('NW Planer: kein neuer Stoff an Sonntagen, freien Tagen oder am 14.2.', $rows && !$bad, count($bad) . ' falsch, z. B. ' . ($bad ? reset($bad)['day'] : '-'));
@@ -847,10 +850,10 @@ final class SelfTest
         $sorted = $order; sort($sorted);
         $subjSeq = array_values(array_unique(array_column($rows, 'subject_id')));
         self::check('NW Planer: Reihenfolge stimmt, Fächer nicht gemischt', $order === $sorted && $subjSeq === array_values(array_unique(array_map(fn($u) => $u['subject_id'], NwPlan::units()))));
-        $caps = []; foreach (NwPlan::countDays('2026-12-17')['lern_days'] as $d) if (!in_array($d, $res, true)) $caps[] = NwPlan::contentCap($d);
-        sort($caps); $med = $caps[intdiv(count($caps), 2)];
-        $torn = array_filter($rows, function ($x) use ($med) { if ((int)$x['part_of'] === 1) return false; $u = NwPlan::unit((int)$x['unit_id']); return $u['effort'] * NwPlan::mppFor($u['skey']) <= $med; });
-        self::check('NW Planer: keine zerrissenen Unterkapitel (geteilt nur, was länger als ein typischer Lerntag ist)', !$torn, count($torn) . ' unnötig geteilt');
+        $split = (int)NwPlan::settings()['split_min'];
+        $torn = array_filter($rows, function ($x) use ($split) { if ((int)$x['part_of'] === 1) return false; $u = NwPlan::unit((int)$x['unit_id']); return $u['pages'] * $u['factor'] * NwPlan::SPLIT_MPP <= $split; });
+        $splitUnits = count(array_unique(array_map(fn($x) => $x['unit_id'], array_filter($rows, fn($x) => (int)$x['part_of'] > 1))));
+        self::check('NW Planer: keine zerrissenen Unterkapitel (feste Regel: geteilt nur über ' . $split . ' min Grundaufwand)' . ($real ? ', bei deiner Datei genau 1' : ''), !$torn && (!$real || $splitUnits === 1), count($torn) . " unnötig geteilt, $splitUnits Unterkapitel geteilt");
         $freeSess = (int)Db::value("SELECT COUNT(*) FROM d3_tms_sessions WHERE kind LIKE 'nw\\_%' AND day IN ('2026-12-24','2026-12-25','2026-12-26','2026-12-31','2027-01-01','2027-01-06')");
         $sun = (int)Db::value("SELECT COUNT(*) FROM d3_tms_sessions WHERE kind = 'nw_sonntag' AND day >= '2026-12-20' AND day <= '2027-02-07'");
         $sunLen = (int)Db::value("SELECT MAX(minutes) FROM d3_tms_sessions WHERE kind = 'nw_sonntag' AND day >= '2026-12-20'");
@@ -876,8 +879,9 @@ final class SelfTest
         NwPlan::generate('Selbsttest fix', '2026-12-17');
         $still = Db::one('SELECT minutes, fix FROM d3_tms_sessions WHERE id = ?', [$mv['id']]);
         $mvUnit = (int)json_decode((string)$mv['ref_json'], true)['unit_id'];
-        $twice = (int)Db::value("SELECT COUNT(*) FROM d3_nw_plan WHERE unit_id = ? AND status = 'geplant'", [$mvUnit]);
-        self::check('NW Planer: deine Änderung im Kalender (länger gezogen) bleibt, Unterkapitel nicht doppelt', $still && (int)$still['minutes'] === (int)$mv['minutes'] + 15 && $twice === 0, json_encode($still) . " / $twice");
+        $mvPart = NwPlan::partIdForRef((array)json_decode((string)$mv['ref_json'], true));
+        $twice = Db::all("SELECT day FROM d3_nw_plan WHERE part_id = ? AND status = 'geplant'", [$mvPart]);
+        self::check('NW Planer: deine Änderung im Kalender (länger gezogen) bleibt, Teil genau einmal im Plan (am Tag deines Blocks)', $still && (int)$still['minutes'] === (int)$mv['minutes'] + 15 && count($twice) === 1 && $twice[0]['day'] === $mv['day'], json_encode($still) . ' / ' . count($twice) . 'x');
         Db::run('DELETE FROM d3_tms_sessions WHERE id = ?', [$mv['id']]);
 
         // Verpasster Tag → Neuverteilung ab dem nächsten Tag

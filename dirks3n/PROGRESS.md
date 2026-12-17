@@ -1,10 +1,30 @@
-# dirks3n – Fortschritt (Update 10, Version 2: Lernphase bis 13.2.2027)
+# dirks3n – Fortschritt (Update 11: Lernplan stabil und lückenlos, Lern-Tab neu)
+
+Stand: Do, 17.12.2026. Bugbericht: `docs/bugbericht-update11.md`, Testbericht: `docs/testbericht-update11-plan.md`.
+
+## Update 11: Schritte
+| Abschnitt | Inhalt | Status |
+| --- | --- | --- |
+| 1 | Ursachensuche, Bugbericht, ähnliche Fehler | fertig |
+| 2 | Feste Teile, Planversionen, nur bei Ereignissen neu planen, Planprüfung (8 Regeln), Vollständigkeit | fertig (Hotfix-ZIP) |
+| 4 | Regression, Stabilität, Prüfregeln mit echter Datei, 200 Zufallspläne, Datenerhalt, Sperre, Fehlerfälle | fertig |
+| 3 | Lern-Tab neu: Heute / Plan / Karten / Tests / Wissen, Motivation, Wochenring, Meilensteine | als Nächstes |
+| 4 | Frontend-Test (Tabs, Filter, Details, offline/online, Service-Worker-Update) | mit Abschnitt 3 |
+| 5 | Abnahmeliste iPhone (`docs/abnahme-update11.md`) | mit Abschnitt 3 |
+
+**Realistische Zeit:**
+- Der Tab-Umbau (Abschnitt 3) samt Frontend-Test, Abnahmeliste und Komplett-ZIP dauert etwa einen weiteren Arbeitsblock in dieser Sitzung.
+- Bis dahin kannst du mit dem Hotfix normal weiterlernen.
+
+---
+
+# Vorher: Update 10, Version 2 (Lernphase bis 13.2.2027)
 
 Stand: Mi, 16.12.2026. Anleitung: `docs/UPDATE10-V2.md`, Testbericht: `docs/TESTBERICHT-UPDATE10-V2.md`, Gemini-Limits: `docs/limits.md`, Änderungen: `CHANGELOG.md`.
 
 ## Entscheidungen
 - Deine Lernplan-Datei (810 Seiten, 119 Unterkapitel) ist die Grundlage; Einleitungen (S. 7–8) werden übernommen, aber nicht geplant.
-- Immer ganze Unterkapitel. Geteilt wird nur, was länger ist als ein normaler Lerntag (nach Seiten, Unterüberschriften kennt die App nicht).
+- Immer ganze Unterkapitel. Geteilt wird nur über 75 min Grundaufwand (Seiten × Fachfaktor × 4 min), in feste, gespeicherte Teile (seit Update 11; Unterüberschriften kennt die App nicht).
 - Reserve: 3 Samstage (9.1., 23.1., 13.2.). Ein Tag darf höchstens 10 min über deiner Zeit liegen, bevor geteilt oder gewarnt wird.
 - Gemini: nur kostenloser Tarif, Flash-Lite liest, Flash prüft.
 

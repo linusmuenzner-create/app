@@ -137,6 +137,8 @@ function d3_run_cron(string $job): string
             if ($hour >= 4 && TmsPlan::available()) {
                 $r = TmsPlan::ensureFresh();
                 if ($r) $log[] = "Lernplan: {$r['sessions']} Einheiten verteilt ({$r['reason']})";
+                // Update 11: tägliche Planprüfung (falls heute noch nicht beim Öffnen geschehen)
+                if (class_exists('NwPlan') && NwPlan::enabled()) { $c = NwPlan::dailyCheck(); if ($c) $log[] = 'Planprüfung: ' . $c['status'] . ' – ' . mb_substr($c['summary'], 0, 120); }
                 // Erinnerung kurz vor einer Lerneinheit
                 if (WebPush::hasSubscriptions()) {
                     foreach (TmsPlan::day($day) as $s) {

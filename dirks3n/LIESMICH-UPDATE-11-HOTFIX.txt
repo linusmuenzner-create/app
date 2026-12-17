@@ -1,0 +1,52 @@
+dirks3n – Update 11, Hotfix: Lernplan stabil und lückenlos
+==========================================================
+
+Was behoben ist:
+- Bei geteilten Unterkapiteln konnte "Teil 2" still verschwinden, zum Beispiel bei "Die menschliche Zelle".
+- Der Plan sah bei jedem Öffnen etwas anders aus.
+Die Ursache steht in docs/bugbericht-update11.md.
+
+Neu:
+- Feste Teile:
+  - Ein Unterkapitel wird nur geteilt, wenn es mehr als 75 min Grundaufwand hat.
+  - Bei deiner Datei betrifft das 1 von 119.
+  - Die Teile werden gespeichert und nie still neu nummeriert.
+- Der Plan wird nur noch bei Ereignissen neu verteilt: Änderung, Import, Wochenpensum, verpasster Tag, "Neu verteilen".
+  Er bleibt dabei so, wie er war, solange er noch passt.
+- Jede Neuplanung wird als Version gespeichert, mit Grund und Änderungsprotokoll.
+  Du findest sie unter Lernen > Ganzer Plan > Änderungen.
+- Planprüfung mit 8 Regeln:
+  - Sie läuft täglich, nach jeder Neuplanung und über den Knopf "Plan prüfen".
+  - Eindeutige Fehler repariert sie selbst und schreibt das ins Protokoll.
+  - Alles andere zeigt sie als deutlichen Hinweis.
+- Unter Lernen > Ganzer Plan > Vollständig siehst du je Fach und Kapitel die Seiten im Import, im Plan und erledigt.
+
+Diese ZIP-Datei enthält nur die Dateien, die sich seit Update 10, Version 2 geändert haben.
+config.php ist NICHT enthalten, deine Zugangsdaten und Schlüssel bleiben also unverändert.
+
+So spielst du das Update ein:
+
+1. Sicherung anlegen:
+   - in der App unter Profil > Sicherung & Selbsttest > "Sicherung jetzt";
+   - zusätzlich im KAS unter Datenbanken > phpMyAdmin > deine Datenbank > Exportieren > OK.
+     Die .sql-Datei gut aufheben.
+2. Die ZIP-Datei entpacken. Dann mit FileZilla die Ordner "private", "public" und "docs"
+   sowie die Dateien CHANGELOG.md und PROGRESS.md in deinen dirks3n-Ordner hochladen.
+   Vorhandene Dateien überschreiben.
+3. Die App öffnen (am iPhone einmal ganz schließen und neu öffnen).
+   - Migration 14 läuft automatisch, vorher legt die App die Sicherung "vor-stabiler-plan" an.
+   - Gelöscht wird dabei nichts.
+   - Danach bekommen alle Unterkapitel ihre festen Teile, und der Plan wird einmal neu verteilt.
+     Dein Fortschritt bleibt erhalten.
+4. Unter Profil > Sicherung & Selbsttest sollte "Schema 14" stehen.
+   Den Selbsttest starten: alle Tests grün.
+5. Unter Lernen steht oben eine ruhige Zeile "Plan vollständig: 119 Unterkapitel, 810 Seiten ...".
+   Mit "Details" siehst du die 8 Prüfregeln.
+
+Zurück zur alten Version:
+1. Die Dateien aus dem ZIP "dirks3n-update10-v2.zip" wieder hochladen.
+2. In phpMyAdmin den Inhalt von private/sql/rollback14.sql ausführen (Reiter "SQL").
+   - Das entfernt nur die zwei neuen Tabellen.
+   - Fortschritt, Karten, Antworten und Tests bleiben.
+
+Das Cron-Skript bleibt gleich und prüft den Plan jetzt einmal am Tag mit.
