@@ -255,3 +255,10 @@ a.bcard:active, button.bcard:active, .bcard.tap:active { transform: scale(.985);
 .sg-sw div span { display: block; padding: 6px 8px; color: var(--c-text-2); font-family: var(--font-mono); font-size: 0.625rem; }
 .sg-sec { margin: var(--s-8) 0 var(--s-3); font: 500 var(--fs-label)/1.2 var(--font-mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--c-text-3); }
 .sg-row { display: flex; gap: var(--s-3); flex-wrap: wrap; align-items: center; margin-bottom: var(--s-3); }
+
+/* ============================================================ Seitenwechsel (View Transitions API) */
+::view-transition-old(root) { animation: d3-vt-out var(--dur-2) var(--ease-in-out) both; }
+::view-transition-new(root) { animation: d3-vt-in var(--dur-3) var(--ease-out) both; }
+::view-transition-group(nav) { animation: none; }
+@keyframes d3-vt-out { to { opacity: 0; transform: translateY(-4px); } }
+@keyframes d3-vt-in { from { opacity: 0; transform: translateY(var(--rise)); } }

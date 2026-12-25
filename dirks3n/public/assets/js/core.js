@@ -489,27 +489,121 @@
     });
   }
 
-  // ------------------------------------------------------------------ Router
-  const TAB_OF = { heute: 'heute', training: 'training', yoga: 'training', kalender: 'kalender', statistik: 'statistik', tag: 'statistik', gewohnheiten: 'heute', lernen: 'lernen', einstufung: 'lernen', wochenplanung: 'kalender', coach: 'coach', ernaehrung: 'heute', essen: 'heute' };
+  // ------------------------------------------------------------------ Navigation (Tab-Leiste unten / Seitenleiste ab 700 px)
+  // Eine Liste für beide Formen. TEIL 2 ändert hier nur die Einträge.
+  const NAV = [
+    { tab: 'heute', href: '#/heute', label: 'Heute', icon: 'home', area: '' },
+    { tab: 'training', href: '#/training', label: 'Training', icon: 'dumbbell', area: 'train' },
+    { tab: 'lernen', href: '#/lernen', label: 'Lernen', icon: 'book', area: 'learn' },
+    { tab: 'kalender', href: '#/kalender', label: 'Kalender', icon: 'calendar', area: 'cal' },
+    { tab: 'statistik', href: '#/statistik', label: 'Statistik', icon: 'chart', area: 'stats' },
+    { tab: 'coach', href: '#/coach', label: 'Coach', icon: 'chat', area: 'coach' },
+  ];
+  const NAV_FOOT = [
+    { tab: 'profil', href: '#/profil', label: 'Einstellungen', icon: 'settings', area: 'neutral' },
+  ];
+  const TAB_OF = { heute: 'heute', training: 'training', yoga: 'training', kalender: 'kalender', statistik: 'statistik', tag: 'statistik', gewohnheiten: 'heute', lernen: 'lernen', einstufung: 'lernen', wochenplanung: 'kalender', coach: 'coach', ernaehrung: 'heute', essen: 'heute', profil: 'profil', ziele: 'profil', styleguide: 'profil', mitteilungen: 'heute' };
+  const AREA_OF = { training: 'train', yoga: 'yoga', lernen: 'learn', einstufung: 'learn', kalender: 'cal', wochenplanung: 'cal', statistik: 'stats', tag: 'stats', essen: 'food', ernaehrung: 'food', coach: 'coach', profil: 'neutral', styleguide: 'neutral' };
+  const WIDE = { heute: 1, kalender: 1, wochenplanung: 1, statistik: 1, styleguide: 1 }; // dürfen auf großen Bildschirmen breit werden
+  const navItem = (n, i) => `<a class="nav-i" href="${n.href}" data-tab="${n.tab}" ${n.area ? `data-area="${n.area}"` : ''} title="${esc(n.label)}" ${i < 9 ? `aria-keyshortcuts="Meta+${i + 1}"` : ''}>${ico(n.icon)}<span>${esc(n.label)}</span></a>`;
+  function buildNav() {
+    $tabbar.innerHTML = `<a class="nav-brand" href="#/heute" aria-label="dirks3n Startseite"><b>3</b><span>dirks3n</span></a>
+      <div class="nav-sec">Bereiche</div>
+      <div class="nav-items"><i class="nav-ind" aria-hidden="true"></i>${NAV.map(navItem).join('')}</div>
+      <div class="nav-foot">${NAV_FOOT.map((n) => navItem(n, 99)).join('')}
+        <button type="button" class="nav-toggle" id="navToggle" aria-label="Seitenleiste ein- oder ausklappen">${ico('sidebar')}<span>Einklappen</span></button></div>`;
+    $tabbar.addEventListener('click', (e) => {
+      const a = e.target.closest('a.nav-i');
+      if (!a) return;
+      // Tipp auf den aktiven Bereich: nach oben bzw. zur Startansicht des Bereichs
+      if (a.classList.contains('active')) {
+        if (location.hash === a.getAttribute('href')) { e.preventDefault(); window.scrollTo({ top: 0, behavior: D3motion() ? 'smooth' : 'auto' }); }
+      }
+    });
+    document.getElementById('navToggle').addEventListener('click', () => {
+      const open = document.documentElement.dataset.side !== 'open';
+      try { localStorage.setItem('d3-side', open ? 'open' : 'closed'); } catch (e) { /* privat */ }
+      applySide();
+    });
+  }
+  const D3motion = () => (document.documentElement.dataset.motion || 'voll') === 'voll' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Seitenleiste: gespeicherte Wahl, sonst ab 1100 px offen, darunter eingeklappt */
+  function applySide() {
+    let v = null; try { v = localStorage.getItem('d3-side'); } catch (e) { /* privat */ }
+    const open = v ? v === 'open' : window.innerWidth >= 1100;
+    document.documentElement.dataset.side = open ? 'open' : 'closed';
+    const t = document.querySelector('#navToggle span'); if (t) t.textContent = open ? 'Einklappen' : 'Ausklappen';
+    requestAnimationFrame(moveNavInd);
+    setTimeout(moveNavInd, 340);
+  }
+  function moveNavInd() {
+    const ind = $tabbar.querySelector('.nav-ind');
+    const on = $tabbar.querySelector('.nav-items a.nav-i.active');
+    if (!ind) return;
+    if (!on) { ind.style.opacity = '0'; return; }
+    ind.style.opacity = '1';
+    ind.style.setProperty('--ind-c', getComputedStyle(on).getPropertyValue('--accent'));
+    if (window.innerWidth >= 700) { ind.style.width = ''; ind.style.transform = `translateY(${on.offsetTop}px)`; }
+    else { ind.style.width = on.offsetWidth + 'px'; ind.style.transform = `translateX(${on.offsetLeft}px)`; }
+  }
+  window.addEventListener('resize', () => { clearTimeout(moveNavInd._t); moveNavInd._t = setTimeout(applySide, 120); });
+  function setActiveNav(tab) {
+    $tabbar.querySelectorAll('a.nav-i').forEach((a) => {
+      const on = a.dataset.tab === tab;
+      a.classList.toggle('active', on);
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    moveNavInd();
+  }
+  function navBadge(tab, n) {
+    const a = $tabbar.querySelector(`a.nav-i[data-tab="${tab}"]`);
+    if (!a) return;
+    let b = a.querySelector('.nav-badge');
+    if (!n) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('span'); b.className = 'nav-badge'; a.appendChild(b); }
+    b.textContent = n > 9 ? '9+' : String(n);
+  }
+  // Tastenkürzel (iPad mit Tastatur, Mac): Cmd/Strg + 1…6 wechselt den Bereich
+  document.addEventListener('keydown', (e) => {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || !state.csrf || $tabbar.hidden) return;
+    const k = parseInt(e.key, 10);
+    if (k >= 1 && k <= NAV.length) { e.preventDefault(); location.hash = NAV[k - 1].href; }
+  });
 
+  // ------------------------------------------------------------------ Router
   async function route() {
     const parts = (location.hash.replace('#/', '') || 'heute').split('?')[0].split('/').map(decodeURIComponent);
+    const prevHash = state.curHash;
     state.curHash = location.hash;
     destroyCharts();
     closeSheet();
     state.onRefresh = null;
     if (route._cleanup) { try { route._cleanup(); } catch (e) { /* egal */ } route._cleanup = null; }
+    if (!$tabbar.firstChild) { buildNav(); applySide(); }
     $tabbar.hidden = false;
-    const tab = TAB_OF[parts[0]] || '';
-    const AREA = { training: 'train', yoga: 'yoga', lernen: 'learn', einstufung: 'learn', kalender: 'cal', wochenplanung: 'cal', statistik: 'stats', tag: 'stats', essen: 'food', ernaehrung: 'food' };
-    document.body.dataset.area = AREA[parts[0]] || '';
-    $tabbar.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
-    window.scrollTo(0, 0);
     const fn = routes[parts[0]] || routes.heute;
-    $app.classList.remove('page-in'); void $app.offsetWidth; $app.classList.add('page-in');
-    try { await fn(parts.slice(1)); } catch (e) {
-      $app.innerHTML = `${topbar()}<div class="errbox">${ico('warn')}<div><b>Das hat nicht geklappt</b><div class="small secondary">${esc(e.message)}</div>
-        <button class="btn sm" id="retryRoute" style="margin-top:10px">${ico('refresh', 'sm')}Nochmal versuchen</button></div></div>`;
+    const swap = () => {
+      document.body.dataset.area = AREA_OF[parts[0]] || '';
+      $app.classList.toggle('wide', !!WIDE[parts[0]]);
+      setActiveNav(TAB_OF[parts[0]] || '');
+      window.scrollTo(0, 0);
+      return fn(parts.slice(1));
+    };
+    let p;
+    try {
+      const vt = prevHash && prevHash !== location.hash && D3motion() && document.startViewTransition && !document.hidden;
+      if (vt) {
+        // Nur der Wechsel bis zum ersten Zeichnen (meist Skeleton) wird überblendet, das Laden danach nicht
+        const t = document.startViewTransition(() => { p = swap(); });
+        await t.updateCallbackDone.catch(() => {});
+      } else {
+        $app.classList.remove('page-in'); void $app.offsetWidth; $app.classList.add('page-in');
+        p = swap();
+      }
+      await p;
+    } catch (e) {
+      $app.innerHTML = `${topbar()}<div class="state err"><span class="ib">${ico('warn')}</span><b>Das hat nicht geklappt</b><p>${esc(e.message)}</p>
+        <button class="btn sm" id="retryRoute">${ico('refresh', 'sm')}Nochmal versuchen</button></div>`;
       const r = document.getElementById('retryRoute'); if (r) r.onclick = () => route();
     }
     hideSplash();
@@ -625,7 +719,7 @@
     subnav, TRAINING_NAV,
     $app, $tabbar, state, esc, fmt, hm, isoDay, parseDay, addDays, today, dayLabel, signed, mmss, kg, WD, relTime, toast, api, post, spin,
     ico, KIND, TYPE_ICON, TYPE_LABEL, BLOCK_ICON, srcLabel, C, css, alpha, statusOf, destroyCharts, chartDefaults, baseOptions, chart,
-    sparkline, tile, figureSvg, figureAnim, scale, scoreTxt, scoreCls, scoreBadge, poses, sheet, closeSheet, popover, confirmDlg, topLayer, topbar, keepAwake, applyTheme, setTheme, setPref, getPref, renderLogin, route, register, onLeave, boot,
+    sparkline, tile, figureSvg, figureAnim, scale, scoreTxt, scoreCls, scoreBadge, poses, sheet, closeSheet, popover, confirmDlg, topLayer, topbar, keepAwake, applyTheme, setTheme, setPref, getPref, renderLogin, route, register, onLeave, boot, NAV, navBadge, setActiveNav,
   };
   document.addEventListener('DOMContentLoaded', () => boot());
 })();
