@@ -426,3 +426,28 @@ a.bcard:active, button.bcard:active, .bcard.tap:active { transform: scale(.985);
 .topbar .tb-back { flex: none; margin-left: -8px; }
 .topbar .tb-back + .brand { flex: 1; margin-left: 4px; }
 .topbtn { width: var(--tap); height: var(--tap); } /* Tippfläche mindestens 44 px */
+
+/* ---------------------------------------------------------------- Seitenkopf für neue Seiten (Update 13) */
+.page-h { margin: 6px 2px var(--s-4); }
+.page-h h1 { margin: 2px 0 0; font: 600 var(--fs-2xl)/1.05 var(--font-display); color: var(--c-text); }
+.page-h .eyebrow { font: 500 var(--fs-label)/1.2 var(--font-mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--c-text-3); }
+.page-h p { margin: 6px 0 0; color: var(--c-text-2); font-size: var(--fs-sm); max-width: 60ch; }
+.bento.cols-2 { grid-template-columns: minmax(0, 1fr); }
+@container bento (min-width: 760px) { .bento.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.mono { font-family: var(--font-mono); }
+.file-btn { position: relative; cursor: pointer; }
+.file-btn input { position: absolute; inset: 0; opacity: 0; width: 1px; height: 1px; }
+/* Verfügbarkeits-Tabelle */
+.avail-t { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: var(--fs-sm); }
+.avail-t th { text-align: left; font: 500 var(--fs-label)/1.2 var(--font-mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--c-text-3); padding: 6px 8px 6px 0; border-bottom: 1px solid var(--c-hairline); }
+.avail-t td { padding: 9px 8px 9px 0; border-bottom: 1px solid var(--c-hairline); vertical-align: top; }
+.avail { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }
+.avail .ico { width: 12px; height: 12px; }
+.avail.yes { background: color-mix(in srgb, var(--c-success) 18%, transparent); color: var(--c-text); }
+.avail.part { background: var(--c-warning-soft); color: var(--c-text); }
+.avail.no { background: var(--c-card-2); color: var(--c-text-2); }
+.ep-list > li { align-items: flex-start; padding: 8px 0; }
+.ep-list .t { font-weight: 600; font-size: var(--fs-sm); }
+.ep-list .s { color: var(--c-text-2); font-size: var(--fs-xs); margin-top: 2px; }
+.fieldlist { overflow-wrap: anywhere; color: var(--c-text-3); }
+.fieldlist i { font-style: normal; color: var(--c-text-3); opacity: .7; }

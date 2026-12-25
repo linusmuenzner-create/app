@@ -1,0 +1,508 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Garmin Personal API (Update 13, Etappe A0 und A3).
+ *
+ * Ehrlich vorweg: Die genaue Form der Garmin-Schnittstelle (Token-Adresse, Endpunkte, Parameter, Limits) konnte beim Bauen
+ * nicht nachgelesen werden. Deshalb ist hier NICHTS davon fest eingebaut. Die App liest die offizielle Beschreibung
+ * (Swagger/OpenAPI-Datei aus der Garmin-Doku) ein und baut daraus die Liste der Abfragen. Den Token-Tausch probiert sie
+ * in den gängigen OAuth2-Formen und merkt sich die, die Garmin annimmt. Kein Garmin-Passwort, nirgends.
+ *
+ * Sicherheit: API-Schlüssel und Zugriffstoken liegen nur verschlüsselt in der DB (Crypto, Schlüssel in config.php außerhalb
+ * des Webroots), werden nie geloggt, nie an den Browser gegeben (nur maskiert: „••••••3f9a“).
+ */
+final class Garmin
+{
+    /** Formen des Token-Tauschs, die nacheinander probiert werden (die erste, die ein access_token liefert, wird gemerkt) */
+    public const TOKEN_STYLES = [
+        'form_client_credentials' => 'Formular: grant_type=client_credentials, Schlüssel als client_secret',
+        'form_api_key'            => 'Formular: grant_type=api_key, Schlüssel als api_key',
+        'json_api_key'            => 'JSON: {"apiKey": Schlüssel}',
+        'bearer_key'              => 'Kopfzeile: Authorization: Bearer Schlüssel',
+        'header_api_key'          => 'Kopfzeile: X-API-Key: Schlüssel',
+    ];
+
+    /** Datentypen, nach denen die Verfügbarkeits-Tabelle fragt → Stichwörter in Endpunkt-Namen und Feldnamen */
+    public const CATEGORIES = [
+        'daily'        => ['Tageszusammenfassung (Schritte, Kalorien, aktive Minuten)', ['dail', 'summar', 'steps', 'activeKilocalories', 'intensityDuration', 'moderateIntensity']],
+        'sleep'        => ['Schlaf (Dauer, Phasen, Score)', ['sleep', 'deepSleep', 'remSleep', 'lightSleep', 'sleepScore']],
+        'hrv'          => ['HRV (Herzfrequenzvariabilität)', ['hrv', 'heartRateVariab', 'lastNightAvg', 'weeklyAvg']],
+        'resting_hr'   => ['Ruhepuls', ['restingHeartRate', 'restingHr', 'resting_heart']],
+        'stress'       => ['Stress', ['stress']],
+        'body_battery' => ['Body Battery', ['bodyBattery', 'body_battery', 'bodybattery']],
+        'spo2'         => ['Blutsauerstoff (SpO2)', ['spo2', 'pulseOx', 'oxygen']],
+        'respiration'  => ['Atemfrequenz', ['respiration', 'breath']],
+        'skin_temp'    => ['Hauttemperatur', ['skinTemp', 'temperature']],
+        'weight'       => ['Gewicht / Körperfett', ['weight', 'bodyComp', 'bodyFat', 'bmi']],
+        'vo2max'       => ['VO2max', ['vo2', 'VO2']],
+        'fitness_age'  => ['Fitness-Alter', ['fitnessAge', 'fitness_age']],
+        'readiness'    => ['Trainingsbereitschaft (Training Readiness)', ['readiness']],
+        'activities'   => ['Aktivitäten (Trainings)', ['activit', 'activityType', 'durationInSeconds']],
+        'fit_files'    => ['Aktivitäten als FIT-Datei', ['fit', 'file']],
+    ];
+
+    /** Zum Testen austauschbar: Warten zwischen Wiederholungen (Sekunden → nichts) */
+    public static $sleeper = null;
+    /** Zum Testen austauschbar: eigener HTTP-Aufruf (method, url, headers, body) → [status, body, headers] */
+    public static $transport = null;
+
+    // ------------------------------------------------------------------ Einstellungen
+    public static function config(): array
+    {
+        return array_merge(['token_url' => '', 'base_url' => '', 'endpoints' => [], 'token_style' => '', 'spec_name' => '', 'spec_at' => null,
+            'interval_day_min' => 15, 'interval_night_min' => 60], (array)Settings::get('garmin_cfg', []));
+    }
+
+    public static function saveConfig(array $in): array
+    {
+        $c = self::config();
+        foreach (['token_url', 'base_url'] as $k) {
+            if (!array_key_exists($k, $in)) continue;
+            $u = trim((string)$in[$k]);
+            if ($u !== '' && !preg_match('~^https://[a-z0-9.-]+(:\d+)?(/[^\s]*)?$~i', $u)) throw new InvalidArgumentException('Bitte eine vollständige https://-Adresse eintragen.');
+            $c[$k] = rtrim($u, '/');
+        }
+        foreach (['interval_day_min' => [15, 240], 'interval_night_min' => [30, 720]] as $k => [$lo, $hi]) {
+            if (isset($in[$k])) $c[$k] = max($lo, min($hi, (int)$in[$k]));
+        }
+        Settings::set('garmin_cfg', $c);
+        return $c;
+    }
+
+    /** Ein maskierter Blick auf den Schlüssel (nie der Klartext) */
+    public static function keyStatus(): array
+    {
+        $enc = (string)Settings::get('garmin_key_enc', '');
+        $exp = Settings::get('garmin_key_expires');
+        $days = $exp ? (int)floor((strtotime($exp . ' 23:59:59') - time()) / 86400) : null;
+        return [
+            'has_key' => $enc !== '',
+            'masked' => $enc !== '' ? '••••••' . (string)Settings::get('garmin_key_tail', '') : '',
+            'expires' => $exp,
+            'days_left' => $days,
+            'warn' => $days === null ? null : ($days < 0 ? 'abgelaufen' : ($days <= 3 ? 'rot' : ($days <= 14 ? 'gelb' : null))),
+            'saved_at' => Settings::get('garmin_key_saved'),
+        ];
+    }
+
+    public static function saveKey(?string $key, ?string $expires): array
+    {
+        if ($key !== null && trim($key) !== '') {
+            $key = trim($key);
+            if (strlen($key) < 16 || strlen($key) > 4096 || preg_match('/\s/', $key)) throw new InvalidArgumentException('Das sieht nicht wie ein Garmin-API-Schlüssel aus (zu kurz oder mit Leerzeichen).');
+            if (!Crypto::configured()) throw new RuntimeException('Verschlüsselung nicht eingerichtet: in config.php fehlt encryption_key.');
+            Settings::set('garmin_key_enc', Crypto::encrypt($key));
+            Settings::set('garmin_key_tail', substr($key, -4));
+            Settings::set('garmin_key_saved', now()->format('Y-m-d H:i'));
+            Settings::set('garmin_token_enc', null);   // altes Token passt nicht mehr
+            Settings::set('garmin_token_exp', null);
+        }
+        if ($expires !== null) {
+            if ($expires !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $expires)) throw new InvalidArgumentException('Ablaufdatum bitte als Datum.');
+            Settings::set('garmin_key_expires', $expires ?: null);
+        }
+        return self::keyStatus();
+    }
+
+    public static function deleteKey(): void
+    {
+        foreach (['garmin_key_enc', 'garmin_key_tail', 'garmin_key_saved', 'garmin_token_enc', 'garmin_token_exp', 'garmin_key_expires'] as $k) Settings::set($k, null);
+    }
+
+    private static function key(): ?string
+    {
+        $enc = (string)Settings::get('garmin_key_enc', '');
+        return $enc === '' ? null : Crypto::decrypt($enc);
+    }
+
+    // ------------------------------------------------------------------ Swagger / OpenAPI einlesen
+    /**
+     * Baut aus der offiziellen API-Beschreibung die Abfrage-Liste. Nimmt nur GET-Abfragen ohne Pfad-Platzhalter
+     * (außer Datum), erkennt Datums-Parameter und legt nichts an, was die Datei nicht beschreibt.
+     */
+    public static function importSpec(string $json, string $name = 'openapi.json'): array
+    {
+        $s = json_decode($json, true);
+        if (!is_array($s) || (!isset($s['paths']) || !is_array($s['paths']))) throw new InvalidArgumentException('Das ist keine Swagger-/OpenAPI-Beschreibung (es fehlt "paths").');
+        $base = '';
+        if (!empty($s['servers'][0]['url'])) $base = (string)$s['servers'][0]['url'];
+        elseif (!empty($s['host'])) $base = 'https://' . $s['host'] . ($s['basePath'] ?? '');
+        $tokenUrl = '';
+        $schemes = $s['components']['securitySchemes'] ?? $s['securityDefinitions'] ?? [];
+        foreach ((array)$schemes as $sc) {
+            foreach ((array)($sc['flows'] ?? []) as $flow) if (!empty($flow['tokenUrl'])) { $tokenUrl = (string)$flow['tokenUrl']; break 2; }
+            if (!empty($sc['tokenUrl'])) { $tokenUrl = (string)$sc['tokenUrl']; break; }
+        }
+        $eps = [];
+        foreach ($s['paths'] as $path => $ops) {
+            $op = $ops['get'] ?? null;
+            if (!is_array($op)) continue;
+            $params = array_merge((array)($ops['parameters'] ?? []), (array)($op['parameters'] ?? []));
+            $pathParams = array_filter($params, fn($p) => ($p['in'] ?? '') === 'path');
+            $dateInPath = null;
+            foreach ($pathParams as $p) if (self::isDateParam($p)) $dateInPath = $p['name'];
+            preg_match_all('/\{([^}]+)\}/', (string)$path, $ph);
+            foreach ($ph[1] as $name) if ($name !== $dateInPath) continue 2; // braucht eine ID o. ä. – für den Entdeckungslauf ungeeignet
+            $q = array_values(array_filter($params, fn($p) => ($p['in'] ?? '') === 'query'));
+            $range = self::rangeOf($q, $dateInPath);
+            $produces = array_keys((array)($op['responses']['200']['content'] ?? [])) ?: (array)($op['produces'] ?? $s['produces'] ?? []);
+            $label = trim((string)($op['summary'] ?? $op['operationId'] ?? $path));
+            $eps[] = ['id' => substr(md5($path), 0, 10), 'path' => (string)$path, 'label' => mb_substr($label, 0, 120),
+                'tag' => (string)($op['tags'][0] ?? ''), 'range' => $range, 'binary' => (bool)array_filter($produces, fn($m) => !str_contains((string)$m, 'json')),
+                'max_days' => null, 'enabled' => true];
+        }
+        if (!$eps) throw new InvalidArgumentException('In der Beschreibung steht keine Abfrage, die die App ohne weitere Angaben aufrufen kann.');
+        $c = self::config();
+        $c['base_url'] = $base !== '' ? rtrim($base, '/') : $c['base_url'];
+        $c['token_url'] = $tokenUrl !== '' ? $tokenUrl : $c['token_url'];
+        $c['endpoints'] = $eps;
+        $c['spec_name'] = mb_substr($name, 0, 120);
+        $c['spec_at'] = now()->format('Y-m-d H:i');
+        Settings::set('garmin_cfg', $c);
+        return ['endpoints' => count($eps), 'base_url' => $c['base_url'], 'token_url' => $c['token_url'],
+            'missing' => array_values(array_filter([$c['base_url'] === '' ? 'Basis-Adresse' : null, $c['token_url'] === '' ? 'Token-Adresse' : null]))];
+    }
+
+    private static function isDateParam(array $p): bool
+    {
+        $f = (string)($p['schema']['format'] ?? $p['format'] ?? '');
+        return in_array($f, ['date', 'date-time'], true) || preg_match('/date|day|time/i', (string)($p['name'] ?? ''));
+    }
+
+    /** Wie wird der Zeitraum übergeben? date | start_end (Datum/Zeit/Sekunden) | none */
+    private static function rangeOf(array $q, ?string $dateInPath): array
+    {
+        if ($dateInPath) return ['type' => 'path_date', 'name' => $dateInPath];
+        $start = $end = $single = null;
+        foreach ($q as $p) {
+            $n = (string)($p['name'] ?? '');
+            if (!self::isDateParam($p)) continue;
+            if (preg_match('/start|from|begin/i', $n)) $start = $p;
+            elseif (preg_match('/end|to|until/i', $n)) $end = $p;
+            elseif ($single === null) $single = $p;
+        }
+        $fmt = function (?array $p): string {
+            if (!$p) return 'date';
+            $f = (string)($p['schema']['format'] ?? $p['format'] ?? '');
+            $t = (string)($p['schema']['type'] ?? $p['type'] ?? '');
+            if ($t === 'integer' || preg_match('/seconds|epoch/i', (string)$p['name'])) return 'epoch';
+            return $f === 'date-time' ? 'datetime' : 'date';
+        };
+        if ($start && $end) return ['type' => 'start_end', 'start' => $start['name'], 'end' => $end['name'], 'fmt' => $fmt($start)];
+        if ($single) return ['type' => 'date', 'name' => $single['name'], 'fmt' => $fmt($single)];
+        return ['type' => 'none'];
+    }
+
+    // ------------------------------------------------------------------ HTTP
+    private static function http(string $method, string $url, array $headers = [], ?string $body = null): array
+    {
+        if (self::$transport) return (self::$transport)($method, $url, $headers, $body);
+        if (!str_starts_with($url, 'https://') && !str_starts_with($url, 'http://127.0.0.1')) throw new RuntimeException('Nur verschlüsselte Verbindungen (https).');
+        $ch = curl_init($url);
+        $respHeaders = [];
+        curl_setopt_array($ch, [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 25, CURLOPT_CONNECTTIMEOUT => 8,
+            CURLOPT_HTTPHEADER => array_merge(['Accept: application/json, application/octet-stream;q=0.8', 'User-Agent: dirks3n-private/1.0'], $headers),
+            CURLOPT_HEADERFUNCTION => function ($c, $h) use (&$respHeaders) { $p = explode(':', $h, 2); if (count($p) === 2) $respHeaders[strtolower(trim($p[0]))] = trim($p[1]); return strlen($h); }]);
+        if ($body !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+        $res = curl_exec($ch);
+        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err = curl_error($ch);
+        curl_close($ch);
+        if ($res === false) return [0, '', ['error' => $err]];
+        return [$status, (string)$res, $respHeaders];
+    }
+
+    private static function pause(float $s): void
+    {
+        if (self::$sleeper) { (self::$sleeper)($s); return; }
+        usleep((int)($s * 1e6));
+    }
+
+    /** Zugriffstoken (24 h gültig, kein Refresh): aus dem Speicher oder neu tauschen */
+    public static function token(bool $force = false): string
+    {
+        if (!$force) {
+            $exp = (int)Settings::get('garmin_token_exp', 0);
+            $enc = (string)Settings::get('garmin_token_enc', '');
+            if ($enc !== '' && $exp > time() + 120) { $t = Crypto::decrypt($enc); if ($t) return $t; }
+        }
+        $key = self::key();
+        if (!$key) throw new RuntimeException('Noch kein Garmin-API-Schlüssel gespeichert.');
+        $c = self::config();
+        if ($c['token_url'] === '') throw new RuntimeException('Token-Adresse fehlt. Bitte die API-Beschreibung von Garmin einlesen oder die Adresse eintragen.');
+        $styles = $c['token_style'] && isset(self::TOKEN_STYLES[$c['token_style']]) ? [$c['token_style']] : array_keys(self::TOKEN_STYLES);
+        $last = '';
+        foreach ($styles as $style) {
+            [$h, $b] = match ($style) {
+                'form_client_credentials' => [['Content-Type: application/x-www-form-urlencoded'], http_build_query(['grant_type' => 'client_credentials', 'client_secret' => $key])],
+                'form_api_key' => [['Content-Type: application/x-www-form-urlencoded'], http_build_query(['grant_type' => 'api_key', 'api_key' => $key])],
+                'json_api_key' => [['Content-Type: application/json'], json_encode(['apiKey' => $key])],
+                'bearer_key' => [['Authorization: Bearer ' . $key, 'Content-Length: 0'], ''],
+                'header_api_key' => [['X-API-Key: ' . $key, 'Content-Length: 0'], ''],
+            };
+            [$st, $body] = self::http('POST', $c['token_url'], $h, $b);
+            $j = json_decode($body, true);
+            if ($st >= 200 && $st < 300 && !empty($j['access_token'])) {
+                $ttl = (int)($j['expires_in'] ?? 86400);
+                Settings::set('garmin_token_enc', Crypto::encrypt((string)$j['access_token']));
+                Settings::set('garmin_token_exp', time() + max(300, min(86400 * 2, $ttl)));
+                if ($c['token_style'] !== $style) { $c['token_style'] = $style; Settings::set('garmin_cfg', $c); }
+                return (string)$j['access_token'];
+            }
+            $last = "HTTP $st";
+            if ($st === 429 || $st >= 500) break; // nicht weiter probieren, wenn Garmin überlastet ist
+        }
+        throw new RuntimeException("Garmin hat den Schlüssel nicht angenommen ($last). Ist er abgelaufen oder falsch kopiert?");
+    }
+
+    /**
+     * Eine Abfrage mit Wiederholung: abgelaufenes Token → neu tauschen und einmal wiederholen;
+     * 429/5xx/Netzfehler → warten (1, 2, 4 s, bei Retry-After dessen Wert, höchstens 30 s), nach 3 Versuchen aufgeben.
+     * @return array{status:int, body:string, json:mixed, attempts:int}
+     */
+    public static function get(string $path, array $query = []): array
+    {
+        $c = self::config();
+        $url = (str_starts_with($path, 'http') ? $path : $c['base_url'] . $path) . ($query ? (str_contains($path, '?') ? '&' : '?') . http_build_query($query) : '');
+        $token = self::token();
+        $refreshed = false;
+        for ($attempt = 1; ; $attempt++) {
+            [$st, $body, $hdr] = self::http('GET', $url, ['Authorization: Bearer ' . $token]);
+            if ($st === 401 && !$refreshed) { $token = self::token(true); $refreshed = true; $attempt--; continue; }
+            if (($st === 429 || $st >= 500 || $st === 0) && $attempt < 3) {
+                $wait = isset($hdr['retry-after']) && is_numeric($hdr['retry-after']) ? (float)$hdr['retry-after'] : 2 ** ($attempt - 1);
+                self::pause(min(30, $wait));
+                continue;
+            }
+            return ['status' => $st, 'body' => $body, 'json' => json_decode($body, true), 'attempts' => $attempt];
+        }
+    }
+
+    /** Abfrage-Parameter für einen Zeitraum [von, bis] (Tage, Europe/Berlin) */
+    public static function rangeQuery(array $range, string $from, string $to): array
+    {
+        $tz = new DateTimeZone('Europe/Berlin');
+        $f = new DateTimeImmutable($from . ' 00:00:00', $tz);
+        $t = (new DateTimeImmutable($to . ' 00:00:00', $tz))->modify('+1 day');
+        $fmt = fn(DateTimeImmutable $d, string $how) => match ($how) { 'epoch' => (string)$d->getTimestamp(), 'datetime' => $d->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'), default => $d->format('Y-m-d') };
+        return match ($range['type'] ?? 'none') {
+            'start_end' => [$range['start'] => $fmt($f, $range['fmt']), $range['end'] => ($range['fmt'] === 'date' ? $to : $fmt($t, $range['fmt']))],
+            'date' => [$range['name'] => $fmt($f, $range['fmt'])],
+            default => [],
+        };
+    }
+
+    // ------------------------------------------------------------------ Entdeckungslauf (A0)
+    /**
+     * Ruft jede eingelesene Abfrage für die letzten $days Tage auf und hält fest: Status, gefundene Feldnamen mit Typ
+     * (KEINE Werte), Anzahl Datensätze, ältestes Datum, größter angenommener Zeitraum. Rohantworten gehen in d3_garmin_raw
+     * (Datenbank, nicht ins Log).
+     */
+    public static function discover(int $days = 30, int $budgetSec = 100): array
+    {
+        $c = self::config();
+        if (!$c['endpoints']) throw new RuntimeException('Noch keine Abfragen bekannt. Bitte zuerst die API-Beschreibung von Garmin einlesen.');
+        $started = microtime(true);
+        $token = self::token(true); // prüft gleich den Schlüssel
+        unset($token);
+        $to = (new DateTimeImmutable(today()))->modify('-1 day')->format('Y-m-d');
+        $from = (new DateTimeImmutable($to))->modify('-' . ($days - 1) . ' days')->format('Y-m-d');
+        $runId = now()->format('YmdHis');
+        $rows = [];
+        foreach ($c['endpoints'] as $i => $ep) {
+            if (empty($ep['enabled'])) continue;
+            if (microtime(true) - $started > $budgetSec) { $rows[] = ['path' => $ep['path'], 'label' => $ep['label'], 'status' => null, 'note' => 'Zeit aufgebraucht – beim nächsten Test weiter']; continue; }
+            $row = self::probe($ep, $from, $to);
+            $c['endpoints'][$i]['max_days'] = $row['max_days'];
+            $rows[] = $row;
+            Db::run('INSERT INTO d3_garmin_discovery (run_id, endpoint, label, http_status, fields, records, oldest, max_days, note) VALUES (?,?,?,?,?,?,?,?,?)',
+                [$runId, $ep['path'], $ep['label'], $row['status'], json_encode($row['fields'], JSON_UNESCAPED_UNICODE), $row['records'], $row['oldest'], $row['max_days'], $row['note']]);
+            self::pause(0.3);
+        }
+        Settings::set('garmin_cfg', $c);
+        Settings::set('garmin_discovery_at', now()->format('Y-m-d H:i'));
+        return ['run_id' => $runId, 'from' => $from, 'to' => $to, 'endpoints' => $rows, 'availability' => self::availability($rows)];
+    }
+
+    /** Eine Abfrage erkunden: erst 1 Tag, dann der ganze Zeitraum, sonst 7-Tage-Stücke */
+    private static function probe(array $ep, string $from, string $to): array
+    {
+        $range = $ep['range'] ?? ['type' => 'none'];
+        $res = ['path' => $ep['path'], 'label' => $ep['label'], 'status' => null, 'fields' => [], 'records' => 0, 'oldest' => null, 'max_days' => null, 'note' => ''];
+        if (!empty($ep['binary'])) { $res['note'] = 'Datei-Download (z. B. FIT) – wird erst beim Abruf einzelner Aktivitäten genutzt'; }
+        $call = function (string $f, string $t) use ($ep, $range) {
+            try { return self::get(self::fillPath($ep['path'], $range, $f), self::rangeQuery($range, $f, $t)); }
+            catch (Throwable $e) { return ['status' => 0, 'body' => '', 'json' => null, 'error' => $e->getMessage()]; }
+        };
+        if (($range['type'] ?? '') === 'path_date' || ($range['type'] ?? '') === 'date') {
+            // je Tag ein Aufruf – im Entdeckungslauf nur 3 Stichproben (gestern, vor 7, vor 29 Tagen), damit kein Limit reißt
+            $samples = array_unique([$to, (new DateTimeImmutable($to))->modify('-6 days')->format('Y-m-d'), $from]);
+            $jsons = [];
+            foreach ($samples as $d) { $r = $call($d, $d); $res['status'] = $res['status'] ?? $r['status']; if ($r['status'] >= 200 && $r['status'] < 300) { $jsons[] = $r['json']; self::storeRaw($ep, $d, $r['body']); } elseif (!$res['status'] || $res['status'] < 300) $res['status'] = $r['status']; }
+            $res['max_days'] = 1;
+            return self::summarize($res, $jsons, 'Stichproben an ' . count($samples) . ' Tagen');
+        }
+        if (($range['type'] ?? 'none') === 'none') {
+            $r = $call($from, $to);
+            $res['status'] = $r['status'];
+            if ($r['status'] >= 200 && $r['status'] < 300) self::storeRaw($ep, $to, $r['body']);
+            return self::summarize($res, $r['status'] < 300 ? [$r['json']] : [], $r['error'] ?? '');
+        }
+        $one = $call($to, $to);
+        $res['status'] = $one['status'];
+        if ($one['status'] < 200 || $one['status'] >= 300) return self::summarize($res, [], self::statusNote($one['status'], $one['error'] ?? ''));
+        $all = $call($from, $to);
+        if ($all['status'] >= 200 && $all['status'] < 300) {
+            $res['max_days'] = (int)((new DateTimeImmutable($to))->diff(new DateTimeImmutable($from))->days) + 1;
+            self::storeRaw($ep, $to, $all['body']);
+            return self::summarize($res, [$all['json']], '');
+        }
+        $jsons = [$one['json']];
+        for ($d = new DateTimeImmutable($from); $d->format('Y-m-d') < $to; $d = $d->modify('+7 days')) {
+            $e = min($to, $d->modify('+6 days')->format('Y-m-d'));
+            $r = $call($d->format('Y-m-d'), $e);
+            if ($r['status'] >= 200 && $r['status'] < 300) { $jsons[] = $r['json']; $res['max_days'] = 7; self::storeRaw($ep, $e, $r['body']); }
+            else { $res['max_days'] = $res['max_days'] ?? 1; break; }
+        }
+        return self::summarize($res, $jsons, $res['max_days'] === 7 ? 'Garmin nimmt höchstens etwa 7 Tage je Abfrage' : 'Garmin nimmt nur 1 Tag je Abfrage');
+    }
+
+    private static function fillPath(string $path, array $range, string $day): string
+    {
+        return ($range['type'] ?? '') === 'path_date' ? str_replace('{' . $range['name'] . '}', $day, $path) : $path;
+    }
+
+    private static function statusNote(int $st, string $err): string
+    {
+        return match (true) {
+            $st === 0 => 'Keine Verbindung' . ($err ? ': ' . mb_substr($err, 0, 120) : ''),
+            $st === 401, $st === 403 => 'Kein Zugriff (für dein Konto oder Gerät nicht freigegeben)',
+            $st === 404 => 'Gibt es nicht (404)',
+            $st === 429 => 'Zu viele Abfragen – Garmin bremst (429)',
+            $st >= 500 => 'Fehler bei Garmin (' . $st . ')',
+            default => 'HTTP ' . $st,
+        };
+    }
+
+    private static function summarize(array $res, array $jsons, string $note): array
+    {
+        $fields = [];
+        $records = 0;
+        $oldest = null;
+        foreach ($jsons as $j) {
+            if ($j === null) continue;
+            $list = self::recordList($j);
+            $records += count($list);
+            foreach (array_slice($list, 0, 50) as $rec) {
+                self::fieldsOf($rec, '', $fields);
+                $d = self::recordDate($rec);
+                if ($d && (!$oldest || $d < $oldest)) $oldest = $d;
+            }
+        }
+        ksort($fields);
+        $res['fields'] = array_slice($fields, 0, 150, true);
+        $res['records'] = $records;
+        $res['oldest'] = $oldest;
+        $res['note'] = trim($res['note'] . ($res['note'] && $note ? ' · ' : '') . ($note ?: ($res['status'] >= 200 && $res['status'] < 300 ? '' : self::statusNote((int)$res['status'], ''))));
+        return $res;
+    }
+
+    /** Liste der Datensätze in einer Antwort: Liste selbst, oder die erste Liste darin, sonst das Objekt */
+    public static function recordList($j): array
+    {
+        if (!is_array($j) || !$j) return [];
+        if (array_is_list($j)) return $j;
+        foreach ($j as $v) if (is_array($v) && $v && array_is_list($v) && is_array($v[0])) return $v;
+        return [$j];
+    }
+
+    /** Feldnamen mit Typ (keine Werte!) – verschachtelt mit Punkt */
+    public static function fieldsOf($v, string $prefix, array &$out, int $depth = 0): void
+    {
+        if (!is_array($v) || $depth > 3) return;
+        if (array_is_list($v)) { if ($v && is_array($v[0])) self::fieldsOf($v[0], $prefix . '[]', $out, $depth + 1); return; }
+        foreach ($v as $k => $x) {
+            $name = $prefix === '' ? (string)$k : $prefix . '.' . $k;
+            $type = is_array($x) ? (array_is_list($x) ? 'Liste' : 'Objekt') : (is_int($x) ? 'Zahl' : (is_float($x) ? 'Kommazahl' : (is_bool($x) ? 'Ja/Nein' : ($x === null ? 'leer' : 'Text'))));
+            if (!isset($out[$name]) || $out[$name] === 'leer') $out[$name] = $type;
+            if (is_array($x)) self::fieldsOf($x, $name, $out, $depth + 1);
+        }
+    }
+
+    /** Datum eines Datensatzes (calendarDate, startTimeInSeconds …) als Y-m-d in Europe/Berlin */
+    public static function recordDate($rec): ?string
+    {
+        if (!is_array($rec)) return null;
+        foreach (['calendarDate', 'date', 'summaryDate', 'day'] as $k) if (!empty($rec[$k]) && preg_match('/^\d{4}-\d{2}-\d{2}/', (string)$rec[$k])) return substr((string)$rec[$k], 0, 10);
+        foreach (['startTimeInSeconds', 'startTimeGMT', 'startTime', 'measurementTimeInSeconds', 'timestamp'] as $k) {
+            if (!isset($rec[$k])) continue;
+            $v = $rec[$k];
+            $ts = is_numeric($v) ? (int)($v > 1e12 ? $v / 1000 : $v) : strtotime((string)$v);
+            if ($ts) return (new DateTimeImmutable('@' . $ts))->setTimezone(new DateTimeZone('Europe/Berlin'))->format('Y-m-d');
+        }
+        return null;
+    }
+
+    /** Rohantwort speichern (idempotent: gleiche Abfrage + Tag überschreibt, nachträgliche Änderungen kommen so an) */
+    public static function storeRaw(array $ep, string $day, string $body): void
+    {
+        if ($body === '' || strlen($body) > 8 * 1024 * 1024) return;
+        Db::run('INSERT INTO d3_garmin_raw (dtype, endpoint, day, natural_id, json, hash, fetched_at) VALUES (?,?,?,?,?,?,UTC_TIMESTAMP())
+            ON DUPLICATE KEY UPDATE json = IF(hash = VALUES(hash), json, VALUES(json)), fetched_at = IF(hash = VALUES(hash), fetched_at, VALUES(fetched_at)), hash = VALUES(hash)',
+            [self::categoryOf($ep['path'] . ' ' . ($ep['label'] ?? '')) ?? 'other', $ep['path'], $day, $ep['path'] . '@' . $day, $body, sha1($body)]);
+    }
+
+    public static function categoryOf(string $text): ?string
+    {
+        $t = strtolower($text);
+        foreach (['fitness_age', 'body_battery', 'readiness', 'vo2max', 'hrv', 'sleep', 'stress', 'spo2', 'respiration', 'skin_temp', 'weight', 'activities', 'daily'] as $cat) {
+            foreach (self::CATEGORIES[$cat][1] as $kw) if (str_contains($t, strtolower($kw))) return $cat;
+        }
+        return null;
+    }
+
+    /** „Das liefert Garmin für dein Gerät“: je Datentyp ja / teilweise / nein, mit Fundstelle */
+    public static function availability(array $rows): array
+    {
+        $out = [];
+        foreach (self::CATEGORIES as $cat => [$label, $kws]) {
+            $hits = []; $okEndpoint = false; $tried = false;
+            foreach ($rows as $r) {
+                $ok = $r['status'] >= 200 && $r['status'] < 300;
+                $inName = self::categoryOf($r['path'] . ' ' . $r['label']) === $cat;
+                if ($inName) $tried = true;
+                $fieldHits = array_filter((array)($r['fields'] ?? []), function ($type, $f) use ($kws) { foreach ($kws as $k) if (stripos((string)$f, $k) !== false) return true; return false; }, ARRAY_FILTER_USE_BOTH);
+                $withValue = array_filter($fieldHits, fn($type) => $type !== 'leer');
+                if ($ok && ($fieldHits || ($inName && $r['records'] > 0))) { $okEndpoint = $okEndpoint || ($r['records'] > 0 && ($withValue || (!$fieldHits && $inName))); $hits[] = $r['path']; }
+            }
+            $state = $hits ? ($okEndpoint ? 'ja' : 'teilweise') : 'nein';
+            $out[] = ['key' => $cat, 'label' => $label, 'state' => $state, 'where' => array_values(array_unique($hits)),
+                'note' => $state === 'nein' ? ($tried ? 'Abfrage vorhanden, aber keine Daten geliefert' : 'In der API-Beschreibung nicht gefunden') : ($state === 'teilweise' ? 'Felder vorhanden, im Zeitraum aber keine Werte' : '')];
+        }
+        return $out;
+    }
+
+    /** Letzter Entdeckungslauf aus der DB (für die Einstellungsseite) */
+    public static function lastDiscovery(): ?array
+    {
+        $run = Db::value('SELECT MAX(run_id) FROM d3_garmin_discovery');
+        if (!$run) return null;
+        $rows = [];
+        foreach (Db::all('SELECT * FROM d3_garmin_discovery WHERE run_id = ? ORDER BY id', [$run]) as $r) {
+            $rows[] = ['path' => $r['endpoint'], 'label' => $r['label'], 'status' => $r['http_status'] === null ? null : (int)$r['http_status'], 'fields' => (array)json_decode((string)$r['fields'], true),
+                'records' => (int)$r['records'], 'oldest' => $r['oldest'], 'max_days' => $r['max_days'] === null ? null : (int)$r['max_days'], 'note' => $r['note']];
+        }
+        return ['run_id' => $run, 'at' => Settings::get('garmin_discovery_at'), 'endpoints' => $rows, 'availability' => self::availability($rows)];
+    }
+
+    /** Alles für die Einstellungsseite – ohne Geheimnisse */
+    public static function status(): array
+    {
+        $c = self::config();
+        return ['key' => self::keyStatus(), 'token_url' => $c['token_url'], 'base_url' => $c['base_url'], 'token_style' => $c['token_style'] ? self::TOKEN_STYLES[$c['token_style']] ?? '' : '',
+            'spec' => $c['spec_name'] ? ['name' => $c['spec_name'], 'at' => $c['spec_at'], 'endpoints' => count($c['endpoints'])] : null,
+            'intervals' => ['day' => $c['interval_day_min'], 'night' => $c['interval_night_min']],
+            'discovery' => self::lastDiscovery(), 'sync' => Settings::get('garmin_sync_state', null), 'crypto' => Crypto::configured()];
+    }
+}

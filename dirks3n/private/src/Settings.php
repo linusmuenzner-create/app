@@ -17,6 +17,7 @@ final class Settings
         'birth_year'      => null,
         'sex'             => '',
         'height_cm'       => null,
+        'weight_kg'       => null,
     ];
 
     /** Zwischenspeicher je Aufruf (geleert bei jedem Schreiben, bei Transaktionsbeginn und beim Zurückrollen) */

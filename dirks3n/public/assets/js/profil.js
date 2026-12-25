@@ -88,6 +88,7 @@
 
   async function renderSettings(args = []) {
     if (args[0] === 'prioritaeten') return renderPriorities();
+    if (args[0] === 'garmin' && D.garminPage) return D.garminPage();
     $app.innerHTML = topbar() + '<div class="skeleton"></div><div class="skeleton"></div>';
     const s = await api('settings');
     const p = s.profile;
@@ -102,6 +103,8 @@
 
       <section class="card"><div class="card-head"><div class="card-title">${ico('ball', 'sm')}Fußball</div><button class="linkbtn" id="fbEdit" style="padding:0">Ändern</button></div>
         <p class="small secondary" style="margin:0">${fb ? (fb.plays ? `${esc(fb.position || 'Spieler')} · ${esc({ saison: 'Saison läuft', winterpause: 'Winterpause', sommerpause: 'Sommerpause', keine: 'keine Spiele' }[fb.season] || '')} · Training ${fb.trainings.length}× pro Woche${fb.match ? ' · Spiel ' + D.WD[fb.match.weekday - 1] + ' ' + fb.match.from : ''}` : 'Spielt gerade nicht') : 'Noch nicht eingetragen'}</p></section>
+
+      <a class="card tap" href="#/einstellungen/garmin" style="display:flex;gap:12px;align-items:center;color:inherit;font-weight:inherit">${ico('watch')}<span style="flex:1"><b>Garmin</b><br><span class="small secondary">Persönlicher API-Schlüssel, Verbindung testen, Datei-Import</span></span>${ico('next', 'sm')}</a>
 
       ${fitbitCard(s.google || {})}
 

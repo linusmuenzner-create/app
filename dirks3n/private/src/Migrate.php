@@ -8,9 +8,9 @@ declare(strict_types=1);
  */
 final class Migrate
 {
-    public const LATEST = 15;
+    public const LATEST = 16;
     /** Name der Sicherung vor dem jeweils neuesten Umbau */
-    private const BACKUP_LABEL = [7 => 'vor-lernumbau', 8 => 'vor-lernumbau', 11 => 'vor-lernphase-nw', 12 => 'vor-nw-analyse', 13 => 'vor-wochenpensum', 14 => 'vor-stabiler-plan', 15 => 'vor-update12-design'];
+    private const BACKUP_LABEL = [7 => 'vor-lernumbau', 8 => 'vor-lernumbau', 11 => 'vor-lernphase-nw', 12 => 'vor-nw-analyse', 13 => 'vor-wochenpensum', 14 => 'vor-stabiler-plan', 15 => 'vor-update12-design', 16 => 'vor-update13'];
     private static bool $checked = false;
 
     public const SQL_NUTRITION = "CREATE TABLE IF NOT EXISTS d3_nutrition (
@@ -287,9 +287,24 @@ final class Migrate
                 self::addColumn('d3_calendar_events', 'done_days', 'TEXT NULL');
                 Aggregator::resetTableCache();
                 break;
+            case 16: // Update 13: Garmin, Tageskennzahlen, neuer Lern-Tab (nur neue Tabellen)
+                self::runCreates('update16.sql');
+                Aggregator::resetTableCache();
+                self::update13Defaults();
+                break;
         }
     }
 
+
+    /** Update 13: Profilwerte, die du vorab genannt hast – nur dort eintragen, wo noch nichts steht */
+    private static function update13Defaults(): void
+    {
+        $p = Settings::profile();
+        $given = ['birth_year' => 2007, 'sex' => 'm', 'height_cm' => 190, 'weight_kg' => 81];
+        $changed = false;
+        foreach ($given as $k => $v) if (($p[$k] ?? null) === null || ($p[$k] ?? '') === '') { $p[$k] = $v; $changed = true; }
+        if ($changed) Settings::set('profile', $p);
+    }
 
     /** Alte Lern-Tabellen, die ins Archiv umbenannt werden (d3_study_x → d3_alt_study_x) */
     public const OLD_STUDY_TABLES = ['sources', 'items', 'usage', 'tests', 'answers', 'weeks', 'blocks', 'sessions', 'errors', 'daily'];

@@ -504,6 +504,33 @@ try {
             $n = WebPush::sendAll('dirks3n', 'Mitteilungen funktionieren.', '#/heute', 'test');
             Http::json(['ok' => $n > 0, 'message' => $n > 0 ? "An $n Gerät(e) gesendet" : 'Kein Gerät erreicht – Mitteilungen im Profil aktivieren']);
 
+        // ------------------------------------------------------------ Garmin (Update 13, A0): Schlüssel nur verschlüsselt, nie im Klartext zurück
+        case 'garmin_status':
+            Http::json(Garmin::status());
+
+        case 'garmin_key':
+            $b = $post();
+            if (!empty($b['delete'])) { Garmin::deleteKey(); Http::json(Garmin::status()); }
+            Garmin::saveKey(isset($b['key']) ? (string)$b['key'] : null, isset($b['expires']) ? (string)$b['expires'] : null);
+            Http::json(Garmin::status());
+
+        case 'garmin_cfg':
+            Garmin::saveConfig($post());
+            Http::json(Garmin::status());
+
+        case 'garmin_spec':
+            $b = $post();
+            $txt = (string)($b['spec'] ?? '');
+            if (strlen($txt) > 3 * 1024 * 1024) Http::error('Die Datei ist zu groß (höchstens 3 MB).', 413);
+            Http::json(['import' => Garmin::importSpec($txt, (string)($b['name'] ?? 'openapi.json'))] + Garmin::status());
+
+        case 'garmin_test':
+            $post();
+            @set_time_limit(150);
+            try { $r = Garmin::discover(30, 100); }
+            catch (Throwable $e) { Http::json(['fail' => $e->getMessage()] + Garmin::status()); }
+            Http::json(['run' => $r] + Garmin::status());
+
         // ------------------------------------------------------------ Tageswerte (Update 12): Wasser, Stimmung, Energie, Tageszeile
         case 'day_log':
             if ($method === 'POST') {
