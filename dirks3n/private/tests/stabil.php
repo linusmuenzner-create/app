@@ -8,9 +8,14 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 require __DIR__ . '/NwStabil.php';
 $n = isset($argv[1]) ? max(0, (int)$argv[1]) : 200;
 $ok = 0; $all = 0;
-foreach (NwStabil::run($n, false) as $t) {
-    $all++; if ($t['ok']) $ok++;
-    echo ($t['ok'] ? '[OK]   ' : '[FEHL] ') . $t['name'] . ($t['detail'] !== '' ? '  – ' . $t['detail'] : '') . PHP_EOL;
-}
+NwImport::$noBackup = true;
+Db::begin();   // Update 13: fehlt der Import (z. B. Test-Datenbank), wird er nur innerhalb dieser Transaktion angelegt
+try {
+    if (!NwPlan::imported()) NwImport::preview((string)file_get_contents(D3_PRIVATE . '/data/lernplan-naturwissenschaften.json'), true, 'import');
+    foreach (NwStabil::run($n, false) as $t) {
+        $all++; if ($t['ok']) $ok++;
+        echo ($t['ok'] ? '[OK]   ' : '[FEHL] ') . $t['name'] . ($t['detail'] !== '' ? '  – ' . $t['detail'] : '') . PHP_EOL;
+    }
+} finally { Db::rollBack(); Settings::flush(); }
 echo PHP_EOL . "$ok/$all bestanden." . PHP_EOL;
 exit($ok === $all ? 0 : 1);

@@ -752,7 +752,7 @@ final class SelfTest
         NwImport::$noBackup = true;
         Settings::set('nw_enabled', true);
         $st0 = (array)Settings::get('nw', []);
-        Settings::set('nw', array_merge($st0, ['start' => '2026-12-17', 'end' => '2027-02-14', 'reserve_days' => 3, 'subtest_min' => 25, 'subtest_from' => '2027-01-11', 'test_min' => 20,
+        Settings::set('nw', array_merge($st0, ['start' => '2026-12-17', 'end' => '2027-02-14', 'phase1_end' => null, 'day_cap' => 0, 'reserve_days' => 3, 'subtest_min' => 25, 'subtest_from' => '2027-01-11', 'test_min' => 20,
             'repair_min' => 6, 'repair_cap' => 120, 'pensum_buffer' => 0.08, 'sunday_min' => 60, 'min_per_page' => 4.0, 'factors' => [], 'order' => [], 'upload_limit' => null]));
         Settings::set('nw_mpp_cal', null);
         Db::run('DELETE FROM d3_free_days');
@@ -786,8 +786,8 @@ final class SelfTest
         $p2 = NwPlan::partition([['est' => 90]], ['a' => 60]);
         self::check('NW Planer: Verteilung minimiert die höchste Tageslast, Reihenfolge bleibt', $p1['ok'] && $p1['days'] === ['a' => [0, 1, 2], 'b' => [3]] && abs($p1['ratio'] - 0.8) < 0.01 && !$p2['ok'],
             'Quote ' . round($p1['ratio'], 3));
-        $cal = NwPlan::calibrate([4, 4, 4, 20]);
-        self::check('NW Kalibrierung: gleitender Mittelwert, Ausreißer gekappt (4, 4, 4, 20 → 5,0)', $cal['mpp'] === 5.0 && NwPlan::calibrate([])['mpp'] === 4.0, json_encode($cal));
+        $cal = NwPlan::calibrate([4, 4, 4, 20]); $cal2 = NwPlan::calibrate([3, 5, 4, 6, 30]);
+        self::check('NW Kalibrierung: Median je Fach, Ausreißer zählen nicht (4, 4, 4, 20 → 4,0; 3, 5, 4, 6, 30 → 5,0)', $cal['mpp'] === 4.0 && $cal2['mpp'] === 5.0 && NwPlan::calibrate([])['mpp'] === 4.0, json_encode([$cal, $cal2]));
 
         // Import: Fehler mit Zeilennummern (CSV)
         $csv = "fach;buch;kapitel_nr;kapitel_titel;kapitel_relevanz;unterkapitel_titel;seite_von;seite_bis\n"

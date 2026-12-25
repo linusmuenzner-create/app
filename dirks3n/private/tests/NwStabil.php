@@ -71,7 +71,7 @@ final class NwStabil
         Db::begin();
         try {
             $st0 = (array)Settings::get('nw', []);
-            Settings::set('nw', array_merge($st0, ['start' => '2026-12-17', 'end' => '2027-02-14', 'reserve_days' => 3, 'test_min' => 20, 'subtest_min' => 25, 'subtest_from' => '2027-01-11', 'sunday_min' => 60, 'min_per_page' => 4.0, 'split_min' => 75]));
+            Settings::set('nw', array_merge($st0, ['start' => '2026-12-17', 'end' => '2027-02-14', 'phase1_end' => null, 'day_cap' => 0, 'reserve_days' => 3, 'test_min' => 20, 'subtest_min' => 25, 'subtest_from' => '2027-01-11', 'sunday_min' => 60, 'min_per_page' => 4.0, 'split_min' => 75]));
             Db::run('DELETE FROM d3_free_days'); NwPlan::seedFreeDays();
             self::regression();
             self::stability();

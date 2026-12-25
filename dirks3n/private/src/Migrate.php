@@ -304,6 +304,12 @@ final class Migrate
         $changed = false;
         foreach ($given as $k => $v) if (($p[$k] ?? null) === null || ($p[$k] ?? '') === '') { $p[$k] = $v; $changed = true; }
         if ($changed) Settings::set('profile', $p);
+        // Lernphasen (Update 13): alte Standarddaten auf den neuen Phasenplan umstellen, selbst eingetragene Daten bleiben
+        $nw = (array)Settings::get('nw', []);
+        if (($nw['end'] ?? '2027-02-14') === '2027-02-14') $nw['end'] = '2027-03-14';
+        if (($nw['subtest_from'] ?? '2027-01-11') === '2027-01-11') $nw['subtest_from'] = '2027-01-18';
+        Settings::set('nw', $nw);
+        if (class_exists('NwPlan') && NwPlan::available()) { NwPlan::seedFreeDays(); TmsPlan::markDirty('Update 13: neuer Phasenplan'); }
     }
 
     /** Alte Lern-Tabellen, die ins Archiv umbenannt werden (d3_study_x → d3_alt_study_x) */

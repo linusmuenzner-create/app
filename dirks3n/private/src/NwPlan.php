@@ -14,10 +14,12 @@ declare(strict_types=1);
 final class NwPlan
 {
     public const DEFAULTS = [
-        'start' => '2026-12-17', 'end' => '2027-02-14', 'buffer' => 0.92, 'min_per_page' => 4.0, 'test_min' => 20,
-        'reserve_days' => 3, 'subtest_min' => 25, 'subtest_from' => '2027-01-11', 'repair_min' => 6, 'repair_cap' => 120, 'pensum_buffer' => 0.08, 'sunday_min' => 60,
+        'start' => '2026-12-17', 'end' => '2027-03-14', 'buffer' => 0.92, 'min_per_page' => 4.0, 'test_min' => 20,
+        'reserve_days' => 3, 'subtest_min' => 25, 'subtest_from' => '2027-01-18', 'repair_min' => 6, 'repair_cap' => 120, 'pensum_buffer' => 0.08, 'sunday_min' => 60,
         'rel_factor' => [1 => 0.9, 2 => 1.0, 3 => 1.1], 'factors' => [], 'order' => [], 'upload_limit' => null,
         'keep_photos' => 'bis_pruefung', 'free_tier_ok' => false, 'split_min' => 75,
+        // Update 13: Phase 1 nur Chemie bis Sa 16.1., Phase 2 Rest NW + andere Untertests 18.1.–13.3., Phase 3 Üben 14.3.–7.5., TMSnat Sa 8.5.2027
+        'phase1_end' => '2027-01-16', 'phase1_skeys' => ['chem'], 'practice_end' => '2027-05-07', 'exam' => '2027-05-08', 'day_cap' => 150, 'backlog_max' => 0.15,
     ];
     /** Feste Teilungsregel: Grundaufwand = Seiten × Fachfaktor × 4 min (nie kalibriert, nie abhängig von Tageszeiten oder Datum) */
     public const SPLIT_MPP = 4.0;
@@ -28,6 +30,7 @@ final class NwPlan
     public const FREE_SEED = [
         ['2026-12-24', 'Heiligabend', 'optional', 1], ['2026-12-25', '1. Weihnachtstag', 'feiertag', 1], ['2026-12-26', '2. Weihnachtstag', 'feiertag', 1],
         ['2026-12-31', 'Silvester', 'optional', 1], ['2027-01-01', 'Neujahr', 'feiertag', 1], ['2027-01-06', 'Heilige Drei Könige', 'feiertag', 1],
+        ['2027-03-26', 'Karfreitag', 'feiertag', 1], ['2027-03-29', 'Ostermontag', 'feiertag', 1], ['2027-05-01', 'Tag der Arbeit', 'feiertag', 1],
     ];
     public const KINDS = ['nw_lernen' => 'Unterkapitel lernen', 'nw_test' => 'Abschlusstest 20 min', 'nw_reserve' => 'Reserve', 'nw_sonntag' => 'Sonntagstest', 'nw_final' => 'Großer Abschlusstest',
         'nw_untertest' => 'Andere Untertests', 'nw_reparatur' => 'Reparatur'];
@@ -102,8 +105,25 @@ final class NwPlan
         if (isset($in['free_tier_ok'])) $s['free_tier_ok'] = (bool)$in['free_tier_ok'];
         if (isset($in['reset_calibration'])) Settings::set('nw_mpp_cal', null);
         if (isset($in['split_min'])) $s['split_min'] = max(30, min(240, (int)$in['split_min']));
+        // Update 13: Phasen-Daten, Obergrenze je Tag (alles Konfiguration, nie fest im Code)
+        foreach (['phase1_end', 'practice_end', 'exam'] as $k) if (isset($in[$k])) {
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$in[$k])) throw new InvalidArgumentException('Datum ungültig.');
+            $s[$k] = (string)$in[$k];
+        }
+        if (isset($in['phase2_end'])) {   // letzter Tag mit neuem Stoff in Phase 2 → Abschlusstest am Tag danach
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$in['phase2_end'])) throw new InvalidArgumentException('Datum ungültig.');
+            $s['end'] = (new DateTimeImmutable((string)$in['phase2_end']))->modify('+1 day')->format('Y-m-d');
+        }
+        if (isset($in['day_cap'])) $s['day_cap'] = max(0, min(480, (int)$in['day_cap']));
+        if (isset($in['subtest_from']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$in['subtest_from'])) $s['subtest_from'] = (string)$in['subtest_from'];
+        $chk = array_replace(self::DEFAULTS, $s);
+        if (!empty($chk['phase1_end']) && !($chk['start'] <= $chk['phase1_end'] && $chk['phase1_end'] < $chk['end'] && $chk['end'] <= $chk['practice_end'] && $chk['practice_end'] < $chk['exam']))
+            throw new InvalidArgumentException('Die Reihenfolge stimmt nicht: Start ≤ Ende Phase 1 < Ende Phase 2 ≤ Ende Üben < Prüfung.');
+        $old = (array)Settings::get('nw', []);
         Settings::set('nw', $s);
-        TmsPlan::markDirty('Lernphase-Einstellungen geändert');
+        $diff = [];
+        foreach (['start', 'phase1_end', 'end', 'practice_end', 'exam', 'day_cap', 'subtest_from'] as $k) if (($old[$k] ?? self::DEFAULTS[$k] ?? null) !== ($s[$k] ?? self::DEFAULTS[$k] ?? null)) $diff[] = $k . ': ' . ($old[$k] ?? self::DEFAULTS[$k] ?? '–') . ' → ' . ($s[$k] ?? '–');
+        TmsPlan::markDirty($diff ? 'Lernphasen geändert (' . implode(', ', $diff) . ')' : 'Lernphase-Einstellungen geändert');
         return self::settings();
     }
 
@@ -256,7 +276,8 @@ final class NwPlan
         foreach ($subs as $i => $s) $rank[(int)$s['id']] = $i;
         $rows = Db::all('SELECT u.*, c.nr chapter_nr, c.title chapter_title, c.relevance ch_relevance, c.relevance_src, s.name subject, s.skey, s.book
             FROM d3_nw_units u JOIN d3_nw_chapters c ON c.id = u.chapter_id JOIN d3_nw_subjects s ON s.id = u.subject_id' . ($onlyActive ? " WHERE u.active = 1 AND u.learn = 1 AND s.phase = 'NW'" : '') . ' ORDER BY u.sort, u.id');
-        usort($rows, fn($a, $b) => ($rank[(int)$a['subject_id']] ?? 99) <=> ($rank[(int)$b['subject_id']] ?? 99) ?: (int)$a['sort'] <=> (int)$b['sort'] ?: (int)$a['id'] <=> (int)$b['id']);
+        // Update 13: Fächer der Phase 1 (Chemie) zuerst, dann die eingestellte Fach-Reihenfolge, dann Buchreihenfolge
+        usort($rows, fn($a, $b) => self::phaseOfUnit($a) <=> self::phaseOfUnit($b) ?: ($rank[(int)$a['subject_id']] ?? 99) <=> ($rank[(int)$b['subject_id']] ?? 99) ?: (int)$a['sort'] <=> (int)$b['sort'] ?: (int)$a['id'] <=> (int)$b['id']);
         $bySub = [];
         foreach ($subs as $s) $bySub[(int)$s['id']] = $s;
         return array_map(fn($u) => self::presentUnit($u, $bySub[(int)$u['subject_id']] ?? ['skey' => $u['skey'], 'name' => $u['subject']]), $rows);
@@ -325,15 +346,123 @@ final class NwPlan
         Settings::set('nw_mpp_cal', $cal);
     }
 
-    /** Gleitender Mittelwert der letzten 8 Messungen; Ausreißer werden auf 0,5- bis 2-fach des Medians gekappt; Ergebnis 2–10 min */
+    /** Update 13: Median der letzten 8 Messungen je Fach (Ausreißer zählen so nicht), Ergebnis 2–10 min je Seite */
     public static function calibrate(array $samples, float $default = 4.0): array
     {
         $x = array_slice(array_values(array_map('floatval', $samples)), -8);
         if (!$x) return ['mpp' => $default, 'n' => 0];
-        $sorted = $x; sort($sorted);
-        $med = $sorted[intdiv(count($sorted), 2)];
-        $capped = array_map(fn($v) => max(0.5 * $med, min(2.0 * $med, $v)), $x);
-        return ['mpp' => round(max(2.0, min(10.0, array_sum($capped) / count($capped))), 2), 'n' => count($samples)];
+        sort($x);
+        $n = count($x);
+        $med = $n % 2 ? $x[intdiv($n, 2)] : ($x[$n / 2 - 1] + $x[$n / 2]) / 2;
+        return ['mpp' => round(max(2.0, min(10.0, $med)), 2), 'n' => count($samples)];
+    }
+
+    // ------------------------------------------------------------------ Phasen (Update 13)
+
+    /** Phase eines Tages: 1 = nur Chemie (bis phase1_end), 2 = Rest NW; 0 = Phasen aus */
+    public static function phaseOfDay(string $day): int
+    {
+        $e = self::settings()['phase1_end'] ?? null;
+        return $e ? ($day <= $e ? 1 : 2) : 0;
+    }
+
+    /** Phase eines Unterkapitels nach Fach (Chemie = 1, sonst 2) */
+    public static function phaseOfUnit(array $u): int
+    {
+        $s = self::settings();
+        if (empty($s['phase1_end'])) return 0;
+        $k = (string)($u['skey'] ?? '');
+        foreach ((array)$s['phase1_skeys'] as $p) if ($p !== '' && str_starts_with($k, (string)$p)) return 1;   // „chem“ trifft „chemie“
+        return 2;
+    }
+
+    /** Phase eines Stücks ab einem Planungsstart: Chemie, die nach Phase 1 noch offen ist, wird in Phase 2 zuerst nachgeholt */
+    public static function phaseOfPiece(array $p, string $start): int
+    {
+        $u = self::phaseOfUnit($p['unit']);
+        return $u === 0 ? 0 : max($u, self::phaseOfDay($start));
+    }
+
+    /** Verteilung je Phase getrennt: Chemie nur auf Tage bis 16.1., der Rest erst ab 18.1. (Items mit 'ph') */
+    public static function partitionPhased(array $items, array $caps): array
+    {
+        $groups = [];
+        foreach ($items as $i => $it) $groups[(int)($it['ph'] ?? 0)][] = $i;
+        if (count($groups) <= 1 && array_key_first($groups) === 0) return self::partition($items, $caps);
+        $out = ['days' => [], 'ratio' => 0.0, 'ok' => true, 'groups' => []];
+        ksort($groups);
+        foreach ($groups as $ph => $idx) {
+            $c = $ph === 0 ? $caps : array_filter($caps, fn($d) => self::phaseOfDay((string)$d) === $ph, ARRAY_FILTER_USE_KEY);
+            $r = self::partition(array_map(fn($i) => $items[$i], $idx), $c);
+            $out['groups'][$ph] = ['ok' => $r['ok'], 'ratio' => $r['ratio']];
+            if (!$r['days']) return ['days' => [], 'ratio' => INF, 'ok' => false, 'groups' => $out['groups']];
+            foreach ($r['days'] as $d => $list) foreach ($list as $j) $out['days'][$d][] = $idx[$j];
+            $out['ratio'] = max($out['ratio'], $r['ratio']);
+            $out['ok'] = $out['ok'] && $r['ok'];
+        }
+        ksort($out['days']);
+        return $out;
+    }
+
+    /** Wie fillAt, aber je Phase. Rückgabe [Zuordnung, Liste der untergebrachten Indizes] */
+    public static function fillPhased(array $items, array $caps, float $r): array
+    {
+        $groups = [];
+        foreach ($items as $i => $it) $groups[(int)($it['ph'] ?? 0)][] = $i;
+        ksort($groups);
+        $out = []; $placed = [];
+        foreach ($groups as $ph => $idx) {
+            $c = $ph === 0 ? $caps : array_filter($caps, fn($d) => self::phaseOfDay((string)$d) === $ph, ARRAY_FILTER_USE_KEY);
+            // Tage, die schon belegt sind, nicht doppelt füllen
+            [$as, $n] = self::fillAt(array_map(fn($i) => $items[$i], $idx), $c, $r);
+            foreach ($as as $d => $list) foreach ($list as $j) $out[$d][] = $idx[$j];
+            for ($j = 0; $j < $n; $j++) $placed[] = $idx[$j];
+        }
+        ksort($out);
+        return [$out, $placed];
+    }
+
+    /** Phasen für Plan-Ansicht und Einstellungen: Zeiträume, Lerntage, Sonntage, Seiten offen/erledigt, Pensum je Lerntag (aus der DB gerechnet) */
+    public static function phases(?string $today = null): array
+    {
+        $s = self::settings();
+        $today ??= today();
+        $units = self::units();
+        $from = max($today, $s['start']);
+        $defs = [
+            1 => ['name' => 'Phase 1: Chemie', 'from' => $s['start'], 'to' => $s['phase1_end'] ?: self::lastNewDay()],
+            2 => ['name' => 'Phase 2: Rest NW und andere Untertests', 'from' => (new DateTimeImmutable($s['phase1_end'] ?: $s['start']))->modify('+2 days')->format('Y-m-d'), 'to' => self::lastNewDay()],
+            3 => ['name' => 'Phase 3: Üben und Wiederholen', 'from' => $s['end'], 'to' => $s['practice_end']],
+        ];
+        $out = [];
+        foreach ($defs as $no => $d) {
+            $days = 0; $sun = 0; $left = 0;
+            for ($x = new DateTimeImmutable($d['from']); $x->format('Y-m-d') <= $d['to']; $x = $x->modify('+1 day')) {
+                $day = $x->format('Y-m-d');
+                if (self::isFree($day)) continue;
+                if ($x->format('N') === '7') $sun++; else { $days++; if ($day >= $from) $left++; }
+            }
+            $mine = $no === 3 ? [] : array_filter($units, fn($u) => self::phaseOfUnit($u) === $no || (empty($s['phase1_end']) && $no === 1));
+            $pages = array_sum(array_map(fn($u) => $u['pages'], $mine));
+            $done = 0; $openMin = 0.0;
+            foreach ($mine as $u) {
+                $dp = $u['status'] === 'gelernt' ? $u['pages'] : ($u['pages_done_to'] !== null ? max(0, min($u['page_to'], $u['pages_done_to']) - $u['page_from'] + 1) : 0);
+                $done += $dp;
+                $openMin += ($u['pages'] - $dp) * ($u['effort'] / max(1, $u['pages'])) * self::mppFor($u['skey']);
+            }
+            $out[] = $d + ['no' => $no, 'learn_days' => $days, 'sundays' => $sun, 'days_left' => $left, 'pages' => $pages, 'pages_done' => $done, 'pages_open' => $pages - $done,
+                'pages_per_day' => $left > 0 ? round(($pages - $done) / $left, 1) : null, 'min_per_day' => $left > 0 ? (int)round($openMin / $left) : null,
+                'subjects' => array_values(array_unique(array_map(fn($u) => $u['subject'], $mine))), 'active' => $today >= $d['from'] && $today <= $d['to']];
+        }
+        return ['phases' => $out, 'exam' => $s['exam'], 'day_cap' => (int)$s['day_cap'], 'mpp' => self::mppFor(), 'mpp_by_subject' => array_map(fn($x) => $x['mpp'] ?? null, (array)((array)Settings::get('nw_mpp_cal', []))['subjects'] ?? [])];
+    }
+
+    /** Tageszeit fürs Lernen, gedeckelt auf day_cap (Standard 150 min) */
+    public static function availCapped(string $day): int
+    {
+        $cap = (int)(self::settings()['day_cap'] ?? 0);
+        $a = TmsPlan::availOn($day);
+        return $cap > 0 ? min($a, $cap) : $a;
     }
 
     /** Untertest-Anteil an diesem Tag? (ab 11.1., jeder Lerntag) */
@@ -346,7 +475,7 @@ final class NwPlan
     public static function contentCap(string $day): int
     {
         $s = self::settings();
-        return max(0, TmsPlan::availOn($day) - (int)$s['test_min'] - (self::subtestOn($day) ? (int)$s['subtest_min'] : 0));
+        return max(0, self::availCapped($day) - (int)$s['test_min'] - (self::subtestOn($day) ? (int)$s['subtest_min'] : 0));
     }
 
     /** Lineare Aufteilung: füllt Tage der Reihe nach bis Faktor r × Kapazität. Rückgabe [Zuordnung, Anzahl untergebracht] */
@@ -436,7 +565,7 @@ final class NwPlan
         $res = self::reserveDays();
         $days = array_values(array_filter(self::learnDaysBetween($from, self::lastNewDay()), fn($d) => !in_array($d, $res, true)));
         $pieces = self::pieces($units ?? self::units(), 100000);
-        $p = self::partition(array_map(fn($x) => ['est' => $x['est']], $pieces), array_fill_keys($days, 1.0));
+        $p = self::partitionPhased(array_map(fn($x) => ['est' => $x['est'], 'ph' => self::phaseOfPiece($x, $from)], $pieces), array_fill_keys($days, 1.0));
         $out = [];
         foreach ($p['days'] as $d => $idx) foreach ($idx as $i) $out[$d][] = $pieces[$i];
         return ['days' => $out, 'per_day' => $days ? array_sum(array_column($pieces, 'est')) / count($days) : 0.0, 'total' => array_sum(array_column($pieces, 'est')), 'learn_days' => $days];
@@ -547,9 +676,10 @@ final class NwPlan
             // feste Teile (nie neu geschnitten); ohne Teile-Tabelle (vor Migration 14) wie bisher
             $all = $useParts ? self::openParts($units) : self::pieces($units, $maxCap);
             $pieces = array_values(array_filter($all, fn($p) => !isset($fixedParts[$p['part_id'] ?? 0])));
-            $items = array_map(fn($p) => ['est' => $p['est']], $pieces);
+            foreach ($pieces as $i => $p) $pieces[$i]['ph'] = self::phaseOfPiece($p, $start);
+            $items = array_map(fn($p) => ['est' => $p['est'], 'ph' => $p['ph']], $pieces);
             $kept = !self::$fresh && $pieces ? self::keepPrevious($pieces, $prevDay, $caps, $reserve) : null;
-            $res = $kept ?? self::partition($items, $normal);
+            $res = $kept ?? self::partitionPhased($items, $normal);
             $usedReserve = $kept ? array_values(array_filter($reserve, fn($d) => !empty($kept['days'][$d]))) : [];
             $left = []; $knapp = false; $over = [];
             $overMax = function (array $r, array $its, array $cp): float {   // größte Überschreitung in Minuten
@@ -558,7 +688,7 @@ final class NwPlan
                 return $m;
             };
             if (!$res['ok']) {
-                $allRes = self::partition($items, $caps);
+                $allRes = self::partitionPhased($items, $caps);
                 if (!$allRes['ok'] && $allRes['days'] && $overMax($allRes, $items, $caps) <= self::TOLERANCE) {
                     $allRes['ok'] = true; $knapp = true;   // höchstens 10 min über deiner Zeit an einzelnen Tagen: Unterkapitel bleiben ganz
                     self::$warnings[] = ['day' => $start, 'type' => 'knapp', 'text' => 'Der Plan ist knapp: an einzelnen Tagen etwa ' . (int)ceil($overMax($allRes, $items, $caps)) . ' min mehr als eingetragen, und die Reserve-Samstage werden für Stoff gebraucht. Mit etwas mehr Zeit im Wochenpensum bleibt die Reserve frei.'];
@@ -569,16 +699,18 @@ final class NwPlan
                 } else {
                     // Ein Teil ist länger als jeder Lerntag: er bleibt ganz und füllt einen Tag allein (ehrlicher Hinweis statt neuem Zerschneiden)
                     $cm = $caps ? max($caps) : 0;
-                    $clip = array_map(fn($x) => ['est' => min($x['est'], (float)$cm)], $items);
-                    $cr = $cm > 0 ? self::partition($clip, $caps) : ['ok' => false, 'days' => [], 'ratio' => INF];
+                    $clip = array_map(fn($x) => ['est' => min($x['est'], (float)$cm), 'ph' => $x['ph']], $items);
+                    $cr = $cm > 0 ? self::partitionPhased($clip, $caps) : ['ok' => false, 'days' => [], 'ratio' => INF];
                     if ($cr['ok']) {
                         $res = $cr;
                         $usedReserve = array_values(array_filter($reserve, fn($d) => !empty($cr['days'][$d])));
                     } else {
                         // passt nicht: Tage nur bis zu deiner eingetragenen Zeit füllen, Rest ehrlich melden
-                        [$assign, $n] = self::fillAt($clip, $caps, 1.0);
+                        [$assign, $placedIdx] = self::fillPhased($clip, $caps, 1.0);
                         $res = ['days' => $assign, 'ratio' => $allRes['ratio'], 'ok' => false];
-                        $left = array_slice($pieces, $n);
+                        $left = array_values(array_diff_key($pieces, array_flip($placedIdx)));
+                        if (array_filter($left, fn($p) => $p['ph'] === 1)) self::$warnings[] = ['day' => $s['phase1_end'], 'type' => 'phase1',
+                            'text' => 'Chemie passt mit deinen eingetragenen Zeiten nicht ganz bis Sa ' . (new DateTimeImmutable($s['phase1_end']))->format('j.n.') . '. Der Rest wird ab Montag in Phase 2 zuerst nachgeholt, wenn du nichts änderst. Besser: mehr Minuten im Wochenpensum eintragen.'];
                         $usedReserve = $reserve;
                     }
                     foreach ($res['days'] as $d => $idx) {
@@ -608,7 +740,7 @@ final class NwPlan
             for ($d = new DateTimeImmutable($start); $d->format('Y-m-d') <= $s['end']; $d = $d->modify('+1 day')) {
                 $day = $d->format('Y-m-d');
                 $type = self::dayType($day);
-                $avail = max(0, TmsPlan::availOn($day) - ($fixedMin[$day] ?? 0));
+                $avail = max(0, ($type === 'lern' ? self::availCapped($day) : TmsPlan::availOn($day)) - ($fixedMin[$day] ?? 0));
                 $dayItems = [];
                 if ($type === 'lern' && self::imported() && $day <= $lastNew) {
                     $sumMin = 0;
@@ -696,6 +828,7 @@ final class NwPlan
             foreach ($as as $d => $idx) foreach ($idx as $j) { $days[$d][] = $k + $j; $load[$d] = ($load[$d] ?? 0) + $items[$j]['est']; }
             ksort($days);
         }
+        foreach ($days as $d => $idx) foreach ($idx as $i) if (!empty($pieces[$i]['ph']) && self::phaseOfDay((string)$d) !== $pieces[$i]['ph']) return null;   // Phase passt nicht mehr
         $ratio = 0.0;
         foreach ($load as $d => $l) {
             if ($l > $caps[$d] + 1e-6) return null;   // nur behalten, was ohne Überziehen passt
@@ -910,8 +1043,8 @@ final class NwPlan
                 Db::run("UPDATE d3_nw_plan SET status = 'verwaist' WHERE status = 'geplant' AND id IN (" . implode(',', array_map('intval', $r['orphans'])) . ')');
                 $repairs[] = count($r['orphans']) . ' verwaiste Planzeile(n) stillgelegt (Status „verwaist“, nichts gelöscht)'; $why[] = 'verwaiste Zeilen';
             }
-            if (!$byId[1]['ok'] || !$byId[4]['ok'] || !$byId[5]['ok'] || !$byId[8]['ok'] || !$byId[2]['ok']) {
-                $why[] = implode(', ', array_map(fn($c) => $c['short'], array_filter($r['checks'], fn($c) => !$c['ok'] && in_array($c['id'], [1, 4, 5, 8], true))));
+            if (!$byId[1]['ok'] || !$byId[4]['ok'] || !$byId[5]['ok'] || !$byId[8]['ok'] || !$byId[2]['ok'] || !($byId[9]['ok'] ?? true) || !($byId[10]['ok'] ?? true)) {
+                $why[] = implode(', ', array_map(fn($c) => $c['short'], array_filter($r['checks'], fn($c) => !$c['ok'] && in_array($c['id'], [1, 4, 5, 8, 9, 10], true))));
                 self::generate('Planprüfung: automatisch repariert (' . implode(', ', array_filter($why)) . ')', $today === today() ? null : $today);
                 $repairs[] = 'Plan neu verteilt, damit jeder offene Teil genau einmal eingeplant ist';
             }
@@ -1089,8 +1222,37 @@ final class NwPlan
             'detail' => $orph || $sDup || $noRow ? trim(($orph ? count($orph) . ' verwaiste Planzeile(n): ' . implode(', ', array_slice($orphTxt, 0, 3)) . '. ' : '') . ($sDup ? count($sDup) . ' Teil(e) doppelt im Kalender. ' : '') . ($noRow ? "$noRow Lernblock/-blöcke ohne Planzeile." : '')) : 'Keine Dubletten, keine verwaisten Einträge.'];
         $orphans = $orph;
 
+        // 9) Update 13: Phase 1 nur Chemie (bis phase1_end), übrige Fächer erst in Phase 2; offene Chemie darf in Phase 2 nachgeholt werden
+        $st = self::settings();
+        $phBad = []; $catchUp = 0;
+        if (!empty($st['phase1_end'])) foreach ($rows as $row) {
+            $u = $byUnit[(int)$row['unit_id']] ?? null;
+            if (!$u || isset($fixedPart[(int)$row['part_id']])) continue;
+            $up = self::phaseOfUnit($u); $dp = self::phaseOfDay($row['day']);
+            if ($up === 2 && $dp === 1) $phBad[] = $fmtU($u) . ' am ' . (new DateTimeImmutable($row['day']))->format('j.n.') . ' (Phase 1 ist nur Chemie)';
+            elseif ($up === 1 && $dp === 2) $catchUp++;
+        }
+        $checks[] = ['id' => 9, 'name' => 'Phasen: bis ' . (!empty($st['phase1_end']) ? (new DateTimeImmutable($st['phase1_end']))->format('j.n.') : '–') . ' nur Chemie, danach der Rest', 'short' => 'Phasen', 'ok' => !$phBad,
+            'detail' => $phBad ? implode(', ', array_slice($phBad, 0, 5)) : (empty($st['phase1_end']) ? 'Phasen sind ausgeschaltet.' : 'Phase 1 enthält nur Chemie.' . ($catchUp ? " $catchUp Chemie-Teil(e) werden in Phase 2 nachgeholt." : ''))];
+
+        // 10) Update 13: Obergrenze je Lerntag (day_cap) und Woche – selbst verschobene Blöcke zählen als von dir bestätigt
+        $capBad = [];
+        if ((int)$st['day_cap'] > 0) {
+            $perDay = [];
+            foreach (Db::all("SELECT day, SUM(minutes) m FROM d3_tms_sessions WHERE day >= ? AND status = 'geplant' AND fix = 0 AND kind IN ('nw_lernen','nw_test','nw_untertest','nw_reserve','nw_reparatur') GROUP BY day", [$today]) as $x) $perDay[$x['day']] = (int)$x['m'];
+            $weeks = [];
+            foreach ($perDay as $d => $m) {
+                if ($m > (int)$st['day_cap'] + self::TOLERANCE) $capBad[] = (new DateTimeImmutable($d))->format('j.n.') . " $m min";
+                $w = (new DateTimeImmutable($d))->modify('monday this week')->format('Y-m-d');
+                $weeks[$w]['m'] = ($weeks[$w]['m'] ?? 0) + $m; $weeks[$w]['n'] = ($weeks[$w]['n'] ?? 0) + 1;
+            }
+            foreach ($weeks as $w => $x) if ($x['m'] > $x['n'] * ((int)$st['day_cap'] + self::TOLERANCE)) $capBad[] = 'Woche ab ' . (new DateTimeImmutable($w))->format('j.n.') . ': ' . $x['m'] . ' min';
+        }
+        $checks[] = ['id' => 10, 'name' => 'Obergrenze ' . (int)$st['day_cap'] . ' min je Lerntag eingehalten', 'short' => 'Obergrenze', 'ok' => !$capBad,
+            'detail' => $capBad ? 'Über der Obergrenze: ' . implode(', ', array_slice($capBad, 0, 5)) : ((int)$st['day_cap'] > 0 ? 'Kein Lerntag und keine Woche über der Obergrenze.' : 'Keine Obergrenze eingestellt.')];
+
         $bad = array_values(array_filter($checks, fn($c) => !$c['ok']));
-        $summary = $bad ? count($bad) . ' von 8 Prüfungen mit Befund: ' . implode(', ', array_map(fn($c) => $c['name'], $bad)) . '.'
+        $summary = $bad ? count($bad) . ' von ' . count($checks) . ' Prüfungen mit Befund: ' . implode(', ', array_map(fn($c) => $c['name'], $bad)) . '.'
             : 'Plan vollständig: ' . count($units) . ' Unterkapitel, ' . $total . ' Seiten – ' . $done . ' erledigt, ' . $planned . ' geplant' . ($rep ? ', ' . $rep . ' passen nicht bis zum Ende (gemeldet)' : '') . '.';
         return ['status' => $bad ? 'problem' : 'ok', 'summary' => $summary, 'checks' => $checks, 'at' => now()->format('Y-m-d H:i:s'), 'orphans' => $orphans,
             'counts' => ['units' => count($units), 'pages' => $total, 'done' => $done, 'planned' => $planned, 'backlog' => $back, 'reported' => $rep, 'parts' => array_sum(array_map('count', $parts)), 'open_parts' => count($open)]];
