@@ -1,5 +1,45 @@
 # Änderungen
 
+## Update 12+13 (Version 35) – Garmin, Körper, neuer Lern-Tab, Navigation mit „Mehr“
+Anleitung: `docs/UPDATE13.md`. Abnahme: `docs/ABNAHME-UPDATE13.md`. Tests: `docs/TESTBERICHT-UPDATE13.md`. Grenzen und offene Fragen: `docs/GRENZEN-UPDATE13.md`.
+- Migration 16 (automatische Sicherung „vor-update13“, Rollback `rollback16.sql`):
+  - neue Tabellen `d3_garmin_raw`, `d3_garmin_discovery`, `d3_lern_imports`, `d3_lern_extras`, `d3_tag_kennzahlen`;
+  - neue Spalten in Karten und Fragen (Import-Herkunft, Label, Stufe). Keine Daten werden gelöscht.
+- **Garmin (offizielle Personal API):**
+  - Schlüssel verschlüsselt gespeichert, nur maskiert sichtbar, Ablaufwarnung;
+  - API-Beschreibung einlesen, Entdeckungslauf („Verbindung testen“), „Jetzt abrufen“;
+  - Abruf über den Cron: tagsüber alle 15 min, nachts stündlich, 2 Tage Überlappung, erstes Mal 30 Tage;
+  - Sperrdatei, Pause bei 429/5xx (15 min bis 6 h), doppelte Daten werden erkannt;
+  - Ampel unter Körper → Datenquellen.
+- **Rückfall-Import:** FIT- und CSV-Dateien aus Garmin Connect (Einstellungen → Dateien importieren). Höchstens 15 MB je Datei, nur FIT/CSV.
+- **Apple-Health-Kurzbefehl:** Token wird in der App erzeugt (nur als Hash gespeichert, einmal sichtbar). Der alte Token aus `config.php` gilt weiter. Höchstens 60 Aufrufe pro Stunde.
+- **Körper (neu):**
+  - Bereitschaft 0–100 mit Gründen, Schlafschuld (14 Nächte), Belastung akut/chronisch;
+  - Normalwerte (Median 28 Tage, ab 14 Tagen), Fitness-Alter als Spanne mit Rechenweg, Muster Lernen/Schlaf;
+  - Datenquellen mit Ampel und Qualitätshinweisen. Alles als Schätzung gekennzeichnet.
+- **KI und Gesundheitswerte:** neuer Schalter, Standard **aus**. Aus = Tagesentscheidung und Coach bekommen keine Schlaf-, HRV- oder Pulswerte.
+  Die Vorschau zeigt genau, was beim Einschalten gesendet würde.
+- **Lernen neu:**
+  - Heute, Plan, Karten, Tests, Wissen, Import;
+  - Phasenplan: Chemie bis 16.1., übrige Fächer bis 13.3., Üben bis 7.5.; Feiertage Baden-Württemberg; Tagesobergrenze 150 min;
+  - Import aus dem Claude-Chat (Schema v1): Prüfung jeder Regel, Vorschau, Ersetzen/Ergänzen, mehrteilig, Rückgängig, Fehlerbericht;
+  - Karten-Modi: Umdrehen, Lernen, Schreiben (Tippfehler-Toleranz), Zuordnen, Test, Blitz (60 s), Formeln. Runde fortsetzen nach dem Schließen;
+  - Fragen-Wiederholung (1, 3, 7, 14, 30 Tage, nie nach dem 7.5.), 20-Minuten-Test, Sonntagstest, Kurz-Check je Einheit;
+  - Wissen: Zielnähe als Schätzung mit Spanne (erst ab 100 Antworten), Serie, 14-Tage-Verlauf, Stufen;
+  - Wochenpensum: „geplant x von y Min“, „Automatisch verteilen“ als Vorschlag bis zur Tagesgrenze.
+- **Navigation:**
+  - iPhone: Heute, Lernen, Training, Körper, Mehr (Kalender, Coach, Statistik, Einstellungen);
+  - iPad: Seitenleiste mit allen Bereichen;
+  - Heute zeigt höchstens 6 Karten;
+  - Profil heißt jetzt Einstellungen und hat neue Seiten (Dateien importieren, Kurzbefehl, KI und Gesundheitswerte).
+- **Bedienung:** Tippflächen auf Touch-Geräten mindestens 44 px. Kontrast verbessert (axe). Kalender: richtige Rollen für Bildschirmleser.
+- **Selbsttest** rechnet mit festem Datum 17.12.2026 und ist dadurch an jedem Tag grün (215/215).
+- **Behoben:**
+  - Ingest-Endpunkt ohne Token gab 500 statt 401;
+  - Garmin-Link nach dem Umbau;
+  - fehlende Formatierung der großen Zahlen.
+- **Neue Tests:** `migration.php` (10), `sicherheit.php` (30), `body.php` (50), `garmin.php` (32), `lernimport.php` (30), `lernpool.php` (11), `phasen.php` (16).
+
 ## Update 12 (a–d) – neues Design, Startseite, Kalender, Zwischenstand
 - Designsystem: Farben, Schriften, Abstände als Tokens; Lucide-Symbole; Bausteine; Seite `#/styleguide` (`docs/design-system.md`).
 - App-Rahmen: Tab-Leiste am iPhone, einklappbare Seitenleiste ab 700 px, Ebenen (Sheets, Popover, Dialoge) mit Zurück-Geste, Escape, Tippen daneben und Wischen nach unten.

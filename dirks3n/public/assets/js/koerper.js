@@ -33,13 +33,13 @@
             ${r.garmin != null ? `<p class="small muted">Garmin Training Readiness: ${Math.round(r.garmin)}</p>` : ''}</div></div>
           ${r.reasons.length ? `<ul class="why">${r.reasons.map((x) => `<li class="${x.good ? 'w-good' : 'w-bad'}">${ico(x.good ? 'check' : 'warn', 'sm')}<span>${esc(x.text)}</span></li>`).join('')}</ul>` : ''}</section>
         <section class="bcard" data-area="body"><div class="lbl"><span class="ib">${ico('bed')}</span>Schlaf</div>
-          <div class="bnum"><span>${esc(hm(last('sleep_min')))}</span></div><p class="bsub">${esc(debt.text || '')}</p>${D.sparkline(vals('sleep_min'))}</section>
+          <div class="bignum"><span>${esc(hm(last('sleep_min')))}</span></div><p class="bsub">${esc(debt.text || '')}</p>${D.sparkline(vals('sleep_min'))}</section>
         <section class="bcard" data-area="body"><div class="lbl"><span class="ib">${ico('bolt')}</span>Belastung</div>
-          ${ld.ramp != null ? `<div class="bnum"><span>${String(ld.ramp).replace('.', ',')}</span><small>Faktor</small></div><p class="bsub">Letzte 7 Tage im Vergleich zum 4-Wochen-Schnitt. 0,8 bis 1,3 gilt als gleichmäßig.</p>` : `<p class="bsub">Der Faktor kommt ab ${14} Tagen mit Daten.</p>`}${D.sparkline(vals('training_load'))}</section>
+          ${ld.ramp != null ? `<div class="bignum"><span>${String(ld.ramp).replace('.', ',')}</span><small>Faktor</small></div><p class="bsub">Letzte 7 Tage im Vergleich zum 4-Wochen-Schnitt. 0,8 bis 1,3 gilt als gleichmäßig.</p>` : `<p class="bsub">Der Faktor kommt ab ${14} Tagen mit Daten.</p>`}${D.sparkline(vals('training_load'))}</section>
         <section class="bcard" data-area="body"><div class="lbl"><span class="ib">${ico('pulse')}</span>Normalwerte (28 Tage)</div>
           <dl class="kv">${[['hrv', 'HRV', 'ms'], ['resting_hr', 'Ruhepuls', ''], ['sleep_min', 'Schlaf', 'min'], ['steps', 'Schritte', '']].map(([k, l, u]) => { const b = r.baselines[k]; return `<dt>${l}</dt><dd>${b.value != null ? esc(String(Math.round(b.value))) + (u ? ' ' + u : '') : `<span class="muted small">${esc(b.note)}</span>`}</dd>`; }).join('')}</dl></section>
         <section class="bcard" data-area="body"><div class="lbl"><span class="ib">${ico('run')}</span>Fitness-Alter</div>
-          ${fa.ready ? `<div class="bnum"><span>${fa.low === fa.high ? fa.low : fa.low + '–' + fa.high}</span><small>Jahre</small></div><p class="bsub">Du bist ${fa.age}. ${esc(fa.text)}</p>
+          ${fa.ready ? `<div class="bignum"><span>${fa.low === fa.high ? fa.low : fa.low + '–' + fa.high}</span> <small>Jahre</small></div><p class="bsub">Du bist ${fa.age}. ${esc(fa.text)}</p>
             <details class="ev-more"><summary>So gerechnet</summary><ul class="small">${fa.estimates.map((e) => `<li><b>${esc(e.method)}:</b> ${e.age ?? '–'} Jahre. ${esc(e.detail)}</li>`).join('')}</ul><p class="small muted">Quellen: docs/QUELLEN.md</p></details>` : `<p class="bsub">${esc(fa.text)}</p>`}</section>
         <section class="bcard" data-area="body"><div class="lbl"><span class="ib">${ico('brain')}</span>Lernen und Schlaf</div><p class="bsub">${esc(d.pattern.text)}</p></section>
         <section class="bcard b-full" data-area="body"><div class="lbl"><span class="ib">${ico('watch')}</span>Datenquellen</div>

@@ -1,0 +1,33 @@
+dirks3n – Update 12+13 (Version 35)
+====================================
+
+Neu:
+- Garmin über die offizielle API (dein persönlicher Schlüssel, verschlüsselt gespeichert)
+- Neue Seite "Körper": Bereitschaft mit Gründen, Schlafschuld, Belastung, Normalwerte, Fitness-Alter
+- Neuer Lern-Tab: Heute, Plan, Karten (7 Modi), Tests, Wissen, Import aus dem Claude-Chat
+- Unten am iPhone: Heute, Lernen, Training, Körper, Mehr. Am iPad: Seitenleiste
+- Heute zeigt höchstens 6 Karten
+- KI bekommt Gesundheitswerte nur, wenn du es einschaltest (Standard: aus)
+
+Diese ZIP enthält nur Dateien, die sich seit dem Update-11-Hotfix geändert haben
+(also auch alles aus dem Update-12-Zwischenstand). config.php ist NICHT dabei.
+
+So spielst du es ein (ausführlich: docs/UPDATE13.md):
+
+1. Sicherung: App > Einstellungen > Sicherung & Selbsttest > "Sicherung jetzt"
+   und zusätzlich phpMyAdmin > Exportieren.
+2. Mit FileZilla hochladen und überschreiben: die Ordner private, public, docs
+   und die Dateien CHANGELOG.md, PROGRESS.md, ENTSCHEIDUNGEN.md.
+   Den Ordner "screenshots" NICHT hochladen (nur zum Anschauen: screenshots/vorher-nachher.html).
+3. App ganz schließen und neu öffnen. Migration 16 läuft von allein
+   (vorher legt die App die Sicherung "vor-update13" an).
+4. Einstellungen > Sicherung & Selbsttest: "Schema 16" und Selbsttest 215/215.
+5. Cron: Der bisherige Cron-Job alle 5 Minuten reicht. Neu anlegen nur, wenn du noch keinen hast
+   (genaue KAS-Werte: docs/UPDATE13.md, Abschnitt 1.4).
+6. Garmin: NEUEN Schlüssel erzeugen (der alte war einmal im Chat), dann in der App unter
+   Einstellungen > Garmin eintragen. Nie in einen Chat kopieren.
+7. Abhaken: docs/ABNAHME-UPDATE13.md
+8. Was (noch) nicht geht und meine Fragen an dich: docs/GRENZEN-UPDATE13.md
+
+Zurück, falls etwas schiefgeht: private/sql/rollback16.sql in phpMyAdmin > SQL ausführen
+und die alten Dateien wieder hochladen.

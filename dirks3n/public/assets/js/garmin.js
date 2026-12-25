@@ -60,6 +60,7 @@
             ${Object.keys(e.fields || {}).length ? `<div class="s mono fieldlist">${Object.entries(e.fields).slice(0, 40).map(([f, t]) => `${esc(f)} <i>${esc(t)}</i>`).join(' · ')}</div>` : ''}</div></li>`).join('')}</ul></details>`
         : `<p class="bsub">${ready ? 'Noch nicht getestet.' : 'Erst Schlüssel speichern und die API-Beschreibung einlesen.'}</p>`}
       <button class="btn primary block" id="gTest" ${ready ? '' : 'disabled'}>${ico('refresh', 'sm')}Verbindung testen</button>
+      <button class="btn block" id="gSync" style="margin-top:8px" ${ready ? '' : 'disabled'}>${ico('upload', 'sm')}Jetzt abrufen</button>
       <p class="small muted" style="margin:8px 0 0">Der Test ruft jede Abfrage einmal für die letzten 30 Tage auf (dauert bis zu 2 Minuten). Gespeichert werden Feldnamen und Anzahl, im Protokoll stehen keine Messwerte.</p>
     </section>`;
   }
@@ -111,6 +112,10 @@
         e.preventDefault();
         try { g = await post('garmin_cfg', Object.fromEntries(new FormData(c))); toast('Gespeichert'); draw(); } catch (ex) { toast(ex.message, 5000); }
       });
+      document.getElementById('gSync').onclick = async (e) => {
+        const done = spin(e.currentTarget);
+        try { const r = await post('garmin_sync'); done(); toast(r.message || (r.ok ? 'Fertig' : 'Fehler'), 6000); } catch (ex) { done(); toast(ex.message, 6000); }
+      };
       document.getElementById('gTest').onclick = async (e) => {
         const done = spin(e.currentTarget);
         try {

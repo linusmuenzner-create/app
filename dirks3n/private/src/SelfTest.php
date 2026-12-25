@@ -10,6 +10,8 @@ final class SelfTest
 {
     private static array $results = [];
 
+    public const FIXED_NOW = '2026-12-17 10:00:00';
+
     public static function run(): array
     {
         Migrate::run();
@@ -19,6 +21,10 @@ final class SelfTest
         // Testtage ohne eigene Termine am Nachmittag/Abend (sonst lehnt das Regelwerk die Test-Uhrzeiten zu Recht ab)
         [$d1, $d2] = self::freeDays();
         $started = microtime(true);
+        // Festes Datum (Update 13): Die Lernplan-Prüfungen beziehen sich auf den Planstart 17.12.2026.
+        // Mit dem echten Datum lägen Plantage in der Vergangenheit und Tests würden ohne App-Fehler rot.
+        $prevNow = $GLOBALS['D3_FIXED_NOW'] ?? null;
+        $GLOBALS['D3_FIXED_NOW'] = self::FIXED_NOW;
         Db::begin();
         try {
             self::scenarios($d1, $d2);
@@ -26,6 +32,7 @@ final class SelfTest
             self::check('Unerwarteter Fehler', false, $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
         } finally {
             Db::rollBack(); // nichts bleibt gespeichert
+            $GLOBALS['D3_FIXED_NOW'] = $prevNow;
             PlanOps::$quiet = false;
             ClubPlan::$off = false;
             DayPlanner::clearCache();
@@ -33,7 +40,7 @@ final class SelfTest
         }
         $ok = !in_array(false, array_column(self::$results, 'ok'), true);
         return ['ok' => $ok, 'passed' => count(array_filter(self::$results, fn($r) => $r['ok'])), 'total' => count(self::$results),
-            'seconds' => round(microtime(true) - $started, 2), 'results' => self::$results, 'note' => 'Testdaten wurden nach dem Test vollständig zurückgesetzt.'];
+            'seconds' => round(microtime(true) - $started, 2), 'results' => self::$results, 'note' => 'Testdaten wurden nach dem Test vollständig zurückgesetzt. Festes Testdatum: 17.12.2026.'];
     }
 
     private static function freeDays(): array

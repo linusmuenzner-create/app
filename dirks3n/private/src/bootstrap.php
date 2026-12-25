@@ -8,7 +8,7 @@ declare(strict_types=1);
 define('D3_PRIVATE', dirname(__DIR__));
 if (!defined('D3_ROOT')) define('D3_ROOT', dirname(D3_PRIVATE));
 /** Version der App-Dateien (muss zu index.html/sw.js ?v= passen; die App lädt sich bei Abweichung selbst neu) */
-define('D3_APP_VERSION', 34);
+define('D3_APP_VERSION', 35);
 
 $configFile = D3_PRIVATE . '/config.php';
 if (!is_file($configFile)) {
@@ -38,6 +38,8 @@ function cfg(string $key, $default = null)
 /** Aktuelle Zeit als DateTimeImmutable in der App-Zeitzone */
 function now(): DateTimeImmutable
 {
+    // Selbsttest: festes Datum (D3_FIXED_NOW), damit datumsabhängige Plan-Tests jeden Tag gleich laufen
+    if (!empty($GLOBALS['D3_FIXED_NOW'])) return new DateTimeImmutable($GLOBALS['D3_FIXED_NOW']);
     return new DateTimeImmutable('now');
 }
 

@@ -153,3 +153,26 @@ Jeder mit Normal, Tippen, Fokus (sichtbarer Ring in Akzentfarbe), Deaktiviert, L
 Alle Fenster laufen über einen gemeinsamen Ebenen-Stapel in `core.js`. Jede Ebene bekommt einen Eintrag im
 Browserverlauf. "Zurück" schließt die oberste Ebene, nie die App. Schließt man über den Knopf, bleibt ein
 markierter Verlaufseintrag übrig, den die App beim nächsten "Zurück" überspringt.
+
+## Update 13: neue Bausteine und Regeln
+
+| Baustein | Klasse | Wo |
+|---|---|---|
+| „Mehr“-Knopf und -Fenster | `.nav-more`, `.more-grid`, `.more-i` | Tab-Leiste iPhone (unter 700 px). Ab 700 px ausgeblendet, die Seitenleiste zeigt alles |
+| Bereitschafts-Ring | `.ring` mit `.ring-bg`, `.ring-fg`, `.ring-t` (SVG; ohne Wert nur der graue Ring) | Körper |
+| Gründe-Liste | `.why` mit `li.w-good` / `li.w-bad` | Körper → Bereitschaft |
+| Ampel-Punkt | `.dot` mit `.ok` / `.warn` / `.bad` / `.off` | Körper → Datenquellen |
+| Einmal-Token | `.tokbox` (Monospace, Kopieren) | Einstellungen → Kurzbefehl |
+| KI-Vorschau | `.aiprev` (JSON-Block) | Einstellungen → KI und Gesundheitswerte |
+| großer Schalter | `.toggle-row.big` | KI-Freigabe |
+| Phasen-Balken | `.phbar`, `.ph1–3`, Heute-Strich | Lernen → Heute, Plan |
+| Karten-Modi | `.modegrid`, `.lp-*`, `.opt`, `.match` | Lernen → Karten |
+| Wochen-/Stufen-Balken | `.wkbars`, `.stagebar` | Lernen → Wissen |
+| Import-Ergebnis | `.imres.ok/.bad`, `.steps` | Lernen → Import |
+| große Zahl | `.bignum` (mit `<small>` für die Einheit) | alle Bento-Karten |
+
+Regeln:
+- **Tippflächen:** mindestens `--tap` (44 px) auf Touch-Geräten (`@media (pointer: coarse)`). Mit Maus dürfen Symbolknöpfe 36 px sein.
+- **Zweispaltige Raster** (`.bento.cols-2`): Karten mit `b-w` oder `b-l` gehen über die ganze Breite, damit am iPhone keine schmale zweite Spalte entsteht.
+- **Bereichsfarbe Körper:** `data-area="body"` nutzt `--a-sleep`.
+- **Kontrast:** aktive Pillen und Unternavigation im hellen Stil dunkler gemischt (`color-mix` mit Schwarz), damit sie 4,5 : 1 erreichen.

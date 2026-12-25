@@ -577,7 +577,12 @@ try {
                 try {
                     $bin = isset($f['b64']) ? base64_decode((string)$f['b64'], true) : (string)($f['text'] ?? '');
                     if ($bin === false || $bin === '') throw new InvalidArgumentException("$name: leer oder nicht lesbar.");
-                    $out[] = preg_match('/\.fit$/i', $name) || substr($bin, 8, 4) === '.FIT' ? HealthImport::importFit($bin, $name) : HealthImport::importCsv($bin, $name);
+                    // Update 13: nur FIT und CSV/Text, höchstens 15 MB je Datei
+                    if (strlen($bin) > HealthImport::MAX_BYTES) throw new InvalidArgumentException("$name: zu groß (höchstens 15 MB).");
+                    $isFit = substr($bin, 8, 4) === '.FIT' || preg_match('/\.fit$/i', $name);   // falsche .fit-Datei: FitParser meldet es verständlich
+                    if (!$isFit && !preg_match('/\.(csv|txt)$/i', $name)) throw new InvalidArgumentException("$name: nur .fit- oder .csv-Dateien.");
+                    if (!$isFit && preg_match('/[\x00-\x08\x0E-\x1F]/', substr($bin, 0, 4096)) && !preg_match('/^\xEF\xBB\xBF|^\xFF\xFE|^\xFE\xFF/', $bin)) throw new InvalidArgumentException("$name: keine Textdatei.");
+                    $out[] = $isFit ? HealthImport::importFit($bin, $name) : HealthImport::importCsv($bin, $name);
                 } catch (InvalidArgumentException $e) { $errs[] = $e->getMessage(); }
             }
             Http::json(['results' => $out, 'errors' => $errs]);

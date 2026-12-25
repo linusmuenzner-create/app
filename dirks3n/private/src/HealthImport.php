@@ -10,6 +10,8 @@ declare(strict_types=1);
  */
 final class HealthImport
 {
+    public const MAX_BYTES = 15 * 1024 * 1024;
+
     public const MAX_FILE = 5 * 1024 * 1024;
     public const RATE_PER_HOUR = 60;
 
@@ -162,9 +164,9 @@ final class HealthImport
     }
 
     /** Token aus der Kopfzeile prüfen: Einstellungs-Token (Hash) oder das alte aus config.php */
-    public static function tokenOk(string $given): bool
+    public static function tokenOk(?string $given): bool
     {
-        if ($given === '') return false;
+        if ($given === null || $given === '') return false;
         $h = (string)Settings::get('ingest_token_hash', '');
         if ($h !== '' && hash_equals($h, hash('sha256', $given))) return true;
         $legacy = (string)cfg('ingest_token', '');

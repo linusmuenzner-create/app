@@ -51,11 +51,11 @@
             ${h.sunday ? `<a class="btn" href="#/lernen/nw/pensum">${ico('caldays', 'sm')}Wochenpensum</a>` : ''}</div>
         </section>
         <section class="bcard" data-area="learn"><div class="lbl"><span class="ib">${ico('target')}</span>Bis zum Ziel</div>
-          ${p ? `<div class="bnum"><span data-count="${p.pct}">${p.pct}</span><small>%</small></div><p class="bsub">gesichert (${p.gesichert} von ${p.pages} Seiten). Gelesen: ${p.pct_read} %.</p>` : '<p class="bsub">Noch kein Lernplan importiert.</p>'}
+          ${p ? `<div class="bignum"><span data-count="${p.pct}">${p.pct}</span><small>%</small></div><p class="bsub">gesichert (${p.gesichert} von ${p.pages} Seiten). Gelesen: ${p.pct_read} %.</p>` : '<p class="bsub">Noch kein Lernplan importiert.</p>'}
           <p class="small muted" style="margin:6px 0 0">${h.days_to_exam > 0 ? `Noch ${h.days_to_exam} Tage bis zum TMS (${esc(fmtDay(h.exam, { day: 'numeric', month: 'numeric', year: 'numeric' }))}).` : ''}</p>
         </section>
         <a class="bcard tap" data-area="learn" href="#/lernen/karten"><div class="lbl"><span class="ib">${ico('refresh')}</span>Fällig</div>
-          <div class="bnum"><span>${h.due.cards + h.due.questions}</span></div><p class="bsub">${h.due.cards} Karten, ${h.due.questions} Fragen zur Wiederholung</p></a>
+          <div class="bignum"><span>${h.due.cards + h.due.questions}</span></div><p class="bsub">${h.due.cards} Karten, ${h.due.questions} Fragen zur Wiederholung</p></a>
         ${h.warnings.length ? `<section class="bcard b-w" data-area="learn"><div class="lbl"><span class="ib">${ico('warn')}</span>Ehrlich gesagt</div>${h.warnings.map((w) => `<p class="bsub">${esc(w.text)}</p>`).join('')}<a class="pill" href="#/lernen/plan">Plan ansehen</a></section>` : ''}
         ${h.phases ? `<section class="bcard b-w" data-area="learn"><div class="lbl"><span class="ib">${ico('flag')}</span>Phasen</div>${phaseBars(h.phases, h.today)}</section>` : ''}
       </div></div>`;
@@ -162,7 +162,7 @@
       const r = Object.values(run.res);
       const ok = r.filter((x) => x === 'richtig').length;
       $app.innerHTML = `${topbar()}<a class="backlink" href="#/lernen/karten">${ico('prev', 'sm')}Karten</a>
-        <section class="card done-card"><div class="bnum"><span>${ok}</span><small>/ ${r.length}</small></div><p class="bsub">richtig${r.length - ok ? ` · ${r.filter((x) => x === 'unsicher').length} unsicher · ${r.filter((x) => x === 'falsch').length} falsch` : ''}</p>
+        <section class="card done-card"><div class="bignum"><span>${ok}</span><small>/ ${r.length}</small></div><p class="bsub">richtig${r.length - ok ? ` · ${r.filter((x) => x === 'unsicher').length} unsicher · ${r.filter((x) => x === 'falsch').length} falsch` : ''}</p>
         <div class="ev-acts"><a class="btn primary" href="#/lernen/karten/${mode}" onclick="localStorage.removeItem('${RUN_KEY}')">Noch eine Runde</a><a class="btn" href="#/lernen/karten">Andere Übung</a></div></section>`;
       if (D.milestone && r.length >= 10 && ok === r.length) D.milestone($app.querySelector('.done-card'));
     };
@@ -333,8 +333,8 @@
       <header class="page-h"><div class="eyebrow">Lernen · Wissen</div><h1>Wissen und Statistik</h1></header>
       <div class="bento-wrap"><div class="bento cols-2">
         <section class="bcard" data-area="learn"><div class="lbl"><span class="ib">${ico('target')}</span>Zielnähe (Schätzung)</div>
-          ${z.ready ? `<div class="bnum"><span>${z.low}–${z.high}</span><small>%</small></div><p class="bsub">${esc(z.text)}</p>` : `<p class="bsub">${esc(z.text)}</p><div class="pbar"><i style="width:${Math.min(100, (z.answers / z.need) * 100)}%"></i></div>`}</section>
-        <section class="bcard" data-area="learn"><div class="lbl"><span class="ib">${ico('flame')}</span>Lernserie</div><div class="bnum"><span>${s.streak}</span><small>Tage</small></div><p class="bsub">Freie Tage zählen nicht dagegen.</p></section>
+          ${z.ready ? `<div class="bignum"><span>${z.low}–${z.high}</span><small>%</small></div><p class="bsub">${esc(z.text)}</p>` : `<p class="bsub">${esc(z.text)}</p><div class="pbar"><i style="width:${Math.min(100, (z.answers / z.need) * 100)}%"></i></div>`}</section>
+        <section class="bcard" data-area="learn"><div class="lbl"><span class="ib">${ico('flame')}</span>Lernserie</div><div class="bignum"><span>${s.streak}</span><small>Tage</small></div><p class="bsub">Freie Tage zählen nicht dagegen.</p></section>
         <section class="bcard b-full" data-area="learn"><div class="lbl"><span class="ib">${ico('bars')}</span>Antworten (14 Tage)</div>
           <div class="wkbars">${s.days.map((d) => `<div class="wb${d.free ? ' free' : ''}" title="${esc(d.day)}: ${d.n}"><i style="height:${(d.n / maxN) * 100}%"></i><span>${esc(fmtDay(d.day, { weekday: 'narrow' }))}</span></div>`).join('')}</div></section>
         ${p ? `<section class="bcard b-full" data-area="learn"><div class="lbl"><span class="ib">${ico('book')}</span>Stufen je Fach (Seiten)</div>

@@ -65,3 +65,45 @@ Der Satz wird im Browser mit festen Regeln gelesen (sofort, offline, keine Daten
 
 ## 12. Einstufungstest: „Verlassen“ statt Sackgasse (Update 12, 3b)
 Im Test sind Tab-Leiste und Zurück-Geste gesperrt, damit man nicht versehentlich hinausfällt. Damit es trotzdem keine Sackgasse gibt, steht oben ein sichtbares „Verlassen“ mit kurzer Rückfrage. Die Antworten sind gespeichert. Die Zeit läuft weiter wie in der echten Prüfung; anhalten würde den Test verfälschen.
+
+## 13. Zeitzonen: Messwerte in deutscher Zeit, Garmin-Rohdaten in UTC (Update 13, E6)
+Alle bisherigen Messwerte stehen in deutscher Zeit (Europe/Berlin). Neue Garmin-Werte werden genauso gespeichert, damit Tage, Diagramme und die Bereitschaft zusammenpassen.
+Die unveränderten Garmin-Antworten (`d3_garmin_raw`) bekommen ihren Abrufzeitpunkt in UTC. So bleibt nachvollziehbar, was Garmin wann geliefert hat, auch über die Zeitumstellung hinweg.
+Schlaf zählt für den Aufwachtag.
+
+## 14. Reihenfolge der Quellen: Garmin vor Fitbit vor Apple Health vor Strava vor Hand-Eingabe (E6)
+Liefern mehrere Quellen denselben Wert, nimmt die App die genaueste. Die Quelle steht unter Körper → Datenquellen.
+
+## 15. KI-Schalter für Gesundheitswerte: Standard aus (E6)
+Der Auftrag sagt „standardmäßig aus“. Das heißt aber auch: Die Tagesentscheidung mit KI und der Coach bekommen ab jetzt **keine** Schlaf-, HRV- und Pulswerte mehr, solange du den Schalter nicht einschaltest.
+Vorher bekamen sie diese Werte. Die Regeln ohne KI (Bereitschaft, Tagesplan) rechnen weiter mit allen Werten auf deinem Server.
+Sicher vor schnell: Ich habe den Standard nicht auf „an“ gesetzt. Einschalten unter Einstellungen → KI und Gesundheitswerte.
+
+## 16. Bereitschaft: eigene Gewichtung, ändert den Plan nicht (E6)
+HRV 35 %, Schlaf 30 %, Ruhepuls 20 %, Belastung 15 %, jeweils gegen deinen eigenen Normalwert (Median der 28 Tage davor, mindestens 14 Tage).
+Fehlen Kernwerte, steht „zu wenig Daten“ mit Grund. Die Zahl gibt nur einen Hinweis. Den Trainingsplan ändert sie nie von allein.
+
+## 17. Fitness-Alter: drei Wege, Spanne statt einer Zahl (E6)
+(a) Garmins Wert, falls geliefert, (b) VO2max gegen die HUNT-Normtabelle, (c) Jackson-Formel ohne Messung. Angezeigt wird die Spanne.
+Die Normwerte stehen in `private/data/vo2max-normen.json` und sind als „bitte prüfen“ markiert (siehe `docs/QUELLEN.md`).
+Ohne Geburtsjahr, Geschlecht und Größe erscheint keine Zahl. Migration 16 hat leere Profilfelder mit deinen Angaben aus dem Auftrag gefüllt (Jahrgang 2007, 190 cm, 81 kg). Ändern unter Einstellungen → Profil.
+
+## 18. Navigation: 4 Tabs + „Mehr“ statt 6 Tabs (E7)
+Der Auftrag erlaubt höchstens 5 Plätze. Heute, Lernen, Training und Körper nutzt du täglich, deshalb stehen sie unten.
+Kalender, Coach, Statistik und Einstellungen liegen hinter „Mehr“. Am iPad (ab 700 px Breite) zeigt die Seitenleiste alles direkt.
+
+## 19. Heute: höchstens 6 Karten (E7)
+Es zählen die ersten 6 eingeschalteten Karten, die gerade etwas zu zeigen haben. Die Reihenfolge stellst du unter „Karten anpassen“ ein.
+Sind mehr eingeschaltet, steht unten, wie viele ausgeblendet sind. Nichts wird gelöscht.
+
+## 20. Selbsttest mit festem Datum (E8)
+Im Update-12-Zwischenstand waren mit dem echten Datum bis zu 7 Lernplan-Tests rot, weil Plantage in der Vergangenheit lagen.
+Jetzt rechnet der Selbsttest mit dem 17.12.2026 (zentral über `now()`). Nach dem Test gilt wieder die echte Zeit. Den echten Plan prüft weiterhin die tägliche Planprüfung.
+
+## 21. Upload-Prüfung und Rate-Limit (E8)
+Datei-Import: nur FIT oder CSV/Text, höchstens 15 MB je Datei, höchstens 20 Dateien auf einmal.
+Kurzbefehl-Endpunkt: höchstens 60 Aufrufe pro Stunde, danach 429. Der Kurzbefehl braucht normalerweise einen pro Tag.
+
+## 22. Migration: bewusst geänderte Einstellungen (E8)
+Der Migrationstest vergleicht alle Tabellen bit-genau. Bewusst geändert werden nur: der Merker „Plan neu berechnen“, die Phasen-Enddaten (nur wenn sie noch auf den alten Standardwerten stehen),
+leere Profilfelder und die Feiertage Baden-Württemberg als freie Tage.

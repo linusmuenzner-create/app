@@ -207,7 +207,7 @@
   function dayStrip() {
     const m = mondayOf(cal.ref);
     const days = gridDays();
-    return `<div class="cal-strip" role="tablist" aria-label="Woche">${Array.from({ length: 7 }, (_, i) => { const d = addDays(m, i); const n = eventsOn(d).length;
+    return `<div class="cal-strip" role="group" aria-label="Woche">${Array.from({ length: 7 }, (_, i) => { const d = addDays(m, i); const n = eventsOn(d).length;
       return `<button data-goday="${d}" class="${days.includes(d) ? 'on' : ''} ${d === today() ? 'today' : ''}" aria-label="${esc(dayLabel(d))}"><span>${WDS[i]}</span><b>${parseDay(d).getDate()}</b><i class="${n ? 'has' : ''}"></i></button>`; }).join('')}</div>`;
   }
 
@@ -264,7 +264,7 @@
       ${isDay ? '' : `<div class="cal-dh"><span></span>${days.map((d) => `<button class="${d === today() ? 'today' : ''}" data-goday="${d}" aria-label="${esc(dayLabel(d))}"><span>${WDS[(parseDay(d).getDay() + 6) % 7]}</span><b>${parseDay(d).getDate()}</b></button>`).join('')}</div>`}
       ${allday.some((x) => x) || days.some(fb) ? `<div class="cal-ad"><span class="small muted">ganzt.</span>${days.map((d, i) => `<div>${fb(d) ? `<span class="fbtag">${esc(fb(d))}</span>` : ''}${allday[i]}</div>`).join('')}</div>` : ''}
       <button class="cal-more-h" id="calEarly" type="button">${ico('up', 'sm')}${cal.early ? 'Frühe Stunden ausblenden' : `Frühere Stunden${before ? ` · ${before} Termin${before === 1 ? '' : 'e'}` : ''}`}</button>
-      <div class="cal-scroll"><div class="cal-grid" style="height:${(h1 - h0) * HOUR}px">
+      <div class="cal-scroll" tabindex="0" aria-label="Tagesansicht, scrollbar"><div class="cal-grid" style="height:${(h1 - h0) * HOUR}px">
         ${hours}
         ${days.map((d) => `<div class="cal-col ${d === today() ? 'today' : ''} ${d < today() ? 'past' : ''}" data-day="${d}">${lanes(timedOn(d)).map((it) => evBox(it, d)).join('')}</div>`).join('')}
         ${showNow ? `<div class="nowline" id="nowLine" style="top:${topOf(nowM)}px;--ci:${days.indexOf(today())}"><i></i></div>` : ''}

@@ -1,5 +1,11 @@
 # Apple Health → dirks3n mit der Kurzbefehle-App (kostenlos)
 
+> **Neu ab Update 13:** Den Token erzeugst du jetzt in der App unter **Einstellungen → Apple-Health-Kurzbefehl** („Token erzeugen“).
+> Er wird nur einmal angezeigt. Kopiere ihn sofort in den Kurzbefehl (Kopfzeile `Authorization`, Wert `Bearer ` + Token).
+> Die App speichert nur einen Fingerabdruck (Hash) davon. Der alte Token aus `config.php` funktioniert weiter.
+> Höchstens 60 Aufrufe pro Stunde, danach antwortet der Server mit 429.
+
+
 Der Kurzbefehl liest deine Gesundheitsdaten aus Apple Health und schickt sie an deinen Server.
 Weil deine Google-Health-App (und ab Dezember Garmin Connect) ihre Daten **nach Apple Health**
 schreibt, kommen darüber **alle Quellen** an.
@@ -14,7 +20,7 @@ schreibt, kommen darüber **alle Quellen** an.
 ## Teil A – Vorbereitung
 
 1. App **Kurzbefehle** öffnen (vorinstalliert; sonst kostenlos im App Store).
-2. In dirks3n → **Profil → iPhone-Kurzbefehl** findest du **URL** und **Token**
+2. In dirks3n → **Einstellungen → Apple-Health-Kurzbefehl** findest du **URL** und erzeugst den **Token**
    („Anzeigen“ → „Kopieren“). Die brauchst du gleich.
 
 ---

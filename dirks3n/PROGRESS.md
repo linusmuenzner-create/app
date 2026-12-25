@@ -1,6 +1,21 @@
-# dirks3n – Fortschritt (Update 12+13: neues Design, danach Garmin und Lern-Tab)
+# dirks3n – Fortschritt (Update 12+13: neues Design, Garmin, Körper, Lern-Tab)
 
-Stand: Fr, 25.12.2026. Entscheidungen: `ENTSCHEIDUNGEN.md`. Designsystem: `docs/design-system.md`.
+Stand: Fr, 25.12.2026, Version 35, Schema 16. Anleitung: `docs/UPDATE13.md`. Entscheidungen: `ENTSCHEIDUNGEN.md`. Designsystem: `docs/design-system.md`.
+
+## Update 13: Etappen
+| Etappe | Inhalt | Status |
+| --- | --- | --- |
+| E0 | Bestandsaufnahme, Sicherung, ENTSCHEIDUNGEN.md, Migrationsplan | fertig |
+| E1 | Garmin A0: Einstellungen, verschlüsselter Schlüssel, API-Beschreibung, Entdeckungslauf, Mock-Tests | fertig |
+| E2 | Lern-Datenmodell, Phasenplan, freie Tage BW, Obergrenze 150 min, Invarianten | fertig |
+| E3 | Import aus dem Claude-Chat (Prüfung, Vorschau, Ersetzen/Ergänzen, mehrteilig, Rückgängig, Fehlerbericht) | fertig |
+| E4/E5 | Fragenpool, Wiederholung, 20-min-Test, Sonntagstest, Karten-Modi, Wissen/Zielnähe, Lern-Oberfläche | fertig |
+| E6 | Garmin-Abruf, FIT/CSV-Import, Kurzbefehl-Token, Tageskennzahlen, Bereitschaft, Fitness-Alter, KI-Freigabe | fertig |
+| E7 | Navigation (4 Tabs + Mehr), Körper, Heute max. 6 Karten, Einstellungs-Seiten, Tippflächen | fertig |
+| E8 | Tests (Migration, Sicherheit, 342 Bildschirme, axe), Bericht, Anleitungen, ZIP | fertig |
+
+Tests: Selbsttest 215/215 (festes Datum), Migration 10/10, Sicherheit 30/30, Garmin 32/32, Körper 50/50, Import 30/30, Fragenpool 11/11, Phasen 16/16, Plan-Stabilität 31/31, Parser 101/101, Bildschirme 342/342.
+Offen: siehe `docs/GRENZEN-UPDATE13.md` (Garmin mit echtem Schlüssel prüfen, Inhaltsverzeichnisse der anderen Untertests, Normwerte prüfen).
 
 ## Update 12 (Design): Schritte
 | Schritt | Inhalt | Status |
@@ -9,8 +24,8 @@ Stand: Fr, 25.12.2026. Entscheidungen: `ENTSCHEIDUNGEN.md`. Designsystem: `docs/
 | b | App-Rahmen: Tab-Leiste (iPhone), einklappbare Seitenleiste (ab 700 px), Seitenwechsel-Animation | fertig |
 | c | Heute als Bento-Raster: 18 Karten, an/aus und Reihenfolge („Karten anpassen“), Wasser, Stimmung/Energie, Tageszeile, Serie, Wochenziel, nächster Termin | fertig (Migration 15: Tabelle d3_day_log) |
 | d | Kalender neu (Kopf, Schnelleingabe in Sätzen, Raster 6–22 Uhr, Ziehen mit Rückgängig, Erledigt, Wochentags-Serien, Gedanken ausleeren, Gewohnheiten/Woche in Zahlen/Lernpensum) + „Raus kommt man überall“ | fertig (Zwischen-ZIP) |
-| e | Lernen | als Nächstes |
-| f–j | Training, Statistik/Coach, Einstellungen, iPad, Tests und Bericht | offen |
+| e | Lernen | fertig (in Update 13) |
+| f–j | Training, Statistik/Coach, Einstellungen, iPad, Tests und Bericht | fertig (in Update 13) |
 
 Tests Schritt d: Parser 101/101 Sätze, Kalender-Bedienung 17/17 (iPad) + 5/5 (iPhone, Touch) + Gedrückthalten/Ziehen, Ausgänge 24/24. Selbsttest: 213/213 bei festem Datum 17.12.2026 (ohne festes Datum 207/213; die 6 Tests hängen vom heutigen Datum ab und bekommen in TEIL B ein festes Datum).
 

@@ -521,13 +521,13 @@ a.bcard:active, button.bcard:active, .bcard.tap:active { transform: scale(.985);
 .imres .errs { margin: 6px 0 0; padding-left: 18px; color: var(--c-text); font-size: var(--fs-sm); }
 .imres .warns { margin: 6px 0; padding-left: 18px; color: var(--c-text-2); }
 .imlist a { color: inherit; }
-.tag.offen { opacity: .7; } .tag.importiert, .tag.gruen { background: color-mix(in srgb, var(--c-success) 20%, transparent); } .tag.teilimport, .tag.gelb { background: var(--c-warning-soft); } .tag.fehler, .tag.rot { background: color-mix(in srgb, var(--c-danger) 20%, transparent); }
+.tag.offen { color: var(--c-text-2); } .tag.importiert, .tag.gruen { background: color-mix(in srgb, var(--c-success) 20%, transparent); } .tag.teilimport, .tag.gelb { background: var(--c-warning-soft); } .tag.fehler, .tag.rot { background: color-mix(in srgb, var(--c-danger) 20%, transparent); }
 .steps { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0 0 var(--gap); }
 .steps li { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: var(--r-pill); background: var(--c-card-2); font-size: var(--fs-sm); color: var(--c-text-2); }
 .steps li.ok { background: color-mix(in srgb, var(--c-success) 18%, transparent); color: var(--c-text); }
 .copybox { width: 100%; font: var(--fs-sm)/1.4 var(--font-mono); }
 #imT { width: 100%; margin: 8px 0; }
-.btn.sm { min-height: 36px; padding: 6px 10px; font-size: var(--fs-sm); }
+.btn.sm { min-height: var(--tap); padding: 6px 10px; font-size: var(--fs-sm); }
 
 /* ---------------------------------------------------------------- Körper (Update 13) */
 .ready-row { display: flex; align-items: center; gap: 16px; }
@@ -552,3 +552,15 @@ a.bcard:active, button.bcard:active, .bcard.tap:active { transform: scale(.985);
 .banner .btn.sm { min-height: 44px; }
 .lbl a.lbl-r, .lbl button.lbl-r { display: inline-flex; align-items: center; min-width: 44px; justify-content: flex-end; }
 .toggle-row input[type="checkbox"] { min-width: 24px; min-height: 24px; }
+
+/* Update 13: Kontrast (axe, WCAG AA) – aktive Pillen und Unternavigation im hellen Stil dunkler */
+:root[data-theme="light"] .pill.on, :root[data-theme="light"] .pill[aria-pressed="true"], :root[data-theme="light"] .subnav a.on { color: color-mix(in srgb, var(--accent) 62%, #000); }
+:root[data-theme="dark"] .pill.on, :root[data-theme="dark"] .subnav a.on { color: color-mix(in srgb, var(--accent) 80%, #fff); }
+.kv dd.mono, .mono.small { overflow-wrap: anywhere; word-break: break-all; }
+/* Import-Liste: ganze Zeile als Link-Ziel (vorher 19 px hoch) */
+.imlist li a { display: inline-block; padding-block: 12px; margin-block: -12px; }
+/* Touch-Geräte (iPhone/iPad): alle Symbol- und Ebenen-Knöpfe mindestens 44 px. Mit Maus bleiben sie kompakt. */
+@media (pointer: coarse) {
+  .iconbtn, .layer, .cal-more-h, .quick > button, .segment > button, :root .pill.layer, :root .segment.sm > button { min-width: var(--tap); min-height: var(--tap); }
+  .layer { padding-block: 0; }
+}
