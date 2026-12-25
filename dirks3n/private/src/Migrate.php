@@ -8,9 +8,9 @@ declare(strict_types=1);
  */
 final class Migrate
 {
-    public const LATEST = 14;
+    public const LATEST = 15;
     /** Name der Sicherung vor dem jeweils neuesten Umbau */
-    private const BACKUP_LABEL = [7 => 'vor-lernumbau', 8 => 'vor-lernumbau', 11 => 'vor-lernphase-nw', 12 => 'vor-nw-analyse', 13 => 'vor-wochenpensum', 14 => 'vor-stabiler-plan'];
+    private const BACKUP_LABEL = [7 => 'vor-lernumbau', 8 => 'vor-lernumbau', 11 => 'vor-lernphase-nw', 12 => 'vor-nw-analyse', 13 => 'vor-wochenpensum', 14 => 'vor-stabiler-plan', 15 => 'vor-update12-design'];
     private static bool $checked = false;
 
     public const SQL_NUTRITION = "CREATE TABLE IF NOT EXISTS d3_nutrition (
@@ -281,6 +281,10 @@ final class Migrate
                 Aggregator::resetTableCache();
                 if (NwPlan::imported()) NwPlan::ensureParts();
                 TmsPlan::markDirty('Update 11: stabiler Lernplan mit festen Teilen');
+                break;
+            case 15: // Update 12: Tageswerte für die Startseite (Wasser, Stimmung, Energie, Tageszeile)
+                self::runCreates('update15.sql');
+                Aggregator::resetTableCache();
                 break;
         }
     }

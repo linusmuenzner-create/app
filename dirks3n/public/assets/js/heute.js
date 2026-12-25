@@ -17,26 +17,71 @@
     draw(d);
   }
 
+  // ------------------------------------------------------------------ Update 12: Startseite als Bento-Raster
+  // Jede Karte hat eine feste ID. Reihenfolge und Sichtbarkeit stehen in ui_prefs.cards (Einstellungen → "Karten anpassen").
+  const WDS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  const wdShort = (day, back) => WDS[new Date(addDays(day, -back) + 'T12:00:00').getDay()];
+  const lbl = (icon, text, right = '') => `<div class="lbl"><span class="ib">${ico(icon)}</span>${esc(text)}${right}</div>`;
+  const num = (v, dec = 0) => (v == null ? '–' : `<span data-count="${v}" data-dec="${dec}">${fmt(v, dec)}</span>`);
+  const wrap = (id, cls, html) => (html ? `<div class="bwrap ${cls}" data-card="${id}">${html}</div>` : '');
+  /** 7 Tagesbalken (heute rechts), Skala = größter Wert oder Mindestskala */
+  function weekBars(vals, day, minScale) {
+    const max = Math.max(minScale, ...vals.filter((v) => v != null));
+    return `<div class="wbars" aria-hidden="true">${vals.map((v, i) => `<div class="wb ${i === 6 ? 'today' : ''} ${v == null ? 'none' : ''}"><i><b data-v="${v == null ? 0 : (v / max).toFixed(3)}"></b></i><span>${wdShort(day, 6 - i)}</span></div>`).join('')}</div>`;
+  }
+
+  const CARDS = [
+    { id: 'readiness', name: 'Bereitschaft', on: true },
+    { id: 'training', name: 'Training heute', on: true },
+    { id: 'learn', name: 'Lernen heute', on: true },
+    { id: 'sleep', name: 'Schlaf', on: true },
+    { id: 'move', name: 'Bewegung', on: true },
+    { id: 'water', name: 'Wasser', on: true },
+    { id: 'streak', name: 'Serie', on: true },
+    { id: 'mood', name: 'Stimmung und Energie', on: true },
+    { id: 'habits', name: 'Gewohnheiten', on: true },
+    { id: 'learnweek', name: 'Wochenziel Lernen', on: true },
+    { id: 'next', name: 'Nächster Termin', on: true },
+    { id: 'line', name: 'Eine Zeile am Tag', on: false },
+    { id: 'yoga', name: 'Yoga und Mobility', on: true },
+    { id: 'nutri', name: 'Ernährung', on: true },
+    { id: 'goals', name: 'Ziele', on: true },
+    { id: 'workouts', name: 'Trainings des Tages', on: true },
+    { id: 'values', name: 'Weitere Werte', on: true },
+    { id: 'hr', name: 'Puls-Verlauf', on: true },
+  ];
+  /** Gespeicherte Reihenfolge + neue Karten (die es beim Speichern noch nicht gab) hinten anhängen */
+  function cardOrder() {
+    const saved = ((state.ui && state.ui.cards) || []).filter((c) => CARDS.some((k) => k.id === c.id));
+    const out = saved.map((c) => ({ ...CARDS.find((k) => k.id === c.id), on: !!c.on }));
+    CARDS.forEach((k) => { if (!out.some((c) => c.id === k.id)) out.push({ ...k }); });
+    return out;
+  }
+
   function draw(d) {
     D.destroyCharts();
     state.unread = d.unread || 0;
     if (!state.day) state.day = d.day;
-    const c = C();
-    const r = d.readiness;
-    const st = statusOf(r.score);
-    const v = d.values || {};
-    const f = r.facts || {};
     const isToday = d.is_today;
-    const sp = d.spark || {};
-    const circ = 2 * Math.PI * 62;
-    const pct = r.score == null ? 0 : r.score / 100;
-    const comp = r.components || {};
-    const meter = (label, key) => comp[key] == null ? '' :
-      `<div class="meter"><div class="lbl"><span>${label}</span><b>${Math.round(comp[key])}</b></div><div class="bar"><i style="width:${Math.round(comp[key])}%"></i></div></div>`;
     const g = d.google || {};
-    const dayLink = `#/tag/${d.day}`;
+    const pt = d.study && d.study.pt;
+
+    const banners = [
+      g.reauth ? `<div class="banner">${ico('warn')}<div class="grow">Die Fitbit-Verbindung ist abgelaufen. Bis dahin nutzt dirks3n Apple Health.</div><a class="btn primary" href="google-connect.php">Neu verbinden</a></div>` : '',
+      d.football_setup ? `<div class="banner info">${ico('ball')}<div class="grow"><b>Spielst du Fußball?</b><br><span class="small secondary">Trainingstage und Spieltag eintragen – dann plant dirks3n drumherum.</span></div><button class="btn sm primary" id="fbSetup">Eintragen</button></div>` : '',
+      d.week_planning ? `<a class="banner lime" href="#/wochenplanung">${ico('calendar')}<div class="grow"><b>Sonntag: Woche planen</b><br><span class="small">Termine eingeben, Lernstunden festlegen – dirks3n plant Lernen, Training und Yoga drumherum.</span></div>${ico('next', 'sm')}</a>` : '',
+      ...(d.pending_changes || []).map((ch) => changeCard(ch, { compact: true })),
+      plannerCard(d),
+      isToday && pt && pt.available && !pt.done_id ? (pt.open_id
+        ? `<a class="banner" href="#/einstufung">${ico('play')}<div class="grow"><b>Einstufungstest läuft</b><br><span class="small secondary">Weitermachen – die Zeit läuft.</span></div>${ico('next', 'sm')}</a>`
+        : `<a class="banner" href="#/einstufung">${ico('flag')}<div class="grow"><b>Einstufungstest (90 min)</b><br><span class="small secondary">Danach richtet sich dein Lernplan.</span></div>${ico('next', 'sm')}</a>`) : '',
+    ].join('');
+
+    const R = renderers(d);
+    const cards = cardOrder().filter((c) => c.on).map((c) => R[c.id] ? R[c.id]() : '').join('');
 
     $app.innerHTML = `
+      <div class="aurora" aria-hidden="true"><i></i><i></i></div>
       ${topbar()}
       <div id="ptr" class="ptr"></div>
       <header class="header fade-in">
@@ -50,77 +95,21 @@
         </div>
       </header>
       ${isToday ? `<div class="updated"><span>${d.last_updated ? 'Aktualisiert ' + esc(relTime(d.last_updated)) : 'Noch keine Daten'}</span><button id="refreshBtn" type="button">${ico('refresh', 'sm')}Jetzt aktualisieren</button></div>` : ''}
-
-      ${g.reauth ? `<div class="banner">${ico('warn')}<div class="grow">Die Fitbit-Verbindung ist abgelaufen. Bis dahin nutzt dirks3n Apple Health.</div><a class="btn primary" href="google-connect.php">Neu verbinden</a></div>` : ''}
-      ${d.football_setup ? `<div class="banner info">${ico('ball')}<div class="grow"><b>Spielst du Fußball?</b><br><span class="small secondary">Trainingstage und Spieltag eintragen – dann plant dirks3n drumherum.</span></div><button class="btn sm primary" id="fbSetup">Eintragen</button></div>` : ''}
-      ${d.week_planning ? `<a class="banner lime" href="#/wochenplanung">${ico('calendar')}<div class="grow"><b>Sonntag: Woche planen</b><br><span class="small">Termine eingeben, Lernstunden festlegen – dirks3n plant Lernen, Training & Yoga drumherum.</span></div>${ico('next', 'sm')}</a>` : ''}
-      ${(d.pending_changes || []).map((ch) => changeCard(ch, { compact: true })).join('')}
-
-      <section class="card hero fade-in" style="--glow:${st.glow}">
-        <div class="card-head"><div class="card-title">${ico('gauge', 'sm')}Bereitschaft</div><span class="status ${st.cls}">${ico(st.icon, 'sm')}${esc(r.label)}</span></div>
-        <div class="readiness">
-          <div class="ring" role="img" aria-label="Bereitschaft ${r.score ?? 'unbekannt'} von 100">
-            <svg viewBox="0 0 148 148">
-              <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${st.grad[0]}"/><stop offset="1" stop-color="${st.grad[1]}"/></linearGradient></defs>
-              <circle class="track" cx="74" cy="74" r="62" fill="none" stroke-width="11"/>
-              <circle class="value" cx="74" cy="74" r="62" fill="none" stroke-width="11" stroke="url(#rg)" stroke-dasharray="${circ}" stroke-dashoffset="${circ}" data-target="${circ * (1 - pct)}"/>
-            </svg>
-            <div class="center"><div><div class="score">${r.score ?? '–'}</div><div class="of">von 100</div></div></div>
-          </div>
-          <div>
-            <div class="meters">${meter('HRV', 'hrv')}${meter('Schlaf', 'sleep')}${meter('Ruhepuls', 'rhr')}${meter('Belastung', 'load')}</div>
-            ${r.score == null ? '<p class="small muted" style="margin:10px 0 0">Noch keine Schlaf- oder HRV-Daten.</p>' : ''}
-            ${d.football && d.football.phase ? `<p class="small secondary" style="margin:10px 0 0">${ico('ball', 'sm')} ${esc(footballText(d.football))}</p>` : ''}
-          </div>
+      ${banners ? `<div class="h-banners">${banners}</div>` : ''}
+      <div class="bento-wrap"><div class="bento stg" id="bento">${cards}</div></div>
+      <div class="h-foot">
+        <button class="pill ghost" id="cardsEdit" type="button">${ico('sliders', 'sm')}Karten anpassen</button>
+        <div class="footer-info">
+          ${g.connected ? `<span class="dot"></span>Fitbit: ${d.sync.google ? esc(relTime(d.sync.google.received_at)) : 'noch nie'}<br>` : ''}
+          ${d.lyfta && d.lyfta.configured ? `Lyfta: ${d.sync.lyfta ? esc(relTime(d.sync.lyfta)) : 'noch nie'} · ` : ''}Apple Health: ${d.sync.health ? esc(relTime(d.sync.health.received_at)) : 'noch nie'}
         </div>
-      </section>
-
-      ${d.done_today && d.done_today.rating ? doneCard(d) : decisionCard(d)}
-      ${plannerCard(d)}
-      ${studyCard(d)}
-      <div id="habitsBox"></div>
-      ${yogaCard(d)}
-      ${d.nutrition && D.nutritionCard ? D.nutritionCard(d.nutrition) : ''}
-
-      ${d.goals && d.goals.length ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('target', 'sm')}Deine Ziele</div><a class="linkbtn" href="#/ziele" style="padding:0">Ändern</a></div>${goalList(d.goals)}</section>`
-        : (isToday ? `<a class="banner lime" href="#/ziele">${ico('target')}<div class="grow"><b>Ziele festlegen</b> – damit plant dirks3n gezielt für dich.</div>${ico('next', 'sm')}</a>` : '')}
-
-      <div class="section-title">Werte <a class="linkbtn" href="${dayLink}">Details ${ico('next', 'sm')}</a></div>
-      <div class="tiles fade-in">
-        ${tile('Schlaf', 'moon', v.sleep_min != null ? hm(v.sleep_min) : '–', 'h', v.sleep_min != null ? `Tief ${fmt(v.sleep_deep_min)} · REM ${fmt(v.sleep_rem_min)} min` : 'keine Daten', sp.sleep_min, c.s3, dayLink)}
-        ${tile('HRV', 'wave', fmt(v.hrv), 'ms', f.hrv && f.hrv.baseline7 ? `${signed(f.hrv.change_pct)} % zum 7-T-Schnitt` : '', sp.hrv, c.s2, dayLink)}
-        ${tile('Ruhepuls', 'heart', fmt(v.resting_hr), 'bpm', f.resting_hr && f.resting_hr.baseline7 ? `${signed(f.resting_hr.diff_bpm, 1)} zum 7-T-Schnitt` : '', sp.resting_hr, c.s4, dayLink)}
-        ${tile('Schritte', 'steps', fmt(v.steps), '', isToday && d.yesterday.steps != null ? `gestern ${fmt(d.yesterday.steps)}` : '', sp.steps, c.s1, dayLink)}
-        ${tile('Aktiv', 'flame', fmt(v.active_kcal), 'kcal', v.basal_kcal != null ? `gesamt ${fmt((v.active_kcal || 0) + v.basal_kcal)} kcal` : '', sp.active_kcal, c.s4, dayLink)}
-        ${v.hr_avg != null ? tile('Puls Ø', 'pulse', fmt(v.hr_avg), 'bpm', `${fmt(v.hr_min)}–${fmt(v.hr_max)} bpm`, sp.hr_avg, c.s1, dayLink) : tile('Gewicht', 'scale', fmt(v.weight, 1), 'kg', v.body_fat != null ? `Körperfett ${fmt(v.body_fat, 1)} %` : '', sp.weight, c.s1)}
-        ${v.spo2 != null ? tile('SpO₂', 'drop', fmt(v.spo2, 1), '%', 'Sauerstoff im Schlaf', sp.spo2, c.s3, dayLink) : ''}
-        ${v.resp_rate != null ? tile('Atemfrequenz', 'lungs', fmt(v.resp_rate, 1), '/min', 'im Schlaf', sp.resp_rate, c.s2, dayLink) : ''}
-        ${v.skin_temp != null ? tile('Hauttemp.', 'thermo', signed(v.skin_temp, 1), '°C', 'zur persönlichen Basis', sp.skin_temp, c.s4, dayLink) : ''}
-      </div>
-
-      ${d.hr_intraday && d.hr_intraday.length ? `<a class="card fade-in" href="${dayLink}" style="display:block;color:inherit;font-weight:inherit">
-        <div class="card-head"><div class="card-title">${ico('pulse', 'sm')}Puls ${isToday ? 'heute' : ''}</div><span class="tag">Fitbit · antippen für Minuten</span></div>
-        <div class="chart-box" style="height:150px"><canvas id="ch-hr" role="img" aria-label="Herzfrequenz-Verlauf"></canvas></div>
-      </a>` : ''}
-
-      ${d.workouts.length ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('timer', 'sm')}Trainings ${isToday ? 'heute' : ''}</div></div><ul class="list">
-        ${d.workouts.map((w) => `<li class="tap" data-href="#/training/w/${w.id}"><span class="badge-ico">${ico(TYPE_ICON[w.type] || 'pulse', 'sm')}</span><span class="grow">${esc(w.activity)}<div class="small muted">${esc(w.start)} Uhr${w.avg_hr ? ' · Ø ' + fmt(w.avg_hr) + ' bpm' : ''}${w.distance_km ? ' · ' + fmt(w.distance_km, 1) + ' km' : ''} · ${esc(w.sources.map(srcLabel).join(' + '))}</div></span><span class="secondary num">${fmt(w.duration_min)} min</span>${scoreBadge(w.score)}${ico('next', 'sm chev')}</li>`).join('')}
-      </ul>${isToday && d.workouts.some((w) => w.rpe == null && ['strength', 'run', 'hiit', 'cardio', 'yoga'].includes(w.type)) ? `<p class="small secondary" style="margin:10px 0 0">${ico('trophy', 'sm')} Training antippen → Bewertung ansehen und sagen, wie anstrengend es war.</p>` : ''}</section>` : ''}
-
-      <section class="card fade-in">
-        <div class="card-head"><div class="card-title">${ico('calendar', 'sm')}Termine</div><a class="linkbtn" href="#/kalender" style="padding:0">Kalender ${ico('next', 'sm')}</a></div>
-        ${d.events.length ? `<ul class="list">${d.events.map((e) => `<li class="cat-${esc(e.category)}"><span class="catbar"></span><span class="time">${e.all_day ? 'ganztägig' : esc(e.start) + '–' + esc(e.end)}</span><span class="grow">${esc(e.title)}${e.location ? `<div class="small muted">${esc(e.location)}</div>` : ''}</span></li>`).join('')}</ul>`
-          : '<p class="muted small" style="margin:0">Keine Termine. Im Kalender eintragen oder dem Coach sagen.</p>'}
-      </section>
-
-      <div class="footer-info">
-        ${g.connected ? `<span class="dot"></span>Fitbit: ${d.sync.google ? esc(relTime(d.sync.google.received_at)) : 'noch nie'}<br>` : ''}
-        ${d.lyfta && d.lyfta.configured ? `Lyfta: ${d.sync.lyfta ? esc(relTime(d.sync.lyfta)) : 'noch nie'} · ` : ''}Apple Health: ${d.sync.health ? esc(relTime(d.sync.health.received_at)) : 'noch nie'}
       </div>`;
 
+    $app.querySelectorAll('#bento > *').forEach((el, i) => el.style.setProperty('--i', Math.min(i, 12)));
     requestAnimationFrame(() => { const ring = $app.querySelector('.ring .value'); if (ring) ring.style.strokeDashoffset = ring.dataset.target; });
     document.getElementById('prevDay').onclick = () => { state.day = addDays(d.day, -1); renderToday(); };
     document.getElementById('nextDay').onclick = () => { if (!isToday) { state.day = addDays(d.day, 1); renderToday(); } };
+    document.getElementById('cardsEdit').onclick = () => cardsSheet(d);
     $app.querySelectorAll('[data-href]').forEach((el) => el.addEventListener('click', () => { location.hash = el.dataset.href; }));
     const btn = document.getElementById('decideBtn');
     if (btn) btn.onclick = () => decide(d, btn);
@@ -145,9 +134,318 @@
     if (isToday) state.onRefresh = () => refresh(null);
     bindChanges($app, renderToday);
     D.bindSwaps($app, renderToday);
-    if (d.nutrition && D.bindNutrition) D.bindNutrition($app, d.nutrition, () => renderToday());
-    if (D.habitList) D.habitList(document.getElementById('habitsBox'), d.habits, d.day, (h) => { d.habits = h; });
-    if (d.hr_intraday && d.hr_intraday.length) drawIntraday(d.hr_intraday);
+    if (d.nutrition && D.bindNutrition && $app.querySelector('[data-card="nutri"]')) D.bindNutrition($app, d.nutrition, () => renderToday());
+    const hb = document.getElementById('habitsBox');
+    if (hb && D.habitList) D.habitList(hb, d.habits, d.day, (h) => { d.habits = h; });
+    bindWater(d);
+    bindMood(d);
+    bindLine(d);
+    if (d.hr_intraday && d.hr_intraday.length && document.getElementById('ch-hr')) drawIntraday(d.hr_intraday);
+  }
+
+  /** Die einzelnen Karten. Leerer String = Karte entfällt an diesem Tag (z. B. keine Trainings). */
+  function renderers(d) {
+    const c = C();
+    const r = d.readiness;
+    const st = statusOf(r.score);
+    const v = d.values || {};
+    const f = r.facts || {};
+    const isToday = d.is_today;
+    const sp = d.spark || {};
+    const dayLink = `#/tag/${d.day}`;
+    const log = d.day_log || {};
+    return {
+      readiness() {
+        const circ = 2 * Math.PI * 62;
+        const pct = r.score == null ? 0 : r.score / 100;
+        const comp = r.components || {};
+        const meter = (label, key) => comp[key] == null ? '' :
+          `<div class="meter"><div class="lbl"><span>${label}</span><b>${Math.round(comp[key])}</b></div><div class="bar"><i style="width:${Math.round(comp[key])}%"></i></div></div>`;
+        return wrap('readiness', 'b-w', `<section class="card hero" style="--glow:${st.glow}" data-area="stats">
+          <div class="card-head"><div class="card-title">${ico('gauge', 'sm')}Bereitschaft</div><span class="status ${st.cls}">${ico(st.icon, 'sm')}${esc(r.label)}</span></div>
+          <div class="readiness">
+            <div class="ring" role="img" aria-label="Bereitschaft ${r.score ?? 'unbekannt'} von 100">
+              <svg viewBox="0 0 148 148">
+                <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${st.grad[0]}"/><stop offset="1" stop-color="${st.grad[1]}"/></linearGradient></defs>
+                <circle class="track" cx="74" cy="74" r="62" fill="none" stroke-width="11"/>
+                <circle class="value" cx="74" cy="74" r="62" fill="none" stroke-width="11" stroke="url(#rg)" stroke-dasharray="${circ}" stroke-dashoffset="${circ}" data-target="${circ * (1 - pct)}"/>
+              </svg>
+              <div class="center"><div><div class="score">${r.score == null ? '–' : num(r.score)}</div><div class="of">von 100</div></div></div>
+            </div>
+            <div>
+              <div class="meters">${meter('HRV', 'hrv')}${meter('Schlaf', 'sleep')}${meter('Ruhepuls', 'rhr')}${meter('Belastung', 'load')}</div>
+              ${r.score == null ? '<p class="small muted" style="margin:10px 0 0">Noch keine Schlaf- oder HRV-Daten.</p>' : ''}
+              ${d.football && d.football.phase ? `<p class="small secondary" style="margin:10px 0 0">${ico('ball', 'sm')} ${esc(footballText(d.football))}</p>` : ''}
+            </div>
+          </div>
+        </section>`);
+      },
+      training() {
+        return `<div class="bwrap b-w" data-card="training" data-area="train">${d.done_today && d.done_today.rating ? doneCard(d) : decisionCard(d)}</div>`;
+      },
+      learn() {
+        const ss = ((d.study && d.study.sessions) || []).filter((s) => s.kind !== 'pause' && s.status !== 'verpasst');
+        if (!isToday) return '';
+        const done = ss.filter((s) => s.status !== 'geplant').length;
+        const p = ss.length ? done / ss.length : 0;
+        return `<section class="bcard b-w" data-card="learn" data-area="learn">
+          ${lbl('book', 'Lernen heute', `<a class="lbl-r" href="#/lernen">Öffnen</a>`)}
+          ${ss.length ? `<div class="row" style="gap:16px;align-items:center">
+              <div class="pring ${p >= 1 ? 'done' : ''}" style="--size:76px" data-p="${p.toFixed(3)}" role="img" aria-label="${done} von ${ss.length} Lernblöcken erledigt">
+                <svg viewBox="0 0 36 36"><circle class="tr" cx="18" cy="18" r="15.9" pathLength="100" style="--sw:3.2"/><circle class="fg" cx="18" cy="18" r="15.9" pathLength="100" style="--sw:3.2"/></svg>
+                <span class="c">${done}<small>von ${ss.length}</small></span></div>
+              <div class="grow">${ss.slice(0, 3).map((s) => D.sessRow ? D.sessRow(s) : '').join('')}${ss.length > 3 ? `<a class="small" href="#/lernen">+${ss.length - 3} weitere</a>` : ''}</div>
+            </div>`
+            : `<p class="bsub" style="margin:0">Heute ist kein Lernblock geplant.</p><div class="bc-foot"><a class="pill" href="#/lernen">${ico('book', 'sm')}Zum Lernplan</a></div>`}
+        </section>`;
+      },
+      sleep() {
+        const m = v.sleep_min;
+        const vals = sp.sleep_min || [];
+        return `<a class="bcard" data-card="sleep" data-area="sleep" href="${dayLink}" aria-label="Schlaf, Details">
+          ${lbl('moon', 'Schlaf')}
+          <div class="bignum">${m != null ? `${Math.floor(m / 60)}<span class="unit">h</span>${String(Math.round(m % 60)).padStart(2, '0')}<span class="unit">min</span>` : '–'}</div>
+          <div class="bsub">${m != null ? `Tief ${fmt(v.sleep_deep_min)} · REM ${fmt(v.sleep_rem_min)} min` : 'Keine Schlafdaten'}</div>
+          ${vals.some((x) => x != null) ? weekBars(vals, d.day, 480) : ''}
+        </a>`;
+      },
+      move() {
+        const vals = sp.steps || [];
+        return `<a class="bcard" data-card="move" data-area="nutri" href="${dayLink}" aria-label="Bewegung, Details">
+          ${lbl('steps', 'Bewegung')}
+          <div class="bignum">${num(v.steps)}<span class="unit">Schritte</span></div>
+          <div class="bsub">${v.active_kcal != null ? `aktiv ${fmt(v.active_kcal)} kcal` : (isToday && d.yesterday.steps != null ? `gestern ${fmt(d.yesterday.steps)}` : 'Keine Daten')}</div>
+          ${vals.some((x) => x != null) ? weekBars(vals, d.day, 6000) : ''}
+        </a>`;
+      },
+      water() {
+        if (!log.available) return '';
+        const ml = log.water_ml || 0;
+        const goal = log.water_goal_ml;
+        return `<section class="bcard" data-card="water" data-area="cal" id="waterCard">
+          ${lbl('water', 'Wasser', `<button class="lbl-r" id="waterGoal" type="button" aria-label="Wasserziel ändern">Ziel ${fmt(goal / 1000, goal % 1000 ? 2 : 0)} l</button>`)}
+          <div class="bignum"><span id="waterL" data-count="${ml / 1000}" data-dec="2">${fmt(ml / 1000, 2)}</span><span class="unit">l</span></div>
+          <div class="pbar2" id="waterBar" data-p="${Math.min(1, ml / goal).toFixed(3)}"><i></i></div>
+          ${isToday || d.day < (D.today ? D.today() : d.day) ? `<div class="bc-foot water-ctl">
+            <button class="pill" id="waterMinus" type="button" aria-label="Ein Glas weniger" ${ml <= 0 ? 'disabled' : ''}>${ico('minus', 'sm')}</button>
+            <button class="pill on grow" id="waterPlus" type="button" aria-label="Ein Glas (250 ml) dazu">${ico('plus', 'sm')}Glas</button>
+          </div>` : ''}
+        </section>`;
+      },
+      streak() {
+        const ys = (d.yoga && d.yoga.streak) || {};
+        const hs = ((d.habits && d.habits.items) || []).map((h) => ({ name: h.name, n: h.streak || 0 })).sort((a, b) => b.n - a.n)[0];
+        const rows = [];
+        if (ys.current) rows.push({ name: 'Yoga', n: ys.current });
+        if (hs && hs.n > 1) rows.push({ name: hs.name, n: hs.n });
+        rows.sort((a, b) => b.n - a.n);
+        const top = rows[0];
+        return `<section class="bcard ${top ? '' : 'is-empty'}" data-card="streak" data-area="habits">
+          ${lbl('flame', 'Serie')}
+          <div class="bignum">${top ? num(top.n) : '0'}<span class="unit">${top && top.n === 1 ? 'Tag' : 'Tage'}</span></div>
+          <div class="bsub">${top ? esc(top.name) + ' in Folge' + (rows[1] ? ` · ${esc(rows[1].name)} ${rows[1].n}` : '') : 'Heute starten: Yoga oder eine Gewohnheit abhaken.'}</div>
+        </section>`;
+      },
+      mood() {
+        if (!log.available) return '';
+        const row = (key, label, words) => `<div class="mood-row"><div class="bsub">${label}</div><div class="seltiles" role="group" aria-label="${label}">
+          ${words.map((w, i) => `<button type="button" class="seltile" data-${key}="${i + 1}" aria-pressed="${log[key] === i + 1}" aria-label="${label}: ${w}"><b>${i + 1}</b><small>${w}</small></button>`).join('')}</div></div>`;
+        return `<section class="bcard b-w" data-card="mood" data-area="coach" id="moodCard">
+          ${lbl('smile', 'Stimmung und Energie', '<span class="lbl-r">nur für dich</span>')}
+          ${row('mood', 'Stimmung', ['mies', 'mäßig', 'okay', 'gut', 'super'])}
+          ${row('energy', 'Energie', ['leer', 'müde', 'okay', 'wach', 'voll'])}
+        </section>`;
+      },
+      habits() {
+        return `<div class="bwrap b-w" data-card="habits" data-area="habits" id="habitsBox"></div>`;
+      },
+      learnweek() {
+        const lw = d.learn_week;
+        if (!lw) return '';
+        const p = lw.planned ? lw.done / lw.planned : 0;
+        const h = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+        return `<a class="bcard ${lw.planned ? '' : 'is-empty'}" data-card="learnweek" data-area="learn" href="#/lernen" aria-label="Wochenziel Lernen">
+          ${lbl('target', 'Wochenziel')}
+          ${lw.planned ? `<div class="bignum">${h(lw.done)}<span class="unit">von ${h(lw.planned)} h</span></div>
+            <div class="pbar2" data-p="${Math.min(1, p).toFixed(3)}"><i></i></div>
+            <div class="dots" aria-hidden="true">${lw.days.map((x) => `<i class="${x.planned && x.done >= x.planned ? 'f' : ''}"></i>`).join('')}</div>`
+            : `<div class="bignum">0<span class="unit">h geplant</span></div><div class="bsub">Am Sonntag legst du dein Wochenpensum fest.</div>`}
+        </a>`;
+      },
+      next() {
+        const now = new Date().toTimeString().slice(0, 5);
+        const ev = d.events || [];
+        const timed = ev.filter((e) => !e.all_day && (!isToday || e.end > now));
+        const nx = timed[0];
+        const allDay = ev.filter((e) => e.all_day);
+        let when = '';
+        if (nx && isToday) {
+          const [hh, mm] = nx.start.split(':').map(Number);
+          const diff = hh * 60 + mm - (new Date().getHours() * 60 + new Date().getMinutes());
+          when = diff <= 0 ? 'läuft gerade' : diff < 60 ? `in ${diff} min` : `um ${nx.start} Uhr`;
+        }
+        return `<a class="bcard ${nx || allDay.length ? '' : 'is-empty'}" data-card="next" data-area="cal" href="#/kalender" aria-label="Termine im Kalender">
+          ${lbl('calendar', isToday ? 'Nächster Termin' : 'Termine')}
+          ${nx ? `<div class="next-t">${esc(nx.title)}</div><div class="bsub">${esc(nx.start)}–${esc(nx.end)}${when ? ' · ' + when : ''}${nx.location ? ' · ' + esc(nx.location) : ''}</div>`
+            : allDay.length ? `<div class="next-t">${esc(allDay[0].title)}</div><div class="bsub">ganztägig</div>`
+            : `<div class="next-t muted">${isToday ? 'Heute nichts mehr' : 'Keine Termine'}</div><div class="bsub">Im Kalender eintragen oder dem Coach sagen.</div>`}
+          ${timed.length > 1 ? `<div class="bc-foot"><span class="chip2">+${timed.length - 1} weitere</span></div>` : ''}
+        </a>`;
+      },
+      line() {
+        if (!log.available) return '';
+        return `<section class="bcard b-w" data-card="line" data-area="coach">
+          ${lbl('edit', 'Eine Zeile am Tag', '<span class="lbl-r">nur für dich</span>')}
+          <input id="dayLine" type="text" maxlength="280" placeholder="Ein Satz zu heute …" value="${esc(log.line || '')}" aria-label="Eine Zeile zu diesem Tag" enterkeyhint="done">
+        </section>`;
+      },
+      yoga() {
+        return isToday ? `<div class="bwrap b-w" data-card="yoga" data-area="yoga">${yogaCard(d)}</div>` : '';
+      },
+      nutri() {
+        return d.nutrition && D.nutritionCard ? wrap('nutri', 'b-w', D.nutritionCard(d.nutrition)) : '';
+      },
+      goals() {
+        return d.goals && d.goals.length
+          ? wrap('goals', 'b-w', `<section class="card"><div class="card-head"><div class="card-title">${ico('target', 'sm')}Deine Ziele</div><a class="linkbtn" href="#/ziele" style="padding:0">Ändern</a></div>${goalList(d.goals)}</section>`)
+          : (isToday ? wrap('goals', 'b-w', `<a class="banner lime" href="#/ziele">${ico('target')}<div class="grow"><b>Ziele festlegen</b> – damit plant dirks3n gezielt für dich.</div>${ico('next', 'sm')}</a>`) : '');
+      },
+      workouts() {
+        if (!d.workouts.length) return '';
+        return wrap('workouts', 'b-w', `<section class="card" data-area="train"><div class="card-head"><div class="card-title">${ico('timer', 'sm')}Trainings ${isToday ? 'heute' : ''}</div></div><ul class="list">
+          ${d.workouts.map((w) => `<li class="tap" data-href="#/training/w/${w.id}"><span class="badge-ico">${ico(TYPE_ICON[w.type] || 'pulse', 'sm')}</span><span class="grow">${esc(w.activity)}<div class="small muted">${esc(w.start)} Uhr${w.avg_hr ? ' · Ø ' + fmt(w.avg_hr) + ' bpm' : ''}${w.distance_km ? ' · ' + fmt(w.distance_km, 1) + ' km' : ''} · ${esc(w.sources.map(srcLabel).join(' + '))}</div></span><span class="secondary num">${fmt(w.duration_min)} min</span>${scoreBadge(w.score)}${ico('next', 'sm chev')}</li>`).join('')}
+        </ul>${isToday && d.workouts.some((w) => w.rpe == null && ['strength', 'run', 'hiit', 'cardio', 'yoga'].includes(w.type)) ? `<p class="small secondary" style="margin:10px 0 0">${ico('trophy', 'sm')} Training antippen → Bewertung ansehen und sagen, wie anstrengend es war.</p>` : ''}</section>`);
+      },
+      values() {
+        const tiles = [
+          tile('HRV', 'wave', fmt(v.hrv), 'ms', f.hrv && f.hrv.baseline7 ? `${signed(f.hrv.change_pct)} % zum 7-T-Schnitt` : '', sp.hrv, c.s2, dayLink),
+          tile('Ruhepuls', 'heart', fmt(v.resting_hr), 'bpm', f.resting_hr && f.resting_hr.baseline7 ? `${signed(f.resting_hr.diff_bpm, 1)} zum 7-T-Schnitt` : '', sp.resting_hr, c.s4, dayLink),
+          tile('Aktiv', 'flame', fmt(v.active_kcal), 'kcal', v.basal_kcal != null ? `gesamt ${fmt((v.active_kcal || 0) + v.basal_kcal)} kcal` : '', sp.active_kcal, c.s4, dayLink),
+          v.hr_avg != null ? tile('Puls Ø', 'pulse', fmt(v.hr_avg), 'bpm', `${fmt(v.hr_min)}–${fmt(v.hr_max)} bpm`, sp.hr_avg, c.s1, dayLink) : tile('Gewicht', 'scale', fmt(v.weight, 1), 'kg', v.body_fat != null ? `Körperfett ${fmt(v.body_fat, 1)} %` : '', sp.weight, c.s1),
+          v.spo2 != null ? tile('SpO₂', 'drop', fmt(v.spo2, 1), '%', 'Sauerstoff im Schlaf', sp.spo2, c.s3, dayLink) : '',
+          v.resp_rate != null ? tile('Atemfrequenz', 'lungs', fmt(v.resp_rate, 1), '/min', 'im Schlaf', sp.resp_rate, c.s2, dayLink) : '',
+          v.skin_temp != null ? tile('Hauttemp.', 'thermo', signed(v.skin_temp, 1), '°C', 'zur persönlichen Basis', sp.skin_temp, c.s4, dayLink) : '',
+        ].join('');
+        return `<div class="bwrap b-full" data-card="values"><div class="section-title">Weitere Werte <a class="linkbtn" href="${dayLink}">Details ${ico('next', 'sm')}</a></div><div class="tiles">${tiles}</div></div>`;
+      },
+      hr() {
+        if (!d.hr_intraday || !d.hr_intraday.length) return '';
+        return wrap('hr', 'b-full', `<a class="card" href="${dayLink}" style="display:block;color:inherit;font-weight:inherit">
+          <div class="card-head"><div class="card-title">${ico('pulse', 'sm')}Puls ${isToday ? 'heute' : ''}</div><span class="tag">Fitbit · antippen für Minuten</span></div>
+          <div class="chart-box" style="height:150px"><canvas id="ch-hr" role="img" aria-label="Herzfrequenz-Verlauf"></canvas></div>
+        </a>`);
+      },
+    };
+  }
+
+  // ------------------------------------------------------------------ Wasser: ein Tipp = ein Glas, sofort sichtbar
+  function bindWater(d) {
+    const card = document.getElementById('waterCard');
+    if (!card) return;
+    const log = d.day_log;
+    const show = () => {
+      const ml = log.water_ml || 0;
+      const l = card.querySelector('#waterL');
+      l.dataset.count = ml / 1000;
+      D.countUp(l);
+      const bar = card.querySelector('#waterBar');
+      bar.dataset.p = Math.min(1, ml / log.water_goal_ml).toFixed(3);
+      bar.style.setProperty('--p', bar.dataset.p);
+      const minus = card.querySelector('#waterMinus');
+      if (minus) minus.disabled = ml <= 0;
+    };
+    let queue = Promise.resolve();
+    const change = (delta) => {
+      const before = log.water_ml || 0;
+      log.water_ml = Math.max(0, before + delta);
+      show();
+      if (before < log.water_goal_ml && log.water_ml >= log.water_goal_ml) { D.milestone(card); toast('Wasserziel geschafft'); }
+      queue = queue.then(() => post('day_log', { day: d.day, water_add: delta })).then((r) => { log.water_ml = r.log.water_ml; show(); })
+        .catch((e) => { log.water_ml = before; show(); toast(e.message, 4000); });
+    };
+    const plus = card.querySelector('#waterPlus');
+    const minus = card.querySelector('#waterMinus');
+    if (plus) plus.onclick = () => change(log.glass_ml);
+    if (minus) minus.onclick = () => change(-log.glass_ml);
+    card.querySelector('#waterGoal').onclick = () => {
+      let goal = log.water_goal_ml;
+      D.sheet(`<h2>Wasserziel</h2><p class="small secondary">Wie viel möchtest du am Tag trinken? Ein Glas sind ${log.glass_ml} ml.</p>
+        <div class="row" style="justify-content:center;margin:16px 0"><div class="stepper"><button type="button" id="wgM" aria-label="weniger">${ico('minus')}</button><output id="wgV">${fmt(goal / 1000, 2)} l</output><button type="button" id="wgP" aria-label="mehr">${ico('plus')}</button></div></div>
+        <button class="btn primary block" id="wgS">Speichern</button>`, (el) => {
+        const out = el.querySelector('#wgV');
+        const set = (g) => { goal = Math.max(500, Math.min(6000, g)); out.textContent = fmt(goal / 1000, 2) + ' l'; };
+        el.querySelector('#wgM').onclick = () => set(goal - 250);
+        el.querySelector('#wgP').onclick = () => set(goal + 250);
+        el.querySelector('#wgS').onclick = async () => {
+          try { const r = await post('water_goal', { ml: goal }); log.water_goal_ml = r.log.water_goal_ml; D.closeSheet(); renderToday(); } catch (e) { toast(e.message, 4000); }
+        };
+      });
+    };
+  }
+
+  // ------------------------------------------------------------------ Stimmung / Energie: ein Tipp, nochmal tippen = leeren
+  function bindMood(d) {
+    const card = document.getElementById('moodCard');
+    if (!card) return;
+    const log = d.day_log;
+    card.querySelectorAll('[data-mood],[data-energy]').forEach((b) => b.addEventListener('click', async () => {
+      const key = b.dataset.mood ? 'mood' : 'energy';
+      const val = Number(b.dataset[key]);
+      const before = log[key];
+      const next = before === val ? null : val;
+      log[key] = next;
+      card.querySelectorAll(`[data-${key}]`).forEach((x) => x.setAttribute('aria-pressed', String(Number(x.dataset[key]) === next)));
+      try { await post('day_log', { day: d.day, [key]: next }); }
+      catch (e) { log[key] = before; card.querySelectorAll(`[data-${key}]`).forEach((x) => x.setAttribute('aria-pressed', String(Number(x.dataset[key]) === before))); toast(e.message, 4000); }
+    }));
+  }
+
+  function bindLine(d) {
+    const inp = document.getElementById('dayLine');
+    if (!inp) return;
+    let last = inp.value;
+    const save = async () => {
+      if (inp.value.trim() === last.trim()) return;
+      try { const r = await post('day_log', { day: d.day, line: inp.value }); last = r.log.line || ''; d.day_log.line = last; toast('Gespeichert'); } catch (e) { toast(e.message, 4000); }
+    };
+    inp.addEventListener('blur', save);
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
+  }
+
+  // ------------------------------------------------------------------ Karten anpassen: an/aus und Reihenfolge
+  function cardsSheet(d) {
+    let list = cardOrder();
+    let timer = null;
+    const save = () => {
+      state.ui = { ...(state.ui || {}), cards: list.map((c) => ({ id: c.id, on: c.on })) };
+      clearTimeout(timer);
+      timer = setTimeout(() => post('ui_prefs', { cards: state.ui.cards }).catch(() => toast('Offline – wird beim nächsten Mal gespeichert')), 500);
+    };
+    const paint = (el) => {
+      el.querySelector('#cardList').innerHTML = list.map((c, i) => `<li data-i="${i}">
+        <span class="grow t">${esc(c.name)}</span>
+        <button class="iconbtn" type="button" data-up="${i}" aria-label="${esc(c.name)} nach oben" ${i === 0 ? 'disabled' : ''}>${ico('up', 'sm')}</button>
+        <button class="iconbtn" type="button" data-down="${i}" aria-label="${esc(c.name)} nach unten" ${i === list.length - 1 ? 'disabled' : ''}>${ico('down', 'sm')}</button>
+        <input type="checkbox" class="switch" data-on="${i}" ${c.on ? 'checked' : ''} aria-label="${esc(c.name)} anzeigen">
+      </li>`).join('');
+    };
+    sheet(`<h2>Karten anpassen</h2><p class="small secondary">Was auf „Heute“ zu sehen ist und in welcher Reihenfolge. Gilt auf iPhone und iPad.</p>
+      <ul class="list2 cards-edit" id="cardList"></ul>
+      <div class="row" style="margin-top:12px"><button class="btn" type="button" id="cardsReset">Standard</button><button class="btn primary" type="button" id="cardsDone">Fertig</button></div>`, (el) => {
+      paint(el);
+      el.addEventListener('click', (e) => {
+        const up = e.target.closest('[data-up]'); const dn = e.target.closest('[data-down]');
+        if (!up && !dn) return;
+        const i = Number((up || dn).dataset[up ? 'up' : 'down']);
+        const j = up ? i - 1 : i + 1;
+        [list[i], list[j]] = [list[j], list[i]];
+        paint(el); save();
+        el.querySelector(`[data-${up ? 'up' : 'down'}="${j}"]`)?.focus();
+      });
+      el.addEventListener('change', (e) => { const s = e.target.closest('[data-on]'); if (!s) return; list[Number(s.dataset.on)].on = s.checked; save(); });
+      el.querySelector('#cardsReset').onclick = () => { list = CARDS.map((c) => ({ ...c })); paint(el); save(); };
+      el.querySelector('#cardsDone').onclick = () => D.closeSheet();
+    }, { onClose: () => { if (location.hash.startsWith('#/heute') || location.hash === '' || location.hash === '#/') draw(d); } });
   }
 
   async function refresh(btn) {
@@ -163,7 +461,7 @@
   function decisionCard(d) {
     const dec = d.decision;
     if (!dec) {
-      return `<section class="card fade-in">
+      return `<section class="card">
         <div class="card-head"><div class="card-title">${ico('target', 'sm')}Plan für heute</div></div>
         <div class="plan-title">Noch kein Plan</div>
         <p class="reason" style="margin-top:8px">${d.is_today ? 'Sobald deine Schlafdaten da sind, plant dirks3n automatisch. Oder du lässt jetzt sofort planen.' : 'Für diesen Tag gibt es keinen Plan.'}</p>
@@ -260,30 +558,12 @@
     return `<button class="cal-conflict cal-planner ${p.backlog || p.conflicts ? 'warn' : ''}" id="homePlanner">${ico(p.backlog || p.conflicts ? 'warn' : 'calendar', 'sm')}<span>Planer: ${esc(parts.join(' · '))}</span>${ico('next', 'sm')}</button>`;
   }
 
-  function studyCard(d) {
-    const st = d.study;
-    if (!st || !d.is_today) return '';
-    const pt = st.pt;
-    let out = '';
-    if (pt && pt.available && !pt.done_id) {
-      out += pt.open_id ? `<a class="banner" href="#/einstufung">${ico('play')}<div class="grow"><b>Einstufungstest läuft</b><br><span class="small secondary">Weitermachen – die Zeit läuft.</span></div>${ico('next', 'sm')}</a>`
-        : `<a class="banner" href="#/einstufung">${ico('flag')}<div class="grow"><b>Einstufungstest (90 min)</b><br><span class="small secondary">Bis 14.12. machen – danach richtet sich dein Lernplan danach.</span></div>${ico('next', 'sm')}</a>`;
-    }
-    const ss = (st.sessions || []).filter((s) => s.kind !== 'pause' && s.status !== 'verpasst');
-    if (ss.length) {
-      const open = ss.filter((s) => s.status === 'geplant');
-      out += `<section class="card fade-in" style="--area:var(--c-learn)"><div class="card-head"><div class="card-title">${ico('book', 'sm')}Lernen heute</div><span class="tag">${ss.length - open.length}/${ss.length} erledigt</span></div>
-        ${ss.slice(0, 4).map((s) => D.sessRow ? D.sessRow(s) : '').join('')}${ss.length > 4 ? `<a class="small" href="#/lernen">+${ss.length - 4} weitere</a>` : ''}</section>`;
-    }
-    return out;
-  }
-
   function yogaCard(d) {
     if (!d.is_today) return '';
     const y = (d.yoga && d.yoga.plan) || null;
     const s = (d.yoga && d.yoga.streak) || {};
     const done = s.done_today;
-    return `<a class="card fade-in" href="#/yoga" style="display:flex;gap:14px;align-items:center;color:inherit;font-weight:inherit">
+    return `<a class="card" href="#/yoga" style="display:flex;gap:14px;align-items:center;color:inherit;font-weight:inherit">
       <div class="kind-ico easy">${ico('lotus')}</div>
       <div style="flex:1;min-width:0"><div class="small muted">Yoga & Mobility</div>
         <div style="font-weight:700;font-size:17px">${done ? 'Heute erledigt' : (y ? `${y.minutes} min · ${esc(focusName(y.focus))}` : '30 min · Fußballer-Mix')}</div>

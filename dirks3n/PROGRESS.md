@@ -1,3 +1,20 @@
+# dirks3n – Fortschritt (Update 12+13: neues Design, danach Garmin und Lern-Tab)
+
+Stand: Fr, 25.12.2026. Entscheidungen: `ENTSCHEIDUNGEN.md`. Designsystem: `docs/design-system.md`.
+
+## Update 12 (Design): Schritte
+| Schritt | Inhalt | Status |
+| --- | --- | --- |
+| a | Farben/Schriften/Abstände (tokens.css), Lucide-Symbole, Bausteine, Seite /styleguide | fertig |
+| b | App-Rahmen: Tab-Leiste (iPhone), einklappbare Seitenleiste (ab 700 px), Seitenwechsel-Animation | fertig |
+| c | Heute als Bento-Raster: 18 Karten, an/aus und Reihenfolge („Karten anpassen“), Wasser, Stimmung/Energie, Tageszeile, Serie, Wochenziel, nächster Termin | fertig (Migration 15: Tabelle d3_day_log) |
+| d | Kalender neu + Spracheingabe-Parser + „Zurück“ überall, danach Zwischen-ZIP | als Nächstes |
+| e–j | Lernen, Training, Statistik/Coach, Einstellungen, iPad, Tests und Bericht | offen |
+
+Selbsttest: 213/213 bei festem Datum 17.12.2026 (ohne festes Datum 207/213; die 6 Tests hängen vom heutigen Datum ab und bekommen in TEIL B ein festes Datum).
+
+---
+
 # dirks3n – Fortschritt (Update 11: Lernplan stabil und lückenlos, Lern-Tab neu)
 
 Stand: Do, 17.12.2026. Bugbericht: `docs/bugbericht-update11.md`, Testbericht: `docs/testbericht-update11-plan.md`.

@@ -476,6 +476,19 @@ try {
             $n = WebPush::sendAll('dirks3n', 'Mitteilungen funktionieren.', '#/heute', 'test');
             Http::json(['ok' => $n > 0, 'message' => $n > 0 ? "An $n Gerät(e) gesendet" : 'Kein Gerät erreicht – Mitteilungen im Profil aktivieren']);
 
+        // ------------------------------------------------------------ Tageswerte (Update 12): Wasser, Stimmung, Energie, Tageszeile
+        case 'day_log':
+            if ($method === 'POST') {
+                $b = $post();
+                Http::json(['log' => DayLog::save(validDay($b['day'] ?? today()), $b)]);
+            }
+            Http::json(['log' => DayLog::get(validDay($_GET['day'] ?? today()))]);
+
+        case 'water_goal':
+            $b = $post();
+            Settings::set('water_goal_ml', max(500, min(6000, (int)($b['ml'] ?? DayLog::DEFAULT_GOAL_ML))));
+            Http::json(['log' => DayLog::get(today())]);
+
         // ------------------------------------------------------------ Darstellung (Update 12): Theme, Farbstil, Animationen, Dichte, Startseiten-Karten
         case 'ui_prefs':
             if ($method === 'POST') {
@@ -1241,6 +1254,8 @@ function todayPayload(string $day): array
         'week_planning' => $isToday && (int)now()->format('N') === 7 && Aggregator::hasTable('d3_week_plans')
             && !Db::value("SELECT week_start FROM d3_week_plans WHERE week_start = ? AND status = 'bestaetigt'", [(new DateTimeImmutable('monday next week'))->format('Y-m-d')]),
         'hr_intraday' => $hr5,
+        'day_log' => DayLog::get($day) + ['water_week' => DayLog::waterWeek($day)],
+        'learn_week' => learnWeek($day),
         'spark' => sparkSeries($day),
         'ai' => Ai::info(),
         'regenerations_left' => max(0, (int)cfg('max_regenerations_per_day', 3) - (int)($dec['revisions'] ?? 0)),
@@ -1341,5 +1356,25 @@ function uiPrefs(array $in, array $old): array
         $out['seen'] = array_values(array_unique(array_filter(array_map('strval', array_slice($in['seen'], 0, 30)), fn($x) => (bool)preg_match('/^[a-z_]{1,24}$/', $x))));
     }
     return $out;
+}
+
+/** Wochenziel Lernen (Mo–So der Woche von $day): geplante und erledigte Lernminuten aus dem Lernplan */
+function learnWeek(string $day): ?array
+{
+    if (!Aggregator::hasTable('d3_tms_sessions')) return null;
+    $mon = (new DateTimeImmutable($day))->modify('monday this week');
+    $sun = $mon->modify('+6 days')->format('Y-m-d');
+    $r = Db::one("SELECT COALESCE(SUM(minutes), 0) AS planned,
+            COALESCE(SUM(CASE WHEN status = 'erledigt' THEN COALESCE(NULLIF(used_min, 0), minutes) ELSE 0 END), 0) AS done,
+            COUNT(*) AS n
+        FROM d3_tms_sessions WHERE day BETWEEN ? AND ? AND kind <> 'pause' AND status <> 'alt'", [$mon->format('Y-m-d'), $sun]);
+    if (!$r || !(int)$r['n']) return ['planned' => 0, 'done' => 0, 'days' => [], 'monday' => $mon->format('Y-m-d')];
+    $rows = Db::all("SELECT day, COALESCE(SUM(CASE WHEN status = 'erledigt' THEN COALESCE(NULLIF(used_min, 0), minutes) ELSE 0 END), 0) AS done, COALESCE(SUM(minutes), 0) AS planned
+        FROM d3_tms_sessions WHERE day BETWEEN ? AND ? AND kind <> 'pause' AND status <> 'alt' GROUP BY day", [$mon->format('Y-m-d'), $sun]);
+    $by = [];
+    foreach ($rows as $x) $by[$x['day']] = ['done' => (int)$x['done'], 'planned' => (int)$x['planned']];
+    $days = [];
+    for ($i = 0; $i < 7; $i++) { $d = $mon->modify("+$i days")->format('Y-m-d'); $days[] = $by[$d] ?? ['done' => 0, 'planned' => 0]; }
+    return ['planned' => (int)$r['planned'], 'done' => (int)$r['done'], 'days' => $days, 'monday' => $mon->format('Y-m-d')];
 }
 

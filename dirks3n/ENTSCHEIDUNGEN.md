@@ -50,3 +50,9 @@ Ein CSS (`app.css`, 1.335 Zeilen), eigene Linien-Icons in `core.js`.
    Lernplan-Tests (Update 10/11) und hängen am heutigen Datum: Die Tests rechnen mit Lerntagen ab 17./18.12.,
    die jetzt in der Vergangenheit liegen. Gegenprobe: Mit auf den 17.12.2026 gestellter Uhr laufen alle 213/213. Da TEIL 2 (B) den Lern-Tab
    ohnehin umbaut (Phasen, Wochenpensum), stelle ich diese Tests dort auf ein festes Testdatum um.
+
+## 9. Neue Tabelle für Wasser, Stimmung, Energie und Tageszeile (Migration 15)
+Die Vorgabe sagt: Datenbank nur für Einstellungen ändern. Die Karten Wasser, Stimmung/Energie und „Eine Zeile am Tag“ stehen aber im selben Prompt und brauchen einen Speicherort; vorher gab es dafür nichts.
+Entscheidung: eine kleine neue Tabelle `d3_day_log` (ein Eintrag je Tag). Bestehende Tabellen werden nicht verändert. Vorher läuft automatisch die Sicherung „vor-update12-design“.
+Rückweg: `private/sql/rollback15.sql`. Die Werte gehen nicht an die KI. Leere Felder bleiben leer, es wird nichts geschätzt.
+Wasserziel: Standard 2 l, in der Karte änderbar (Einstellung `water_goal_ml`).

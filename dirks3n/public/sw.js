@@ -3,8 +3,8 @@
  * Gesundheitsdaten (api.php) werden NIE zwischengespeichert.
  * Empfängt außerdem Push-Mitteilungen (Erinnerungen, Coach, Monatsbericht).
  */
-const CACHE = 'dirks3n-shell-v32';
-const V = '?v=32';
+const CACHE = 'dirks3n-shell-v33';
+const V = '?v=33';
 const SHELL = [
   './',
   'index.html',
