@@ -8,10 +8,11 @@ Stand: Fr, 25.12.2026. Entscheidungen: `ENTSCHEIDUNGEN.md`. Designsystem: `docs/
 | a | Farben/Schriften/Abstände (tokens.css), Lucide-Symbole, Bausteine, Seite /styleguide | fertig |
 | b | App-Rahmen: Tab-Leiste (iPhone), einklappbare Seitenleiste (ab 700 px), Seitenwechsel-Animation | fertig |
 | c | Heute als Bento-Raster: 18 Karten, an/aus und Reihenfolge („Karten anpassen“), Wasser, Stimmung/Energie, Tageszeile, Serie, Wochenziel, nächster Termin | fertig (Migration 15: Tabelle d3_day_log) |
-| d | Kalender neu + Spracheingabe-Parser + „Zurück“ überall, danach Zwischen-ZIP | als Nächstes |
-| e–j | Lernen, Training, Statistik/Coach, Einstellungen, iPad, Tests und Bericht | offen |
+| d | Kalender neu (Kopf, Schnelleingabe in Sätzen, Raster 6–22 Uhr, Ziehen mit Rückgängig, Erledigt, Wochentags-Serien, Gedanken ausleeren, Gewohnheiten/Woche in Zahlen/Lernpensum) + „Raus kommt man überall“ | fertig (Zwischen-ZIP) |
+| e | Lernen | als Nächstes |
+| f–j | Training, Statistik/Coach, Einstellungen, iPad, Tests und Bericht | offen |
 
-Selbsttest: 213/213 bei festem Datum 17.12.2026 (ohne festes Datum 207/213; die 6 Tests hängen vom heutigen Datum ab und bekommen in TEIL B ein festes Datum).
+Tests Schritt d: Parser 101/101 Sätze, Kalender-Bedienung 17/17 (iPad) + 5/5 (iPhone, Touch) + Gedrückthalten/Ziehen, Ausgänge 24/24. Selbsttest: 213/213 bei festem Datum 17.12.2026 (ohne festes Datum 207/213; die 6 Tests hängen vom heutigen Datum ab und bekommen in TEIL B ein festes Datum).
 
 ---
 

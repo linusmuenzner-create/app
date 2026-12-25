@@ -13,3 +13,5 @@ CREATE TABLE IF NOT EXISTS d3_day_log (
   updated_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (day)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Zusätzlich (im Code): Spalte done_days (TEXT NULL) in d3_calendar_events – an welchen Tagen ein eigener Termin erledigt ist.

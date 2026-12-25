@@ -3,8 +3,8 @@
  * Gesundheitsdaten (api.php) werden NIE zwischengespeichert.
  * Empfängt außerdem Push-Mitteilungen (Erinnerungen, Coach, Monatsbericht).
  */
-const CACHE = 'dirks3n-shell-v33';
-const V = '?v=33';
+const CACHE = 'dirks3n-shell-v34';
+const V = '?v=34';
 const SHELL = [
   './',
   'index.html',
@@ -12,7 +12,7 @@ const SHELL = [
   'assets/css/tokens.css' + V,
   'assets/css/app.css' + V,
   'assets/css/components.css' + V,
-  ...['theme', 'icons', 'core', 'motion', 'ui', 'heute', 'gewohnheiten', 'training', 'trainhub', 'ernaehrung', 'yoga', 'kalender', 'statistik', 'coach', 'profil', 'lernen', 'karten', 'lernstat', 'wissen', 'nw', 'foto', 'wochenplan', 'einstufung', 'workouts', 'verein', 'styleguide'].map((f) => `assets/js/${f}.js${V}`),
+  ...['theme', 'icons', 'core', 'motion', 'ui', 'heute', 'gewohnheiten', 'training', 'trainhub', 'ernaehrung', 'yoga', 'nlparse', 'kalender', 'statistik', 'coach', 'profil', 'lernen', 'karten', 'lernstat', 'wissen', 'nw', 'foto', 'wochenplan', 'einstufung', 'workouts', 'verein', 'styleguide'].map((f) => `assets/js/${f}.js${V}`),
   'assets/fonts/inter-latin.woff2',
   'assets/fonts/jetbrains-mono-500.woff2',
   'assets/fonts/barlow-condensed-600.woff2',

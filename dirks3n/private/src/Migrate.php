@@ -284,6 +284,7 @@ final class Migrate
                 break;
             case 15: // Update 12: Tageswerte für die Startseite (Wasser, Stimmung, Energie, Tageszeile)
                 self::runCreates('update15.sql');
+                self::addColumn('d3_calendar_events', 'done_days', 'TEXT NULL');
                 Aggregator::resetTableCache();
                 break;
         }

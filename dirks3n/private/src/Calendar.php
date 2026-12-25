@@ -73,7 +73,7 @@ final class Calendar
             $exceptions = (array)json_decode((string)Settings::get('cal_skip_' . $e['id'], '[]'), true);
             // erste mögliche Wiederholung kurz vor dem Zeitraum (schnell springen statt alle durchzählen)
             $occ = $start;
-            $gapDays = (int)floor(($fromD->getTimestamp() - $start->getTimestamp()) / 86400);
+            $gapDays = max(0, (int)floor(($fromD->getTimestamp() - $start->getTimestamp()) / 86400));
             if ($gapDays > 2) {
                 $occ = match ($rule) {
                     'daily' => $start->modify('+' . ($gapDays - 1) . ' days'),
@@ -84,12 +84,19 @@ final class Calendar
                     default => $start,
                 };
             }
+            // Update 12: an bestimmten Wochentagen (wd:135 = Mo, Mi, Fr) – Tag für Tag prüfen
+            $wdSet = str_starts_with($rule, 'wd:') ? array_map('intval', str_split(substr($rule, 3))) : null;
+            if ($wdSet) {
+                $occ = $start->modify('+' . max(0, $gapDays - 1) . ' days');
+                $rule = 'daily';
+            }
             $step = ['daily' => '+1 day', 'weekly' => '+1 week', 'biweekly' => '+2 weeks', 'monthly' => '+1 month', 'yearly' => '+1 year'][$rule] ?? '+1 week';
             for ($i = 0; $i < 400 && $occ < $toD; $i++, $occ = $occ->modify($step)) {
                 if ($e['repeat_until'] && $occ->format('Y-m-d') > $e['repeat_until']) break;
                 $end = $occ->modify("+$len seconds");
                 if ($end <= $fromD) continue;
                 if (in_array($occ->format('Y-m-d'), $exceptions, true)) continue;
+                if ($wdSet && !in_array((int)$occ->format('N'), $wdSet, true)) continue;
                 $row = $e;
                 $row['start_at'] = $occ->format('Y-m-d H:i:s');
                 $row['end_at'] = $end->format('Y-m-d H:i:s');
@@ -121,6 +128,7 @@ final class Calendar
             'duty' => $e['origin'] === 'duty' && str_starts_with((string)$e['title'], 'Pflicht'),
             'movable' => $e['origin'] !== 'ics',
             'fixed' => (int)($e['fixed'] ?? 0),
+            'done' => in_array(substr((string)$e['start_at'], 0, 10), (array)json_decode((string)($e['done_days'] ?? '[]'), true), true),
             'priority_group' => Priority::groupOf($e + ['category' => $cat]),
         ];
     }
@@ -147,7 +155,10 @@ final class Calendar
         $title = trim(mb_substr((string)($in['title'] ?? ''), 0, 200)) ?: self::CATEGORIES[$cat];
         // Wiederholung: neue Regel (repeat_rule) oder alte Angabe repeat_weekly
         $rule = (string)($in['repeat_rule'] ?? (!empty($in['repeat_weekly']) ? 'weekly' : ''));
-        if (!isset(self::REPEATS[$rule])) $rule = '';
+        if (preg_match('/^wd:([1-7]{1,7})$/', $rule, $wm)) {
+            $ds = array_unique(str_split($wm[1])); sort($ds);
+            $rule = count($ds) === 7 ? 'daily' : 'wd:' . implode('', $ds);
+        } elseif (!isset(self::REPEATS[$rule])) $rule = '';
         $repeat = $rule !== '' ? 1 : 0;
         $until = $repeat && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($in['repeat_until'] ?? '')) ? $in['repeat_until'] : null;
         $rem = isset($in['reminder_min']) && $in['reminder_min'] !== '' && $in['reminder_min'] !== null ? max(0, min(10080, (int)$in['reminder_min'])) : null;
@@ -173,6 +184,20 @@ final class Calendar
         }
         self::afterChange($start->format('Y-m-d'), $cat);
         return self::present(Db::one('SELECT * FROM d3_calendar_events WHERE id = ?', [$id]));
+    }
+
+    /** Update 12: eigenen Termin (oder einen Tag einer Serie) als erledigt markieren / zurücknehmen */
+    public static function setDone(int $id, string $day, bool $done): array
+    {
+        if (!Migrate::hasColumn('d3_calendar_events', 'done_days')) throw new RuntimeException('Bitte die App einmal neu laden (Datenbank-Update fehlt).');
+        $row = Db::one('SELECT * FROM d3_calendar_events WHERE id = ?', [$id]);
+        if (!$row || in_array($row['origin'], ['ics', 'study', 'plan', 'duty'], true)) throw new InvalidArgumentException('Nur eigene Termine lassen sich hier abhaken. Lernblöcke hakst du im Lern-Tab ab, Trainings über die Uhr oder „Training erledigt“.');
+        $days = (array)json_decode((string)($row['done_days'] ?? '[]'), true);
+        $days = array_values(array_filter($days, fn($d) => $d !== $day));
+        if ($done) $days[] = $day;
+        sort($days);
+        Db::run('UPDATE d3_calendar_events SET done_days = ? WHERE id = ?', [$days ? json_encode(array_slice($days, -400)) : null, $id]);
+        return ['id' => $id, 'day' => $day, 'done' => $done];
     }
 
     /** Löschen; bei Serien optional nur ein Termin ($onlyDay) */
@@ -260,14 +285,69 @@ final class Calendar
             foreach ($events as &$e) $e['why'] = Scheduler::explain($e, $last[$e['uid']] ?? []);
             unset($e);
         }
+        // Update 12: Lernblöcke – erledigt (durchgestrichen) und von dir verschoben (fest)
+        $tmsIds = [];
+        foreach ($events as $e) if ($e['origin'] === 'study' && preg_match('/^tms-(\d+)$/', (string)$e['uid'], $m)) $tmsIds[] = (int)$m[1];
+        if ($tmsIds && Aggregator::hasTable('d3_tms_sessions')) {
+            $st = [];
+            foreach (Db::all('SELECT id, status, fix FROM d3_tms_sessions WHERE id IN (' . implode(',', array_unique($tmsIds)) . ')') as $r) $st[(int)$r['id']] = $r;
+            foreach ($events as &$e) {
+                if ($e['origin'] === 'study' && preg_match('/^tms-(\d+)$/', (string)$e['uid'], $m) && isset($st[(int)$m[1]])) {
+                    $e['done'] = $st[(int)$m[1]]['status'] === 'erledigt';
+                    $e['pinned'] = (int)$st[(int)$m[1]]['fix'] === 1; // nur Anzeige (Nadel); 'fixed' bleibt für den Planer unverändert
+                }
+            }
+            unset($e);
+        }
         $days = [];
         for ($d = new DateTimeImmutable($fromDay); $d->format('Y-m-d') <= $toDay; $d = $d->modify('+1 day')) {
             $k = $d->format('Y-m-d');
             $fb = self::footballContext($k)['phase'] ?? '';
             if ($fb !== '') $days[$k] = ['football' => $fb];
         }
+        $span = (int)(new DateTimeImmutable($toDay))->diff(new DateTimeImmutable($fromDay))->days;
         return ['from' => $fromDay, 'to' => $toDay, 'events' => array_values($events), 'days' => $days,
-            'layers' => self::LAYERS, 'categories' => self::CATEGORIES, 'repeats' => self::REPEATS];
+            'layers' => self::LAYERS, 'categories' => self::CATEGORIES, 'repeats' => self::REPEATS,
+            'habits' => $span <= 13 ? self::habitWeek($fromDay, $toDay) : null,
+            'learn' => $span <= 13 ? self::learnPensum($fromDay) : null];
+    }
+
+    /** Gewohnheiten im Zeitraum (höchstens 2 Wochen): je Gewohnheit, an welchen Tagen fällig und erledigt */
+    public static function habitWeek(string $from, string $to): array
+    {
+        if (!Habits::available()) return [];
+        $habits = Habits::all();
+        if (!$habits) return [];
+        $logs = Db::all('SELECT habit_id, day, done FROM d3_habit_logs WHERE day BETWEEN ? AND ?', [$from, $to]);
+        $done = [];
+        foreach ($logs as $l) if ((int)$l['done']) $done[(int)$l['habit_id']][$l['day']] = true;
+        $out = [];
+        foreach ($habits as $h) {
+            $row = ['id' => (int)$h['id'], 'name' => $h['name'], 'color' => $h['color'] ?? null, 'icon' => $h['icon'] ?? null, 'days' => []];
+            for ($d = new DateTimeImmutable($from); $d->format('Y-m-d') <= $to; $d = $d->modify('+1 day')) {
+                $k = $d->format('Y-m-d');
+                $isDone = !empty($done[(int)$h['id']][$k]);
+                $row['days'][$k] = $isDone ? 'done' : (Habits::isDue($h, $k) ? 'due' : '');
+            }
+            $out[] = $row;
+        }
+        return $out;
+    }
+
+    /** Lernpensum der Woche (aus dem Sonntag) und was davon im Kalender steht – für die Live-Prüfung */
+    public static function learnPensum(string $fromDay): ?array
+    {
+        if (!Aggregator::hasTable('d3_tms_sessions')) return null;
+        $mon = (new DateTimeImmutable($fromDay))->modify('monday this week');
+        $sun = $mon->modify('+6 days')->format('Y-m-d');
+        $planned = (int)Db::value("SELECT COALESCE(SUM(minutes), 0) FROM d3_tms_sessions WHERE day BETWEEN ? AND ? AND kind <> 'pause' AND status IN ('geplant', 'erledigt')", [$mon->format('Y-m-d'), $sun]);
+        $done = (int)Db::value("SELECT COALESCE(SUM(COALESCE(NULLIF(used_min, 0), minutes)), 0) FROM d3_tms_sessions WHERE day BETWEEN ? AND ? AND kind <> 'pause' AND status = 'erledigt'", [$mon->format('Y-m-d'), $sun]);
+        $target = null;
+        if (Aggregator::hasTable('d3_nw_weeks')) {
+            $w = Db::one('SELECT * FROM d3_nw_weeks WHERE monday = ?', [$mon->format('Y-m-d')]);
+            if ($w) $target = (int)$w['minutes_total']; // Wochenpensum vom Sonntag (Minuten)
+        }
+        return ['monday' => $mon->format('Y-m-d'), 'planned' => $planned, 'done' => $done, 'target' => $target];
     }
 
     /**

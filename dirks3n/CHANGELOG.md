@@ -1,5 +1,29 @@
 # Änderungen
 
+## Update 12 (a–d) – neues Design, Startseite, Kalender, Zwischenstand
+- Designsystem: Farben, Schriften, Abstände als Tokens; Lucide-Symbole; Bausteine; Seite `#/styleguide` (`docs/design-system.md`).
+- App-Rahmen: Tab-Leiste am iPhone, einklappbare Seitenleiste ab 700 px, Ebenen (Sheets, Popover, Dialoge) mit Zurück-Geste, Escape, Tippen daneben und Wischen nach unten.
+- Heute als Bento-Raster mit 18 Karten (an/aus, Reihenfolge), Wasser, Stimmung/Energie, Tageszeile. Migration 15 (Sicherung „vor-update12-design“, Rollback `rollback15.sql`): Tabelle `d3_day_log`, Spalte `done_days` im Kalender.
+- Kalender neu:
+  - Kopf mit Zeitraum, Pfeilen, „Diese Woche“, Tag/Woche/Monat.
+  - Schnelleingabe in normalen Sätzen („Zahnarzt Dienstag 16 Uhr“) mit Vorschau „Verstanden als: …“. Der Parser läuft im Browser; die KI bekommt nur den Satz und nur, wenn der Parser unsicher ist.
+  - Raster 6–22 Uhr mit frühen/späten Stunden auf Knopfdruck und Jetzt-Linie. Ganztags-Zeile mit Gewohnheiten zum Abhaken.
+  - Antippen einer freien Stelle legt einen Termin an (1 h, 15-min-Raster). Popover am iPad, Sheet am iPhone.
+  - Ziehen verschiebt oder ändert die Länge, mit automatischem Scrollen und Rückgängig. Am iPhone gedrückt halten.
+  - Termine als erledigt abhaken (durchgestrichen). Löschen mit Rückgängig statt Nachfrage.
+  - Neues Formular: Dauer-Knöpfe, Wiederholen an Wochentagen (7 Kreise), Kategorie-Farben, Entwurf bleibt erhalten.
+  - „Gedanken ausleeren“: aufschreiben und sortieren in Termin, diese Woche oder später.
+  - Seitenleiste mit Gewohnheiten der Woche, Woche in Zahlen, Gedanken und Ebenen.
+  - Live-Prüfung des Lernpensums. Von dir verschobene Lernblöcke tragen eine Nadel.
+  - iPhone: Tag oder 3 Tage, Wischen blättert. Quer und am iPad: Woche.
+- „Raus kommt man überall“:
+  - Zurück-Knopf (44 px) auf allen Unterseiten. Ohne Verlauf führt er zur Startseite des Tabs, nie aus der App heraus.
+  - Wischen vom linken Rand ist Zurück.
+  - Einstufungstest: sichtbares „Verlassen“. Die Antworten bleiben gespeichert, die Zeit läuft weiter.
+  - Alle Knöpfe oben jetzt 44 px.
+- Behoben: Nach dem Antippen am iPhone schloss sich ein gerade geöffnetes Sheet sofort wieder (Geister-Klick). Mehrere Aufräum-Funktionen je Seite überschrieben sich gegenseitig.
+- Tests: `node private/tests/nlparse.test.js` (101 Sätze), Selbsttest 213/213 (festes Datum 17.12.2026).
+
 ## Update 11, Hotfix – Lernplan stabil und lückenlos
 - Fehler behoben: Bei geteilten Unterkapiteln konnte „Teil 2“ still aus dem Plan fallen, und der Plan sah bei jedem Öffnen anders aus. Ursache und Fix: `docs/bugbericht-update11.md`.
 - Migration 14 (automatische Sicherung „vor-stabiler-plan“, Rollback `rollback14.sql`): Tabelle `d3_nw_parts` (feste Teile je Unterkapitel), `d3_nw_plan_versions` (Planversionen mit Änderungsprotokoll), Spalte `part_id` in `d3_nw_plan`.

@@ -165,7 +165,7 @@
       $app.innerHTML = `
         <div class="pt-top">
           <div class="pt-top-row"><span class="pt-grp">${esc(g.short)} · Gruppe ${s.current + 1}/${s.groups.length}</span>
-            <span class="pt-timer num" id="ptTimer">–</span></div>
+            <span class="pt-timer num" id="ptTimer">–</span><button class="iconbtn" id="ptLeave" aria-label="Test verlassen">${ico('x')}</button></div>
           <div class="pt-dots">${s.tasks.map((x, i) => { const la = local[x.id] || {}; return `<button class="pt-dot ${i === idx ? 'on' : ''} ${la.answer ? 'done' : ''} ${la.flagged ? 'flag' : ''}" data-go="${i}" aria-label="Aufgabe ${i + 1}">${i + 1}</button>`; }).join('')}</div>
           <div class="pt-net" id="ptNet" hidden>${ico('warn', 'sm')}Keine Verbindung – Antworten werden gespeichert, sobald das Netz wieder da ist.</div>
         </div>
@@ -183,6 +183,13 @@
           <button class="btn" id="ptPrev" ${idx === 0 ? 'disabled' : ''}>${ico('prev', 'sm')}Zurück</button>
           ${idx < n - 1 ? `<button class="btn primary" id="ptNext">Weiter${ico('next', 'sm')}</button>` : `<button class="btn primary" id="ptEnd">Gruppe abgeben</button>`}
         </div>`;
+      document.getElementById('ptLeave').onclick = async () => {
+        flush();
+        // Kein toter Winkel: raus geht immer. Antworten sind gespeichert, die Testzeit läuft aber weiter (wie in der echten Prüfung).
+        if (!(await D.confirmDlg('Test verlassen?', 'Deine Antworten sind gespeichert. Die Zeit läuft weiter – du kannst über Lernen jederzeit zurück in den Test.', 'Verlassen'))) return;
+        $tabbar.hidden = false;
+        location.hash = '#/lernen';
+      };
       window.scrollTo(0, 0);
       tick();
       setNet(!queue.load().length);

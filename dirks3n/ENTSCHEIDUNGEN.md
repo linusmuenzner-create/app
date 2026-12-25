@@ -56,3 +56,12 @@ Die Vorgabe sagt: Datenbank nur für Einstellungen ändern. Die Karten Wasser, S
 Entscheidung: eine kleine neue Tabelle `d3_day_log` (ein Eintrag je Tag). Bestehende Tabellen werden nicht verändert. Vorher läuft automatisch die Sicherung „vor-update12-design“.
 Rückweg: `private/sql/rollback15.sql`. Die Werte gehen nicht an die KI. Leere Felder bleiben leer, es wird nichts geschätzt.
 Wasserziel: Standard 2 l, in der Karte änderbar (Einstellung `water_goal_ml`).
+
+## 10. Wiederholung an Wochentagen als `wd:135` (Update 12, Schritt d)
+Die Spalte `repeat_rule` ist nur 10 Zeichen lang. Statt sie zu verbreitern (eine weitere Migration), speichern wir Wochentage kompakt: `wd:` plus Ziffern 1–7 (1 = Montag). Das passt immer, auch für alle 7 Tage (`wd:1234567`); 7 Tage werden aber zu `daily`. Alte Regeln (`weekly`, `daily` …) bleiben unverändert.
+
+## 11. Schnelleingabe: erst Regeln, KI nur als Rückfall (Update 12, Schritt d)
+Der Satz wird im Browser mit festen Regeln gelesen (sofort, offline, keine Daten nach außen). Nur wenn der Parser unsicher ist (kein Tag, kein Titel oder Sicherheit unter 0,6), geht der eine Satz an Gemini. Die Antwort wird geprüft; einen Tag erfindet sie nie: Fehlt er, öffnet sich das Formular.
+
+## 12. Einstufungstest: „Verlassen“ statt Sackgasse (Update 12, 3b)
+Im Test sind Tab-Leiste und Zurück-Geste gesperrt, damit man nicht versehentlich hinausfällt. Damit es trotzdem keine Sackgasse gibt, steht oben ein sichtbares „Verlassen“ mit kurzer Rückfrage. Die Antworten sind gespeichert. Die Zeit läuft weiter wie in der echten Prüfung; anhalten würde den Test verfälschen.

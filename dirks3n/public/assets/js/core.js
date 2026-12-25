@@ -50,7 +50,7 @@
     toast._t = setTimeout(() => { $toast.hidden = true; }, ms || 3200);
   }
 
-  const APP_V = 33; // gleiche Zahl wie D3_APP_VERSION (PHP) und ?v= in index.html
+  const APP_V = 34; // gleiche Zahl wie D3_APP_VERSION (PHP) und ?v= in index.html
   async function api(action, { method = 'GET', body = null, params = {} } = {}, retried = false) {
     const qs = new URLSearchParams({ a: action, ...params }).toString();
     let res;
@@ -322,7 +322,7 @@
     document.body.append(bg, el);
     const layer = { kind: 'sheet', el, bg, anim: true, onClose: opts.onClose, returnFocus: document.activeElement };
     if (old) { layers.push(layer); history.replaceState({ d3l: layers.length }, ''); } else pushLayer(layer);
-    bg.addEventListener('click', () => dropLayer(layer, false));
+    const t0 = performance.now(); bg.addEventListener('click', () => { if (performance.now() - t0 > 400) dropLayer(layer, false); }); // Geister-Klick nach Touch ignorieren
     el.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => dropLayer(layer, false)));
     swipeToClose(el, () => dropLayer(layer, false));
     if (onMount) onMount(el);
@@ -353,7 +353,7 @@
     el.style.setProperty('--origin', `${origin} ${Math.max(0, Math.min(hh, r.top - top + 12))}px`);
     const layer = { kind: 'pop', el, bg, anim: true, onClose: opts.onClose, returnFocus: document.activeElement };
     pushLayer(layer);
-    bg.addEventListener('click', () => dropLayer(layer, false));
+    const t0 = performance.now(); bg.addEventListener('click', () => { if (performance.now() - t0 > 400) dropLayer(layer, false); }); // Geister-Klick nach Touch ignorieren
     el.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => dropLayer(layer, false)));
     if (onMount) onMount(el);
     if (!el.contains(document.activeElement)) try { el.focus({ preventScroll: true }); } catch (e) { /* egal */ }
@@ -370,7 +370,7 @@
       let result = false;
       const layer = { kind: 'dlg', el, bg, anim: false, onClose: () => resolve(result), returnFocus: document.activeElement };
       pushLayer(layer);
-      bg.addEventListener('click', () => dropLayer(layer, false));
+      const t0 = performance.now(); bg.addEventListener('click', () => { if (performance.now() - t0 > 400) dropLayer(layer, false); }); // Geister-Klick nach Touch ignorieren
       el.querySelector('[data-no]').addEventListener('click', () => dropLayer(layer, false));
       el.querySelector('[data-yes]').addEventListener('click', () => { result = true; dropLayer(layer, false); });
       el.querySelector('[data-no]').focus();
@@ -380,7 +380,8 @@
 
   // ------------------------------------------------------------------ Kopfzeile mit Glocke, Coach, Profil
   function topbar() {
-    return `<div class="topbar"><div class="brand">dirks<span>3</span>n</div><div class="acts">
+    const back = isRootRoute() ? '' : `<button class="topbtn tb-back" type="button" aria-label="Zurück">${ico('prev')}</button>`;
+    return `<div class="topbar">${back}<div class="brand">dirks<span>3</span>n</div><div class="acts">
       <a class="topbtn" href="#/mitteilungen" aria-label="Mitteilungen">${ico('bell')}${state.unread ? `<span class="badge">${state.unread}</span>` : ''}</a>
       <a class="topbtn" href="#/profil" aria-label="Profil">${ico('user')}</a></div></div>`;
   }
@@ -571,10 +572,43 @@
   });
 
   // ------------------------------------------------------------------ Router
+  // ------------------------------------------------------------------ Raus kommt man überall (3b)
+  const ROOTS = new Set(['', '#', '#/', '#/heute', '#/training', '#/lernen', '#/kalender', '#/statistik', '#/coach', '#/profil']);
+  function isRootRoute() { return ROOTS.has(location.hash); }
+  const trail = [];   // eigene Verlaufsliste: weiß, ob „Zurück“ in der App bleibt
+  function noteTrail(h) {
+    if (trail.length > 1 && trail[trail.length - 2] === h) trail.pop(); else if (trail[trail.length - 1] !== h) trail.push(h);
+    if (trail.length > 50) trail.shift();
+  }
+  /** Zurück: im App-Verlauf, sonst zur Startseite des Tabs (nie aus der App heraus) */
+  function goBack() {
+    if (topLayer()) { closeSheet(); return; }
+    if (trail.length > 1) { history.back(); return; }
+    const tab = TAB_OF[(location.hash.replace(/^#\/?/, '').split('/')[0]) || 'heute'] || 'heute';
+    const n = NAV.concat(NAV_FOOT).find((x) => x.tab === tab);
+    location.hash = n ? n.href : '#/heute';
+  }
+  document.addEventListener('click', (e) => { if (e.target.closest('.tb-back')) { e.preventDefault(); goBack(); } });
+  // Wischen vom linken Rand nach rechts = Zurück (wie in iOS-Apps; die Home-Bildschirm-App hat das sonst nicht)
+  (function edgeSwipe() {
+    let x0 = null; let y0 = 0;
+    document.addEventListener('touchstart', (e) => {
+      const t = e.touches[0];
+      x0 = (e.touches.length === 1 && t.clientX <= 20 && !$tabbar.hidden) ? t.clientX : null; y0 = t.clientY;
+    }, { passive: true });
+    document.addEventListener('touchend', (e) => {
+      if (x0 == null) return;
+      const t = e.changedTouches[0]; const dx = t.clientX - x0; const dy = Math.abs(t.clientY - y0);
+      x0 = null;
+      if (dx > 80 && dy < 60 && (topLayer() || !isRootRoute())) goBack();
+    }, { passive: true });
+  })();
+
   async function route() {
     const parts = (location.hash.replace('#/', '') || 'heute').split('?')[0].split('/').map(decodeURIComponent);
     const prevHash = state.curHash;
     state.curHash = location.hash;
+    noteTrail(location.hash);
     destroyCharts();
     closeSheet();
     state.onRefresh = null;
@@ -595,12 +629,14 @@
       if (vt) {
         // Nur der Wechsel bis zum ersten Zeichnen (meist Skeleton) wird überblendet, das Laden danach nicht
         const t = document.startViewTransition(() => { p = swap(); });
+        t.ready.catch(() => {}); t.finished.catch(() => {}); // übersprungene Überblendung (schnelles Wechseln) ist kein Fehler
         await t.updateCallbackDone.catch(() => {});
       } else {
         $app.classList.remove('page-in'); void $app.offsetWidth; $app.classList.add('page-in');
         p = swap();
       }
       await p;
+      if ($app.querySelector('.backlink, .backbtn')) $app.querySelectorAll('.tb-back').forEach((b) => b.remove()); // Seite hat schon ein eigenes Zurück
     } catch (e) {
       $app.innerHTML = `${topbar()}<div class="state err"><span class="ib">${ico('warn')}</span><b>Das hat nicht geklappt</b><p>${esc(e.message)}</p>
         <button class="btn sm" id="retryRoute">${ico('refresh', 'sm')}Nochmal versuchen</button></div>`;
@@ -614,7 +650,7 @@
   }
   /** Ansicht registrieren; cleanup wird beim Verlassen aufgerufen */
   const register = (name, fn) => { routes[name] = fn; };
-  const onLeave = (fn) => { route._cleanup = fn; };
+  const onLeave = (fn) => { const prev = route._cleanup; route._cleanup = prev ? () => { try { prev(); } finally { fn(); } } : fn; }; // mehrere Aufräum-Funktionen je Seite
 
   async function boot() {
     applyTheme();
@@ -719,7 +755,7 @@
     subnav, TRAINING_NAV,
     $app, $tabbar, state, esc, fmt, hm, isoDay, parseDay, addDays, today, dayLabel, signed, mmss, kg, WD, relTime, toast, api, post, spin,
     ico, KIND, TYPE_ICON, TYPE_LABEL, BLOCK_ICON, srcLabel, C, css, alpha, statusOf, destroyCharts, chartDefaults, baseOptions, chart,
-    sparkline, tile, figureSvg, figureAnim, scale, scoreTxt, scoreCls, scoreBadge, poses, sheet, closeSheet, popover, confirmDlg, topLayer, topbar, keepAwake, applyTheme, setTheme, setPref, getPref, renderLogin, route, register, onLeave, boot, NAV, navBadge, setActiveNav,
+    sparkline, tile, figureSvg, figureAnim, scale, scoreTxt, scoreCls, scoreBadge, poses, sheet, closeSheet, popover, confirmDlg, topLayer, topbar, goBack, keepAwake, applyTheme, setTheme, setPref, getPref, renderLogin, route, register, onLeave, boot, NAV, navBadge, setActiveNav,
   };
   document.addEventListener('DOMContentLoaded', () => boot());
 })();

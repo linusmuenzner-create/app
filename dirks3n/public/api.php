@@ -277,6 +277,34 @@ try {
             Calendar::delete((int)($b['id'] ?? 0), isset($b['only_day']) && $b['only_day'] ? validDay($b['only_day']) : null);
             Http::json(['ok' => true, 'pending' => Coach::pendingChanges()]);
 
+        // ------------------------------------------------------------ Kalender (Update 12): Erledigt, KI-Rückfall der Schnelleingabe, Gedanken
+        case 'event_done':
+            $b = $post();
+            Http::json(Calendar::setDone((int)($b['id'] ?? 0), validDay($b['day'] ?? ''), !empty($b['done'])));
+
+        case 'event_parse':
+            // Nur wenn der Parser im Browser den Satz nicht versteht. An die KI geht nur der Satz selbst – keine Gesundheitsdaten.
+            $b = $post();
+            $text = trim(mb_substr((string)($b['text'] ?? ''), 0, 300));
+            if ($text === '') Http::error('Bitte einen Satz eingeben');
+            if (!Ai::available()) Http::error('Die KI ist gerade nicht verfügbar. Bitte Tag und Uhrzeit im Satz nennen, z. B. „Zahnarzt Dienstag 16 Uhr“.');
+            Http::json(['event' => parseEventAi($text)]);
+
+        case 'cal_inbox':
+            // "Gedanken ausleeren": Einträge ohne Termin (nur Text, max. 100)
+            if ($method === 'POST') {
+                $b = $post();
+                $items = [];
+                foreach (array_slice((array)($b['items'] ?? []), 0, 100) as $it) {
+                    $t = trim(mb_substr((string)($it['text'] ?? ''), 0, 200));
+                    if ($t === '') continue;
+                    $bucket = in_array($it['bucket'] ?? '', ['woche', 'spaeter'], true) ? $it['bucket'] : 'spaeter';
+                    $items[] = ['id' => preg_match('/^[a-z0-9]{6,16}$/', (string)($it['id'] ?? '')) ? $it['id'] : bin2hex(random_bytes(5)), 'text' => $t, 'bucket' => $bucket];
+                }
+                Settings::set('cal_inbox', $items);
+            }
+            Http::json(['items' => (array)Settings::get('cal_inbox', [])]);
+
         case 'calendar_sync':
             $post();
             Http::json(Ics::syncAll());
@@ -1376,5 +1404,34 @@ function learnWeek(string $day): ?array
     $days = [];
     for ($i = 0; $i < 7; $i++) { $d = $mon->modify("+$i days")->format('Y-m-d'); $days[] = $by[$d] ?? ['done' => 0, 'planned' => 0]; }
     return ['planned' => (int)$r['planned'], 'done' => (int)$r['done'], 'days' => $days, 'monday' => $mon->format('Y-m-d')];
+}
+
+/** KI-Rückfall für die Schnelleingabe: Satz → Termin (nichts erfinden: ohne Datum bleibt day leer) */
+function parseEventAi(string $text): array
+{
+    $now = now();
+    $wd = ['', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'][(int)$now->format('N')];
+    $sys = "Du wandelst einen deutschen Satz in genau einen Kalendereintrag um. Heute ist $wd, der " . $now->format('d.m.Y') . ', es ist ' . $now->format('H:i') . " Uhr.\n"
+        . "Regeln: Erfinde nichts. Steht kein Tag im Satz, ist day leer. Steht keine Uhrzeit im Satz, ist from leer und all_day true. "
+        . "Ohne Dauer gilt 60 Minuten. Der Titel ist kurz (höchstens 6 Wörter) und enthält keine Zeitangaben. "
+        . "repeat_rule: leer, daily, weekly, biweekly, monthly, yearly oder wd: plus Wochentagsziffern (1=Montag), z. B. wd:135.";
+    $schema = ['type' => 'object', 'properties' => [
+        'title' => ['type' => 'string'], 'day' => ['type' => 'string', 'description' => 'YYYY-MM-DD oder leer'],
+        'from' => ['type' => 'string', 'description' => 'HH:MM oder leer'], 'duration' => ['type' => 'integer'],
+        'all_day' => ['type' => 'boolean'], 'repeat_rule' => ['type' => 'string'], 'location' => ['type' => 'string'],
+    ], 'required' => ['title', 'day', 'from', 'all_day']];
+    $r = Ai::structured('calendar_chat', $sys, [['type' => 'text', 'text' => $text]], $schema, 400);
+    if (empty($r['ok'])) throw new RuntimeException('Die KI hat den Satz nicht verstanden: ' . ($r['error'] ?? 'unbekannter Fehler'));
+    $d = (array)$r['data'];
+    $day = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($d['day'] ?? '')) ? $d['day'] : null;
+    $from = preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string)($d['from'] ?? '')) ? $d['from'] : null;
+    $dur = max(5, min(1440, (int)($d['duration'] ?? 60) ?: 60));
+    $rule = (string)($d['repeat_rule'] ?? '');
+    if (!preg_match('/^wd:[1-7]{1,7}$/', $rule) && !isset(Calendar::REPEATS[$rule])) $rule = '';
+    $to = $from ? (new DateTimeImmutable("2000-01-01 $from"))->modify("+$dur minutes")->format('H:i') : null;
+    if ($from && $to < $from) $to = '23:59';
+    return ['title' => trim(mb_substr((string)($d['title'] ?? ''), 0, 120)), 'day' => $day, 'from' => $from, 'to' => $to, 'duration' => $from ? $dur : null,
+        'all_day' => !$from, 'repeat_rule' => $rule, 'location' => trim(mb_substr((string)($d['location'] ?? ''), 0, 120)), 'category' => 'termin',
+        'reminder_min' => null, 'source' => 'ki', 'confidence' => $day ? 0.8 : 0.3, 'missing' => $day ? [] : ['Tag']];
 }
 
