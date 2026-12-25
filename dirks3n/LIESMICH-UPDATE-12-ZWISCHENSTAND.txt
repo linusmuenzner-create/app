@@ -1,0 +1,74 @@
+dirks3n – Update 12, Zwischenstand (Schritte a bis d)
+=====================================================
+
+Das ist ein Zwischenstand. Lernen, Training, Statistik/Coach und Einstellungen
+bekommen das neue Design erst in den nächsten Schritten (e bis j).
+
+Was neu ist:
+- Neues Design:
+  - eigene Farben, Schriften und Symbole;
+  - am iPhone die Tab-Leiste unten, am iPad eine Seitenleiste links (einklappbar);
+  - eine Musterseite mit allen Bausteinen: Einstellungen > Styleguide.
+- Heute als Kacheln ("Bento"):
+  - 18 Karten, die du an- und ausschalten und sortieren kannst ("Karten anpassen" ganz unten);
+  - Wasser (ein Glas = 250 ml, Ziel einstellbar), Stimmung/Energie und eine Tageszeile.
+- Kalender neu:
+  - Oben schreibst du einfach einen Satz, zum Beispiel "Zahnarzt Dienstag 16 Uhr".
+    Darunter steht sofort "Verstanden als: ...". Mit Enter wird der Termin eingetragen,
+    mit "Anpassen" öffnet sich das Formular.
+  - Freie Stelle antippen = neuer Termin (1 Stunde).
+  - Termin antippen = Details mit Bearbeiten, Erledigt und Löschen.
+  - Termin gedrückt halten und ziehen = verschieben; am unteren Rand ziehen = Länge ändern.
+  - Nach Verschieben und Löschen erscheint "Rückgängig".
+  - Wiederholen an bestimmten Wochentagen (7 Kreise im Formular).
+  - "Gedanken ausleeren" (Symbol Ablage oben): alles aufschreiben, dann sortieren in
+    Termin, diese Woche oder später.
+  - Am iPad rechts: Gewohnheiten der Woche, die Woche in Zahlen, Gedanken, Ebenen.
+  - Oben steht, ob dein Lernpensum der Woche im Kalender Platz hat.
+- Raus kommt man überall:
+  - Auf jeder Unterseite gibt es oben links einen Zurück-Knopf.
+  - Vom linken Bildschirmrand nach rechts wischen = zurück.
+  - Fenster schließen mit Zurück, Wischen nach unten, Tippen daneben oder Escape.
+  - Im Einstufungstest gibt es oben rechts ein "Verlassen". Deine Antworten bleiben gespeichert,
+    die Zeit läuft aber weiter (wie in der echten Prüfung).
+
+Diese ZIP-Datei enthält nur die Dateien, die sich seit dem Update-11-Hotfix geändert haben.
+config.php ist NICHT enthalten, deine Zugangsdaten und Schlüssel bleiben also unverändert.
+Der Ordner "screenshots" ist nur zum Anschauen und muss nicht hochgeladen werden.
+
+So spielst du das Update ein:
+
+1. Sicherung anlegen:
+   - in der App unter Einstellungen > Sicherung & Selbsttest > "Sicherung jetzt";
+   - zusätzlich im KAS unter Datenbanken > phpMyAdmin > deine Datenbank > Exportieren > OK.
+     Die .sql-Datei gut aufheben.
+2. Die ZIP-Datei entpacken. Dann mit FileZilla die Ordner "private", "public" und "docs"
+   sowie die Dateien CHANGELOG.md, PROGRESS.md und ENTSCHEIDUNGEN.md in deinen dirks3n-Ordner hochladen.
+   Vorhandene Dateien überschreiben.
+3. Die App öffnen (am iPhone einmal ganz schließen und neu öffnen).
+   - Migration 15 läuft automatisch, vorher legt die App die Sicherung "vor-update12-design" an.
+   - Gelöscht wird dabei nichts. Neu sind die Tabelle d3_day_log (Wasser, Stimmung, Tageszeile)
+     und die Spalte done_days im Kalender (welche Termine erledigt sind).
+4. Unter Einstellungen > Sicherung & Selbsttest sollte "Schema 15" stehen.
+   Den Selbsttest starten. Ehrlicher Hinweis:
+   - Bei mir laufen alle 213 Tests grün, wenn das Datum fest auf den 17.12.2026 steht.
+   - Mit dem heutigen Datum können bis zu 6 Tests rot sein. Sie prüfen Lernplan-Tage,
+     die inzwischen in der Vergangenheit liegen. Das ist kein Fehler in der App.
+     Diese Tests bekommen in Update 13 ein festes Datum.
+5. Kurz ausprobieren:
+   - Kalender: oben "Test morgen 10 Uhr" schreiben, Enter. Dann "Rückgängig" tippen.
+   - Heute: ein Glas Wasser antippen.
+
+Zurück zur alten Version:
+1. Die Dateien aus dem ZIP des Update-11-Hotfix wieder hochladen.
+2. In phpMyAdmin den Inhalt von private/sql/rollback15.sql ausführen (Reiter "SQL").
+   - Das entfernt nur die neue Tabelle d3_day_log (Wasser, Stimmung, Tageszeile).
+   - Die Spalte done_days bleibt stehen. Sie stört die alte Version nicht.
+   - Termine, Training, Lernplan und Fortschritt bleiben unverändert.
+
+Tests in diesem Schritt:
+- Parser: 101 von 101 Beispielsätzen richtig verstanden (node private/tests/nlparse.test.js).
+- Kalender-Bedienung am iPad 17 von 17, am iPhone mit Touch 5 von 5, Gedrückthalten und Ziehen ok.
+- Ausgänge: auf 17 Unterseiten ein Zurück mit mindestens 44 px; Fenster schließen auf alle Arten.
+- Startseite: Wasser, Stimmung, Tageszeile, Karten anpassen, keine Tippflächen unter 44 px.
+- Selbsttest 213 von 213 (festes Datum 17.12.2026).
