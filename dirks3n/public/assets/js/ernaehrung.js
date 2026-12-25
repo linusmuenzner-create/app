@@ -13,7 +13,7 @@
   function nutritionCard(n, opts = {}) {
     if (!n || !n.available) return '';
     const left = n.targets.kcal - n.kcal;
-    return `<section class="card fade-in nutri" id="nutriCard">
+    return `<section class="card fade-in nutri" id="nutriCard" data-area="nutri">
       <div class="card-head"><div class="card-title">${ico('bowl', 'sm')}Ernährung heute</div>
         ${opts.list ? "" : `<a class="small" href="#/essen">Details ${ico("next", "sm")}</a>`}</div>
       ${bar('Kalorien', n.kcal, n.targets.kcal, n.kcal_pct, 'kcal', 'k')}

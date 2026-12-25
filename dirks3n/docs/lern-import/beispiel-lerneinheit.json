@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "nur_beispiel": true,
+  "einheit": {
+    "einheit_id": "bio-02-01",
+    "fach": "Biologie",
+    "kapitel_nr": 2,
+    "kapitel_titel": "Die menschliche Zelle",
+    "unterkapitel_nr": 1,
+    "unterkapitel_titel": "Die ersten Zellen",
+    "seite_von": 9,
+    "seite_bis": 19,
+    "teil": { "nr": 1, "von": 1 }
+  },
+  "quelle": {
+    "seiten_gelesen": [10, 11],
+    "seiten_fehlend": [9, 12, 13, 14, 15, 16, 17, 18, 19],
+    "unsichere_stellen": [
+      { "seite": 10, "beschreibung": "Am rechten Rand ist der Text der Nachbarseite verzerrt sichtbar. Zwei Zeilen im Einleitungsabsatz sind abgeschnitten und wurden nicht ausgewertet." }
+    ]
+  },
+  "relevanz": {
+    "stufe": 3,
+    "text_im_buch": "Hohe Relevanz",
+    "punkte_im_buch": 3,
+    "seite": 10,
+    "sicherheit": "sicher"
+  },
+  "lernziele": [
+    { "id": "LZ1", "text": "Die Endosymbiontentheorie zu erläutern.", "operator": "erläutern", "seite": 11 },
+    { "id": "LZ2", "text": "Die wichtigsten Unterschiede zwischen eukaryotischen und prokaryotischen Zellen zu benennen.", "operator": "benennen", "seite": 11 },
+    { "id": "LZ3", "text": "Zu verstehen, was die Kennzeichen von Lebewesen sind und weshalb Viren diese nicht erfüllen.", "operator": "verstehen", "seite": 11 }
+  ],
+  "begriffe": [
+    { "id": "B1", "begriff": "Prozyten (Protozyten)", "definition": "Zellen der Prokaryoten, zu denen die einzelligen Bakterien und Archaeen gehören.", "lernziel_ids": ["LZ2"], "seite": 11, "wichtigkeit": 5 },
+    { "id": "B2", "begriff": "Euzyten", "definition": "Zellen der Eukaryoten (Tiere, Pflanzen, Pilze). Sie haben einen echten Zellkern und viele Kompartimentierungen.", "lernziel_ids": ["LZ2"], "seite": 11, "wichtigkeit": 5 },
+    { "id": "B3", "begriff": "Kompartimentierung", "definition": "Summe der abgegrenzten Reaktionsräume innerhalb einer Zelle.", "lernziel_ids": ["LZ2"], "seite": 11, "wichtigkeit": 4 }
+  ],
+  "formeln": [],
+  "regeln": [],
+  "karten": [
+    { "id": "K1", "typ": "begriff", "vorderseite": "Was sind Prozyten?", "rueckseite": "Die Zellen der Prokaryoten, also der einzelligen Bakterien und Archaeen.", "lernziel_ids": ["LZ2"], "seite": 11, "wichtigkeit": 5, "grund": "lernziel" },
+    { "id": "K2", "typ": "begriff", "vorderseite": "Was sind Euzyten und welche Lebewesen haben sie?", "rueckseite": "Die Zellen der Eukaryoten: Tiere, Pflanzen und Pilze. Sie haben einen echten Zellkern.", "lernziel_ids": ["LZ2"], "seite": 11, "wichtigkeit": 5, "grund": "lernziel" },
+    { "id": "K3", "typ": "begriff", "vorderseite": "Was bedeutet Kompartimentierung?", "rueckseite": "Die Summe der abgegrenzten Reaktionsräume innerhalb einer Zelle.", "lernziel_ids": ["LZ2"], "seite": 11, "wichtigkeit": 4, "grund": "fettdruck" },
+    { "id": "K4", "typ": "vergleich", "vorderseite": "Prokaryoten und Eukaryoten: Unterschied beim Zellkern?", "rueckseite": "Prokaryoten haben keinen echten Zellkern, Eukaryoten haben einen echten Zellkern.", "lernziel_ids": ["LZ2"], "seite": 11, "wichtigkeit": 5, "grund": "lernziel" },
+    { "id": "K5", "typ": "lueckentext", "vorderseite": "Die allermeisten Mehrzeller sind ____.", "rueckseite": "Eukaryoten", "seite": 11, "wichtigkeit": 3, "grund": "zusatz" }
+  ],
+  "fragen": [
+    {
+      "id": "Q1", "typ": "verstaendnis",
+      "frage": "Welche Aussage über die Zellen der Eukaryoten trifft zu?",
+      "optionen": [
+        "Sie besitzen keinen echten Zellkern.",
+        "Sie besitzen einen echten Zellkern und viele abgegrenzte Reaktionsräume.",
+        "Sie kommen ausschließlich einzellig vor.",
+        "Sie sind die Zellen der Archaeen.",
+        "Sie enthalten keine Kompartimente."
+      ],
+      "richtig": 1,
+      "erklaerung": "Eukaryotische Zellen (Euzyten) haben einen echten Zellkern und sind reich an Kompartimentierungen.",
+      "lernziel_ids": ["LZ2"], "seite": 11,
+      "quellsatz": "Ihre Zellen haben einen echten Zellkern und sind reich an Kompartimentierungen.",
+      "schwierigkeit": 1, "wichtigkeit": 5, "label": "Übungsfrage (KI, aus Buchseite)"
+    },
+    {
+      "id": "Q2", "typ": "verstaendnis",
+      "frage": "Zu welcher Gruppe gehören einzellige Bakterien und Archaeen?",
+      "optionen": ["Eukaryoten", "Prokaryoten", "Pilze", "Mehrzeller", "Euzyten"],
+      "richtig": 1,
+      "erklaerung": "Die Zellen (Prozyten) der Prokaryoten sind die der einzelligen Bakterien und Archaeen.",
+      "lernziel_ids": ["LZ2"], "seite": 11,
+      "quellsatz": "Hierzu gehören die einzelligen Bakterien und Archaeen.",
+      "schwierigkeit": 1, "wichtigkeit": 5, "label": "Übungsfrage (KI, aus Buchseite)"
+    },
+    {
+      "id": "Q3", "typ": "anwendung",
+      "frage": "Ein Organismus besteht aus vielen Zellen mit echtem Zellkern. Wozu gehört er sehr wahrscheinlich?",
+      "optionen": ["Zu den Prokaryoten", "Zu den Archaeen", "Zu den Eukaryoten", "Zu den Urbakterien", "Zu keiner dieser Gruppen"],
+      "richtig": 2,
+      "erklaerung": "Echter Zellkern kennzeichnet Eukaryoten, und die allermeisten Mehrzeller sind Eukaryoten.",
+      "lernziel_ids": ["LZ2"], "seite": 11,
+      "quellsatz": "Die allermeisten Mehrzeller sind Eukaryoten.",
+      "schwierigkeit": 2, "wichtigkeit": 4, "label": "Übungsfrage (KI, aus Buchseite)"
+    }
+  ],
+  "abdeckung": {
+    "lernziele": {
+      "LZ1": { "karten": 0, "fragen": 0 },
+      "LZ2": { "karten": 4, "fragen": 3 },
+      "LZ3": { "karten": 0, "fragen": 0 }
+    },
+    "geschaetzte_inhaltsabdeckung_prozent": 40,
+    "nicht_abgedeckt": ["LZ1 und LZ3: Die Inhalte stehen auf den noch fehlenden Seiten 12 bis 19."]
+  },
+  "pruefung": {
+    "zweite_durchsicht": true,
+    "rechnungen_nachgerechnet": true,
+    "schema_geprueft": true,
+    "hinweise": ["Beispieldatei mit nur zwei Seiten, nicht für den echten Pool gedacht."]
+  }
+}

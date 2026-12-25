@@ -73,12 +73,16 @@
   }
 
   function themeCard() {
-    let t = 'dark';
-    try { t = localStorage.getItem('d3-theme') || 'dark'; } catch (e) { /* privat */ }
-    return `<section class="card"><div class="card-head"><div class="card-title">${ico('sun', 'sm')}Darstellung</div></div>
-      <div class="segment" style="margin:0">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Wie iPhone']].map(([k, l]) => `<button data-theme="${k}" aria-pressed="${t === k}">${l}</button>`).join('')}</div>
-      <p class="small muted" style="margin:8px 0 0">Standard ist Dunkel. „Wie iPhone“ folgt der Einstellung deines iPhones.</p>
-      <div class="card-title" style="margin:16px 0 8px">Trainingsbewertung anzeigen als</div>
+    const seg = (key, opts) => `<div class="segment" style="margin:0" data-pref="${key}">${opts.map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${D.getPref(key) === k}">${l}</button>`).join('')}</div>`;
+    const sub = (t) => `<div class="eyebrow" style="margin:16px 0 8px">${t}</div>`;
+    return `<section class="card" data-area="neutral"><div class="card-head"><div class="card-title">${ico('sun', 'sm')}Darstellung</div><a class="small" href="#/styleguide">Styleguide</a></div>
+      ${sub('Hell oder dunkel')}${seg('theme', [['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'System']])}
+      ${sub('Farbstil')}${seg('palette', [['bunt', 'Bunt'], ['ruhig', 'Ruhig']])}
+      <p class="small muted" style="margin:6px 0 0">Bunt: jeder Bereich hat seine Farbe. Ruhig: nur eine Akzentfarbe.</p>
+      ${sub('Animationen')}${seg('motion', [['voll', 'Voll'], ['reduziert', 'Reduziert'], ['aus', 'Aus']])}
+      <p class="small muted" style="margin:6px 0 0">„Bewegung reduzieren“ am iPhone schaltet automatisch auf Reduziert.</p>
+      ${sub('Dichte')}${seg('density', [['luftig', 'Luftig'], ['kompakt', 'Kompakt']])}
+      ${sub('Trainingsbewertung anzeigen als')}
       <div class="segment" style="margin:0">${[['100', '1–100'], ['10', '1–10']].map(([k, l]) => `<button data-scale="${k}" aria-pressed="${String(D.scale()) === k}">${l}</button>`).join('')}</div></section>`;
   }
 
@@ -180,7 +184,7 @@
     $app.querySelectorAll('[data-photo]').forEach((cb) => cb.addEventListener('change', async () => {
       try { await post('ai_photo_consent', { purpose: cb.dataset.photo, allowed: cb.checked }); toast(cb.checked ? 'Freigegeben' : 'Nicht mehr freigegeben'); } catch (ex) { cb.checked = !cb.checked; toast(ex.message, 5000); }
     }));
-    $app.querySelectorAll('[data-theme]').forEach((b) => b.addEventListener('click', () => { setTheme(b.dataset.theme); renderSettings(); }));
+    $app.querySelectorAll('[data-pref] button').forEach((b) => b.addEventListener('click', () => { D.setPref(b.parentElement.dataset.pref, b.dataset.v); }));
     $app.querySelectorAll('[data-scale]').forEach((b) => b.addEventListener('click', () => { try { localStorage.setItem('d3-scale', b.dataset.scale); } catch (e) { /* privat */ } renderSettings(); }));
     const lf = document.getElementById('lyftaFull');
     if (lf) lf.onclick = async () => { const done = spin(lf, 'Lade …'); try { const r = await post('lyfta_sync', { full: true }); toast(r.message, 5000); renderSettings(); } catch (e) { toast(e.message, 6000); done(); } };

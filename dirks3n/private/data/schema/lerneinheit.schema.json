@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dirks3n.local/schema/lerneinheit/1",
+  "title": "dirks3n Lerneinheit-Import (Schema Version 1)",
+  "type": "object",
+  "required": ["schema_version", "einheit", "quelle", "relevanz", "lernziele", "karten", "fragen", "abdeckung", "pruefung"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": 1 },
+    "nur_beispiel": { "type": "boolean", "description": "true = Testdatei, die App darf sie nicht in den echten Pool importieren." },
+    "einheit": {
+      "type": "object",
+      "required": ["einheit_id", "fach", "kapitel_nr", "kapitel_titel", "unterkapitel_nr", "unterkapitel_titel", "seite_von", "seite_bis", "teil"],
+      "additionalProperties": false,
+      "properties": {
+        "einheit_id": { "type": "string", "minLength": 3, "description": "Aus dem Import-Auftrag der App übernehmen, nie selbst erfinden." },
+        "fach": { "type": "string" },
+        "kapitel_nr": { "type": "integer", "minimum": 1 },
+        "kapitel_titel": { "type": "string" },
+        "unterkapitel_nr": { "type": "integer", "minimum": 1 },
+        "unterkapitel_titel": { "type": "string" },
+        "seite_von": { "type": "integer", "minimum": 1 },
+        "seite_bis": { "type": "integer", "minimum": 1 },
+        "teil": {
+          "type": "object",
+          "required": ["nr", "von"],
+          "additionalProperties": false,
+          "properties": {
+            "nr": { "type": "integer", "minimum": 1 },
+            "von": { "type": "integer", "minimum": 1 }
+          },
+          "description": "Wenn eine Einheit auf mehrere Dateien aufgeteilt wird: Teil nr von von. Sonst nr 1 von 1."
+        }
+      }
+    },
+    "quelle": {
+      "type": "object",
+      "required": ["seiten_gelesen", "seiten_fehlend", "unsichere_stellen"],
+      "additionalProperties": false,
+      "properties": {
+        "seiten_gelesen": { "type": "array", "items": { "type": "integer" } },
+        "seiten_fehlend": { "type": "array", "items": { "type": "integer" } },
+        "unsichere_stellen": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["seite", "beschreibung"],
+            "additionalProperties": false,
+            "properties": {
+              "seite": { "type": "integer" },
+              "beschreibung": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "relevanz": {
+      "type": "object",
+      "required": ["stufe", "sicherheit"],
+      "additionalProperties": false,
+      "properties": {
+        "stufe": { "type": ["integer", "null"], "minimum": 1, "maximum": 3, "description": "3 = hoch, 2 = mittel, 1 = niedrig, null = im Buch nicht gefunden." },
+        "text_im_buch": { "type": ["string", "null"] },
+        "punkte_im_buch": { "type": ["integer", "null"], "minimum": 0, "maximum": 5 },
+        "seite": { "type": ["integer", "null"] },
+        "sicherheit": { "enum": ["sicher", "unsicher", "nicht_gefunden"] }
+      }
+    },
+    "lernziele": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "text", "operator", "seite"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^LZ[0-9]+$" },
+          "text": { "type": "string", "minLength": 3, "description": "Wörtlich aus dem Buch." },
+          "operator": { "type": "string", "description": "z. B. erläutern, benennen, verstehen, berechnen, beschreiben, vergleichen, anwenden." },
+          "seite": { "type": "integer" }
+        }
+      }
+    },
+    "begriffe": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "begriff", "definition", "seite", "wichtigkeit"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^B[0-9]+$" },
+          "begriff": { "type": "string" },
+          "definition": { "type": "string" },
+          "lernziel_ids": { "type": "array", "items": { "type": "string", "pattern": "^LZ[0-9]+$" } },
+          "seite": { "type": "integer" },
+          "wichtigkeit": { "type": "integer", "minimum": 1, "maximum": 5 }
+        }
+      }
+    },
+    "formeln": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "formel_latex", "groessen", "seite", "wichtigkeit"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^F[0-9]+$" },
+          "name": { "type": "string" },
+          "formel_latex": { "type": "string" },
+          "groessen": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["symbol", "bedeutung"],
+              "additionalProperties": false,
+              "properties": {
+                "symbol": { "type": "string" },
+                "bedeutung": { "type": "string" },
+                "einheit": { "type": "string" }
+              }
+            }
+          },
+          "anwendung": { "type": "string" },
+          "lernziel_ids": { "type": "array", "items": { "type": "string", "pattern": "^LZ[0-9]+$" } },
+          "seite": { "type": "integer" },
+          "wichtigkeit": { "type": "integer", "minimum": 1, "maximum": 5 }
+        }
+      }
+    },
+    "regeln": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "regel", "seite", "wichtigkeit"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^R[0-9]+$" },
+          "regel": { "type": "string" },
+          "bedingungen": { "type": "string" },
+          "beispiel": { "type": "string" },
+          "lernziel_ids": { "type": "array", "items": { "type": "string", "pattern": "^LZ[0-9]+$" } },
+          "seite": { "type": "integer" },
+          "wichtigkeit": { "type": "integer", "minimum": 1, "maximum": 5 }
+        }
+      }
+    },
+    "karten": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "typ", "vorderseite", "rueckseite", "seite", "wichtigkeit", "grund"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^K[0-9]+$" },
+          "typ": { "enum": ["begriff", "formel", "regel", "vergleich", "lueckentext", "abbildung", "zahl", "ursache_wirkung", "lernziel"] },
+          "vorderseite": { "type": "string", "minLength": 1 },
+          "rueckseite": { "type": "string", "minLength": 1 },
+          "hinweis": { "type": "string" },
+          "lernziel_ids": { "type": "array", "items": { "type": "string", "pattern": "^LZ[0-9]+$" } },
+          "seite": { "type": "integer" },
+          "wichtigkeit": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "grund": { "enum": ["lernziel", "fettdruck", "formel", "regel", "abbildung", "beispiel", "zusammenhang", "zusatz"] },
+          "unsicher": { "type": "boolean" }
+        }
+      }
+    },
+    "fragen": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "typ", "frage", "optionen", "richtig", "erklaerung", "seite", "quellsatz", "schwierigkeit", "wichtigkeit", "label"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^Q[0-9]+$" },
+          "typ": { "enum": ["verstaendnis", "anwendung", "rechnung", "abbildung", "zuordnung"] },
+          "frage": { "type": "string", "minLength": 5 },
+          "optionen": { "type": "array", "minItems": 5, "maxItems": 5, "items": { "type": "string", "minLength": 1 } },
+          "richtig": { "type": "integer", "minimum": 0, "maximum": 4, "description": "Index der einzigen richtigen Option (0 bis 4)." },
+          "erklaerung": { "type": "string", "minLength": 3 },
+          "rechenweg": { "type": "string" },
+          "lernziel_ids": { "type": "array", "items": { "type": "string", "pattern": "^LZ[0-9]+$" } },
+          "seite": { "type": "integer" },
+          "quellsatz": { "type": "string", "maxLength": 300, "description": "Kurze Fundstelle (ein Satz) im Buch, die die richtige Antwort belegt." },
+          "schwierigkeit": { "type": "integer", "minimum": 1, "maximum": 3 },
+          "wichtigkeit": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "label": { "const": "Übungsfrage (KI, aus Buchseite)" }
+        }
+      }
+    },
+    "abdeckung": {
+      "type": "object",
+      "required": ["lernziele", "geschaetzte_inhaltsabdeckung_prozent"],
+      "additionalProperties": false,
+      "properties": {
+        "lernziele": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["karten", "fragen"],
+            "additionalProperties": false,
+            "properties": {
+              "karten": { "type": "integer", "minimum": 0 },
+              "fragen": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "geschaetzte_inhaltsabdeckung_prozent": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "nicht_abgedeckt": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "pruefung": {
+      "type": "object",
+      "required": ["zweite_durchsicht", "rechnungen_nachgerechnet", "hinweise"],
+      "additionalProperties": false,
+      "properties": {
+        "zweite_durchsicht": { "type": "boolean" },
+        "rechnungen_nachgerechnet": { "type": "boolean" },
+        "schema_geprueft": { "type": "boolean" },
+        "hinweise": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

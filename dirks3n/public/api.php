@@ -18,7 +18,8 @@ try {
     if ($action === 'session') {
         $uid = Auth::userId();
         Http::json(['loggedIn' => $uid !== null, 'csrf' => Auth::csrfToken(), 'hasUser' => Auth::hasUser(),
-            'needsGoals' => $uid !== null && Goals::needsSetup(), 'v' => D3_APP_VERSION]);
+            'needsGoals' => $uid !== null && Goals::needsSetup(), 'v' => D3_APP_VERSION,
+            'ui' => $uid !== null ? Settings::get('ui_prefs', null) : null]);
     }
     if ($action === 'login' && $method === 'POST') {
         $b = Http::body();
@@ -474,6 +475,14 @@ try {
             $post();
             $n = WebPush::sendAll('dirks3n', 'Mitteilungen funktionieren.', '#/heute', 'test');
             Http::json(['ok' => $n > 0, 'message' => $n > 0 ? "An $n Gerät(e) gesendet" : 'Kein Gerät erreicht – Mitteilungen im Profil aktivieren']);
+
+        // ------------------------------------------------------------ Darstellung (Update 12): Theme, Farbstil, Animationen, Dichte, Startseiten-Karten
+        case 'ui_prefs':
+            if ($method === 'POST') {
+                $post();
+                Settings::set('ui_prefs', uiPrefs(Http::body(), (array)Settings::get('ui_prefs', [])));
+            }
+            Http::json(['ui' => Settings::get('ui_prefs', null)]);
 
         // ------------------------------------------------------------ Profil & Einstellungen
         case 'settings':
@@ -1311,3 +1320,26 @@ function statsPayload(string $end, int $range): array
         'overview' => StatsOverview::build($start, $end, $prevStart, $prevEnd, $days, $summary, $workouts),
     ];
 }
+
+/** Darstellungs-Einstellungen prüfen (nur bekannte Werte, nichts Freies) */
+function uiPrefs(array $in, array $old): array
+{
+    $allowed = ['theme' => ['dark', 'light', 'auto'], 'palette' => ['bunt', 'ruhig'], 'motion' => ['voll', 'reduziert', 'aus'], 'density' => ['luftig', 'kompakt']];
+    $out = array_intersect_key($old, $allowed + ['cards' => 1, 'seen' => 1]);
+    foreach ($allowed as $k => $vals) {
+        if (isset($in[$k]) && in_array($in[$k], $vals, true)) $out[$k] = $in[$k];
+    }
+    if (isset($in['cards']) && is_array($in['cards'])) {
+        $cards = [];
+        foreach (array_slice($in['cards'], 0, 30) as $c) {
+            $id = (string)($c['id'] ?? '');
+            if (preg_match('/^[a-z_]{1,24}$/', $id) && !isset($cards[$id])) $cards[$id] = ['id' => $id, 'on' => !empty($c['on'])];
+        }
+        $out['cards'] = array_values($cards);
+    }
+    if (isset($in['seen']) && is_array($in['seen'])) {
+        $out['seen'] = array_values(array_unique(array_filter(array_map('strval', array_slice($in['seen'], 0, 30)), fn($x) => (bool)preg_match('/^[a-z_]{1,24}$/', $x))));
+    }
+    return $out;
+}
+

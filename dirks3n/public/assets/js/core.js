@@ -35,14 +35,22 @@
     return t.toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   }
 
-  function toast(msg, ms = 3200) {
-    $toast.textContent = msg;
-    $toast.hidden = false;
+  /** Kurze Meldung unten. Mit { undo: fn } erscheint "Rückgängig" (statt Bestätigungsdialog). */
+  function toast(msg, ms = 3200, opts = null) {
+    if (ms && typeof ms === 'object') { opts = ms; ms = opts.ms || 0; }
+    const undo = opts && typeof opts.undo === 'function' ? opts.undo : null;
+    if (undo && !ms) ms = 6000;
+    $toast.innerHTML = `<span class="t-msg">${esc(msg)}</span>${undo ? '<button type="button" class="t-undo">Rückgängig</button>' : ''}`;
+    $toast.hidden = true; void $toast.offsetWidth; $toast.hidden = false; // Einblend-Animation neu starten
+    if (undo) $toast.querySelector('.t-undo').addEventListener('click', async () => {
+      $toast.hidden = true; clearTimeout(toast._t);
+      try { await undo(); } catch (e) { toast(e.message || 'Rückgängig hat nicht geklappt.'); }
+    }, { once: true });
     clearTimeout(toast._t);
-    toast._t = setTimeout(() => { $toast.hidden = true; }, ms);
+    toast._t = setTimeout(() => { $toast.hidden = true; }, ms || 3200);
   }
 
-  const APP_V = 31; // gleiche Zahl wie D3_APP_VERSION (PHP) und ?v= in index.html
+  const APP_V = 32; // gleiche Zahl wie D3_APP_VERSION (PHP) und ?v= in index.html
   async function api(action, { method = 'GET', body = null, params = {} } = {}, retried = false) {
     const qs = new URLSearchParams({ a: action, ...params }).toString();
     let res;
@@ -93,87 +101,8 @@
   const scoreCls = (s) => (s == null ? 'none' : s >= 85 ? 'good' : s >= 70 ? 'ok' : s >= 55 ? 'warning' : 'critical');
   const scoreBadge = (s) => (s == null ? '' : `<span class="score-badge ${scoreCls(s)}" title="Bewertung">${scoreTxt(s)}</span>`);
 
-  // ------------------------------------------------------------------ Icons (eigene Linien-Icons)
-  const P = {
-    prev: '<path d="M15 18l-6-6 6-6"/>',
-    next: '<path d="M9 18l6-6-6-6"/>',
-    up: '<path d="M6 15l6-6 6 6"/>',
-    down: '<path d="M6 9l6 6 6-6"/>',
-    refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
-    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
-    info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8h.01"/>',
-    x: '<path d="M6 6l12 12M18 6 6 18"/>',
-    plus: '<path d="M12 5v14M5 12h14"/>',
-    minus: '<path d="M5 12h14"/>',
-    edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
-    trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
-    warn: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
-    dash: '<path d="M6 12h12"/>',
-    dumbbell: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
-    run: '<circle cx="15" cy="4.5" r="2"/><path d="M8 21l3-6 3 2v5"/><path d="M6 12l3-3.5 4 1 3 3.5 3 .5"/><path d="M11 15l-1-6.5"/>',
-    bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>',
-    stretch: '<circle cx="12" cy="4.5" r="2"/><path d="M4 9.5c3 1 5.5 1.5 8 1.5s5-.5 8-1.5M12 11v4l-4 6M12 15l4 6"/>',
-    lotus: '<circle cx="12" cy="5" r="2"/><path d="M12 8v5M6 11l6 2 6-2M4 19c2.5-3 5-4 8-4s5.5 1 8 4M7 19h10"/>',
-    walk: '<circle cx="13" cy="4.5" r="2"/><path d="M10 21l2-6 3 2.5V21M8.5 13.5 10 8.5l3.5 1 2 3.5 2.5 1M10 8.5 7 11"/>',
-    ball: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5l3.6 2.6-1.4 4.3H9.8L8.4 10.1z"/><path d="M12 7.5V3.6M15.6 10.1l3.7-1.2M14.2 14.4l2.3 3.2M9.8 14.4l-2.3 3.2M8.4 10.1 4.7 8.9"/>',
-    glove: '<path d="M8 20h8v-3l2-2.5V9a3 3 0 0 0-3-3h-1V5a2 2 0 0 0-2-2H9.5A2.5 2.5 0 0 0 7 5.5V13l-1.5-1.5a1.8 1.8 0 0 0-2.5 2.5L8 19z"/><path d="M7 10h8"/>',
-    jump: '<circle cx="12" cy="4" r="2"/><path d="M12 7v6M7 9l5 2 5-2M9 21l3-8 3 8"/><path d="M4 21h4M16 21h4"/>',
-    bars: '<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/>',
-    moon: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>',
-    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-    heart: '<path d="M12 20s-7.5-4.4-9.2-9.2C1.6 7.4 3.8 4 7.2 4c2 0 3.6 1.1 4.8 2.8C13.2 5.1 14.8 4 16.8 4c3.4 0 5.6 3.4 4.4 6.8C19.5 15.6 12 20 12 20z"/>',
-    pulse: '<path d="M2 12h4l2.5-6 4 12 3-8 1.5 2H22"/>',
-    wave: '<path d="M2 12c2.5 0 2.5-6 5-6s2.5 12 5 12 2.5-12 5-12 2.5 6 5 6"/>',
-    lungs: '<path d="M12 4v8M12 12c-1 1-2 1.5-3 1.5M12 12c1 1 2 1.5 3 1.5"/><path d="M8.5 7C5 8 3 13 3.5 18c.2 1.6 2 2 3.5 1.5L9 18.5V9.5C9 8 8.9 7 8.5 7zM15.5 7c3.5 1 5.5 6 5 11-.2 1.6-2 2-3.5 1.5L15 18.5V9.5c0-1.5.1-2.5.5-2.5z"/>',
-    drop: '<path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z"/>',
-    thermo: '<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>',
-    steps: '<path d="M8.5 3.5c1.7 0 2.8 1.8 2.8 4.2 0 2-1 3.3-2.8 3.3S5.7 9.7 5.7 7.7c0-2.4 1.1-4.2 2.8-4.2zM6.2 13.2l4.6-.5.4 2.6c.3 1.6-.7 2.9-2.2 3s-2.6-1-2.8-2.5z"/><path d="M15.5 6.5c1.7 0 2.8 1.8 2.8 4.2 0 2-1 3.3-2.8 3.3s-2.8-1.3-2.8-3.3c0-2.4 1.1-4.2 2.8-4.2zM13.2 16.2l4.6-.5.4 2.6c.3 1.6-.7 2.9-2.2 3s-2.6-1-2.8-2.5z"/>',
-    flame: '<path d="M12 22c4 0 7-2.8 7-6.8 0-4.5-4-7-4.6-11.2C11 6 8.8 9 9.5 12.5 7.8 11.7 7 10 7 8.5 5.6 10 5 12.3 5 15.2 5 19.2 8 22 12 22z"/>',
-    scale: '<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8.5 9.5a5 5 0 0 1 7 0L13 12.5"/>',
-    calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
-    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
-    timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9.5 2.5h5"/>',
-    gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/>',
-    watch: '<rect x="6.5" y="6" width="11" height="12" rx="3"/><path d="M9 6V3h6v3M9 18v3h6v-3"/><path d="M12 10v2.5l1.5 1"/>',
-    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
-    unlink: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1M3 3l18 18"/>',
-    target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8"/>',
-    phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
-    camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
-    bowl: '<path d="M3 11h18a9 9 0 0 1-18 0z"/><path d="M9 7c0-1.5 1.5-1.5 1.5-3M14 7c0-1.5 1.5-1.5 1.5-3"/>',
-    search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
-    list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
-    medal: '<circle cx="12" cy="15" r="5"/><path d="M8.5 3h7l-2 7.3M10.5 10.3 8.5 3"/>',
-    spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
-    server: '<rect x="3.5" y="4" width="17" height="7" rx="2"/><rect x="3.5" y="13" width="17" height="7" rx="2"/><path d="M7.5 7.5h.01M7.5 16.5h.01"/>',
-    logout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/>',
-    bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
-    chat: '<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V17A2.5 2.5 0 0 1 4 14.5z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/>',
-    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.6-4 4.6-6 8-6s6.4 2 8 6"/>',
-    habit: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12.3l2.8 2.7L16.5 9"/>',
-    play: '<path d="M7 4.5v15l12-7.5z"/>',
-    pause: '<path d="M8 5v14M16 5v14"/>',
-    skip: '<path d="M5 5l10 7-10 7zM19 5v14"/>',
-    back: '<path d="M19 5 9 12l10 7zM5 5v14"/>',
-    upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-3"/>',
-    trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20.5h7M10 17h4v3.5h-4z"/>',
-    flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
-    chart: '<path d="M4 20V11M10 20V5M16 20v-6M21 20H3"/>',
-    book: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/>',
-    leaf: '<path d="M5 19c0-8 5-13 15-14-1 10-6 15-14 15"/><path d="M5 19c3-4 6-7 10-9"/>',
-    snow: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="M9.5 4.5 12 6l2.5-1.5M9.5 19.5 12 18l2.5 1.5"/>',
-    tooth: '<path d="M7 4c-2.2 0-3.5 1.8-3 4.5.4 2.2 1.5 3.4 2 6 .4 2.4.8 5.5 2.2 5.5 1.6 0 1.4-4.5 3.8-4.5s2.2 4.5 3.8 4.5c1.4 0 1.8-3.1 2.2-5.5.5-2.6 1.6-3.8 2-6 .5-2.7-.8-4.5-3-4.5-1.8 0-3 1-5 1s-3.2-1-5-1z"/>',
-    pill: '<rect x="3" y="8.5" width="18" height="7" rx="3.5" transform="rotate(-35 12 12)"/><path d="M9.6 8.6l4.8 6.8"/>',
-    lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
-    star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/>',
-    thumbup: '<path d="M7 11v9H4v-9zM7 11l4-7c1.5 0 2.5 1 2.2 2.6L12.6 10H18a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7"/>',
-    thumbdown: '<path d="M7 13V4H4v9zM7 13l4 7c1.5 0 2.5-1 2.2-2.6L12.6 14H18a2 2 0 0 0 2-2.3l-1.2-6A2 2 0 0 0 16.8 4H7"/>',
-    home: '<path d="M4 11 12 4l8 7v8.5a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19.5z"/>',
-    undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
-    swap: '<path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',
-    shield: '<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V6z"/>',
-  };
-  const ico = (name, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] || ''}</svg>`;
+  // ------------------------------------------------------------------ Symbole (SVG-Sprite aus icons.js, Lucide-Stil)
+  const ico = (name, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
   const KIND = {
     'Kraft': { icon: 'dumbbell', cls: '' }, 'Plyometrik': { icon: 'jump', cls: '' }, 'Calisthenics': { icon: 'stretch', cls: '' },
@@ -318,22 +247,136 @@
     return state.poses;
   }
 
-  // ------------------------------------------------------------------ Bottom-Sheet
-  function sheet(html, onMount) {
-    closeSheet();
+  // ------------------------------------------------------------------ Fenster-Ebenen (Bottom Sheet, Popover, Dialog)
+  // Jede offene Ebene liegt im Browserverlauf: "Zurück" (auch die Wischgeste) schließt nur die Ebene,
+  // nie die App. Schließen außerdem durch Tippen daneben, Escape, Schließen-Knopf, bei Sheets Wischen nach unten.
+  const layers = [];
+  function pushLayer(layer) {
+    layers.push(layer);
+    const st = history.state || {};
+    if (st.d3stale) history.replaceState({ d3l: layers.length }, '');
+    else history.pushState({ d3l: layers.length }, '');
+  }
+  function dropLayer(layer, viaHistory) {
+    const i = layers.indexOf(layer);
+    if (i < 0) return;
+    layers.splice(i, 1);
+    if (!viaHistory && history.state && history.state.d3l) history.replaceState({ d3stale: 1 }, '');
+    const els = [layer.el, layer.bg].filter(Boolean);
+    const animated = D3motionOn() && layer.anim;
+    if (animated) {
+      els.forEach((x) => x.classList.add('closing'));
+      setTimeout(() => els.forEach((x) => x.remove()), 230);
+    } else els.forEach((x) => x.remove());
+    if (layer.onClose) try { layer.onClose(); } catch (e) { /* egal */ }
+    if (layer.returnFocus && document.contains(layer.returnFocus)) try { layer.returnFocus.focus({ preventScroll: true }); } catch (e) { /* egal */ }
+  }
+  const D3motionOn = () => (document.documentElement.dataset.motion || 'voll') !== 'aus';
+  window.addEventListener('popstate', (e) => {
+    if (layers.length) { dropLayer(layers[layers.length - 1], true); return; }
+    if (e.state && (e.state.d3stale || e.state.d3l)) history.back(); // übrig gebliebener Eintrag einer geschlossenen Ebene: überspringen
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && layers.length) { e.preventDefault(); dropLayer(layers[layers.length - 1], false); }
+  });
+  /** Wischen nach unten schließt ein Sheet (nur wenn es ganz oben ist; am iPad-Dialog aus) */
+  function swipeToClose(el, close) {
+    let y0 = null; let dy = 0; let t0 = 0; let id = null;
+    el.addEventListener('pointerdown', (e) => {
+      if (window.matchMedia('(min-width: 700px)').matches) return;
+      if (e.target.closest('input, textarea, select, button, a, [contenteditable], .no-swipe')) return;
+      if (el.scrollTop > 0 && !e.target.closest('.grab')) return;
+      y0 = e.clientY; dy = 0; t0 = performance.now(); id = e.pointerId;
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (y0 === null || e.pointerId !== id) return;
+      dy = Math.max(0, e.clientY - y0);
+      if (dy > 6) { el.style.transition = 'none'; el.style.animation = 'none'; el.style.transform = `translate(-50%, ${dy}px)`; }
+    });
+    const end = (e) => {
+      if (y0 === null || (e && e.pointerId !== id)) return;
+      const v = dy / Math.max(1, performance.now() - t0);
+      y0 = null;
+      if (dy > 110 || (dy > 40 && v > 0.6)) { el.style.setProperty('--drag', dy + 'px'); el.style.transform = ''; el.style.transition = ''; el.style.animation = ''; close(); }
+      else if (dy > 0) { el.style.transition = 'transform var(--dur-3) var(--ease-spring)'; el.style.transform = 'translate(-50%, 0)'; setTimeout(() => { el.style.transition = ''; }, 350); }
+      dy = 0;
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  }
+
+  // ------------------------------------------------------------------ Bottom-Sheet (iPhone unten, ab 700 px als Fenster in der Mitte)
+  function sheet(html, onMount, opts = {}) {
+    const old = layers.find((l) => l.kind === 'sheet');
+    if (old) { dropLayer(old, true); old.el.remove(); if (old.bg) old.bg.remove(); }
     const bg = document.createElement('div');
     bg.className = 'sheet-bg';
     const el = document.createElement('div');
     el.className = 'sheet';
     el.setAttribute('role', 'dialog');
-    el.innerHTML = `<div class="grab"></div>${html}`;
+    el.setAttribute('aria-modal', 'true');
+    el.tabIndex = -1;
+    el.innerHTML = `<div class="grab" aria-hidden="true"></div><button type="button" class="xbtn sheet-x" data-close aria-label="Schließen">${ico('x')}</button>${html}`;
+    const h = el.querySelector('h2');
+    if (h) { h.id = h.id || 'sh' + Date.now(); el.setAttribute('aria-labelledby', h.id); }
     document.body.append(bg, el);
-    bg.addEventListener('click', closeSheet);
-    el.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeSheet));
+    const layer = { kind: 'sheet', el, bg, anim: true, onClose: opts.onClose, returnFocus: document.activeElement };
+    if (old) { layers.push(layer); history.replaceState({ d3l: layers.length }, ''); } else pushLayer(layer);
+    bg.addEventListener('click', () => dropLayer(layer, false));
+    el.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => dropLayer(layer, false)));
+    swipeToClose(el, () => dropLayer(layer, false));
     if (onMount) onMount(el);
+    if (!el.contains(document.activeElement)) try { el.focus({ preventScroll: true }); } catch (e) { /* egal */ }
     return el;
   }
-  function closeSheet() { document.querySelectorAll('.sheet, .sheet-bg').forEach((x) => x.remove()); }
+  function closeSheet() { layers.filter((l) => l.kind === 'sheet' || l.kind === 'pop').reverse().forEach((l) => dropLayer(l, false)); }
+
+  // ------------------------------------------------------------------ Popover (am iPad/Desktop direkt am Element, am iPhone als Sheet)
+  function popover(anchor, html, onMount, opts = {}) {
+    if (!window.matchMedia('(min-width: 700px)').matches && !opts.always) return sheet(html, onMount, opts);
+    layers.filter((l) => l.kind === 'pop').forEach((l) => dropLayer(l, true));
+    const bg = document.createElement('div');
+    bg.className = 'popover-bg';
+    const el = document.createElement('div');
+    el.className = 'popover';
+    el.setAttribute('role', 'dialog');
+    el.tabIndex = -1;
+    el.innerHTML = `<button type="button" class="xbtn sheet-x" data-close aria-label="Schließen" style="position:absolute;top:8px;right:8px">${ico('x')}</button>${html}`;
+    document.body.append(bg, el);
+    const r = anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : anchor;
+    const w = el.offsetWidth; const hh = el.offsetHeight; const vw = window.innerWidth; const vh = window.innerHeight;
+    let left = r.right + 10; let origin = 'left';
+    if (left + w > vw - 12) { left = r.left - w - 10; origin = 'right'; }
+    if (left < 12) { left = Math.min(Math.max(12, r.left), vw - w - 12); origin = 'center'; }
+    let top = Math.min(Math.max(12, r.top), vh - hh - 12);
+    el.style.left = left + 'px'; el.style.top = top + 'px';
+    el.style.setProperty('--origin', `${origin} ${Math.max(0, Math.min(hh, r.top - top + 12))}px`);
+    const layer = { kind: 'pop', el, bg, anim: true, onClose: opts.onClose, returnFocus: document.activeElement };
+    pushLayer(layer);
+    bg.addEventListener('click', () => dropLayer(layer, false));
+    el.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => dropLayer(layer, false)));
+    if (onMount) onMount(el);
+    if (!el.contains(document.activeElement)) try { el.focus({ preventScroll: true }); } catch (e) { /* egal */ }
+    return el;
+  }
+
+  // ------------------------------------------------------------------ Dialog – nur für wirklich Unumkehrbares
+  function confirmDlg(title, text, okLabel = 'OK', { danger = true } = {}) {
+    return new Promise((resolve) => {
+      const bg = document.createElement('div'); bg.className = 'dlg-bg';
+      const el = document.createElement('div'); el.className = 'dlg'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true');
+      el.innerHTML = `<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="row"><button type="button" class="btn" data-no>Abbrechen</button><button type="button" class="btn ${danger ? 'danger' : 'primary'}" data-yes>${esc(okLabel)}</button></div>`;
+      document.body.append(bg, el);
+      let result = false;
+      const layer = { kind: 'dlg', el, bg, anim: false, onClose: () => resolve(result), returnFocus: document.activeElement };
+      pushLayer(layer);
+      bg.addEventListener('click', () => dropLayer(layer, false));
+      el.querySelector('[data-no]').addEventListener('click', () => dropLayer(layer, false));
+      el.querySelector('[data-yes]').addEventListener('click', () => { result = true; dropLayer(layer, false); });
+      el.querySelector('[data-no]').focus();
+    });
+  }
+  const topLayer = () => layers[layers.length - 1] || null;
 
   // ------------------------------------------------------------------ Kopfzeile mit Glocke, Coach, Profil
   function topbar() {
@@ -358,18 +401,36 @@
   }
 
   // ------------------------------------------------------------------ Hell / Dunkel
+  // Darstellung: Theme (dark/light/auto), Farbstil (bunt/ruhig), Animationen (voll/reduziert/aus), Dichte (luftig/kompakt)
+  const PREFS = { theme: ['d3-theme', 'dark'], palette: ['d3-palette', 'bunt'], motion: ['d3-motion', 'voll'], density: ['d3-density', 'luftig'] };
+  const getPref = (k) => { try { return localStorage.getItem(PREFS[k][0]) || PREFS[k][1]; } catch (e) { return PREFS[k][1]; } };
   function applyTheme() {
-    let t = 'dark'; // Standard: dunkel (Stil B)
-    try { t = localStorage.getItem('d3-theme') || 'dark'; } catch (e) { /* privat */ }
+    const t = getPref('theme');
     const eff = t === 'auto' ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : t;
-    document.documentElement.setAttribute('data-theme', eff);
+    const r = document.documentElement;
+    r.setAttribute('data-theme', eff);
+    r.setAttribute('data-palette', getPref('palette'));
+    r.setAttribute('data-motion', getPref('motion'));
+    r.setAttribute('data-density', getPref('density'));
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', css('--bg') || '#0a0e13');
+    if (meta) meta.setAttribute('content', css('--c-bg') || '#0B0D14');
     return t;
   }
-  function setTheme(t) {
-    try { localStorage.setItem('d3-theme', t); } catch (e) { /* privat */ }
+  /** Einstellung setzen, sofort anwenden und (still) auf dem Server sichern */
+  function setPref(k, v, sync = true) {
+    if (!PREFS[k]) return;
+    try { localStorage.setItem(PREFS[k][0], v); } catch (e) { /* privat */ }
     applyTheme();
+    if (sync && state.csrf) post('ui_prefs', { [k]: v }).catch(() => { /* offline: bleibt lokal */ });
+  }
+  const setTheme = (t) => setPref('theme', t);
+  /** Beim Start: Server-Einstellungen übernehmen (gleiches Aussehen auf iPhone und iPad) */
+  function adoptPrefs(ui) {
+    state.ui = ui || {};
+    if (!ui) return;
+    let changed = false;
+    Object.keys(PREFS).forEach((k) => { if (ui[k] && ui[k] !== getPref(k)) { try { localStorage.setItem(PREFS[k][0], ui[k]); changed = true; } catch (e) { /* privat */ } } });
+    if (changed) applyTheme();
   }
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); if (state.csrf) route(); });
 
@@ -417,6 +478,7 @@
         const r = await api('login', { method: 'POST', body: { username: f.get('username'), password: f.get('password') } });
         state.csrf = r.csrf;
         const sess = await api('session');
+        adoptPrefs(sess.ui);
         if (sess.needsGoals) location.hash = '#/ziele';
         else if (!location.hash || location.hash === '#/') location.hash = '#/heute';
         route();
@@ -466,6 +528,7 @@
     try {
       const s = await api('session');
       state.csrf = s.csrf;
+      adoptPrefs(s.ui);
       // Veraltete App-Dateien (iPhone-Zwischenspeicher): einmal frisch laden
       if (s.v && s.v !== APP_V && !sessionStorage.getItem('d3-reloaded-' + s.v)) {
         sessionStorage.setItem('d3-reloaded-' + s.v, '1');
@@ -561,8 +624,8 @@
     math, confetti,
     subnav, TRAINING_NAV,
     $app, $tabbar, state, esc, fmt, hm, isoDay, parseDay, addDays, today, dayLabel, signed, mmss, kg, WD, relTime, toast, api, post, spin,
-    P, ico, KIND, TYPE_ICON, TYPE_LABEL, BLOCK_ICON, srcLabel, C, css, alpha, statusOf, destroyCharts, chartDefaults, baseOptions, chart,
-    sparkline, tile, figureSvg, figureAnim, scale, scoreTxt, scoreCls, scoreBadge, poses, sheet, closeSheet, topbar, keepAwake, applyTheme, setTheme, renderLogin, route, register, onLeave, boot,
+    ico, KIND, TYPE_ICON, TYPE_LABEL, BLOCK_ICON, srcLabel, C, css, alpha, statusOf, destroyCharts, chartDefaults, baseOptions, chart,
+    sparkline, tile, figureSvg, figureAnim, scale, scoreTxt, scoreCls, scoreBadge, poses, sheet, closeSheet, popover, confirmDlg, topLayer, topbar, keepAwake, applyTheme, setTheme, setPref, getPref, renderLogin, route, register, onLeave, boot,
   };
   document.addEventListener('DOMContentLoaded', () => boot());
 })();
