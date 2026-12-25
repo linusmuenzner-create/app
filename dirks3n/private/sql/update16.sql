@@ -28,3 +28,36 @@ CREATE TABLE IF NOT EXISTS d3_garmin_discovery (
   note VARCHAR(255) NOT NULL DEFAULT '',
   KEY k_run (run_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Lern-Import (B6): Protokoll jedes Imports mit Versionsstand – Grundlage für „Rückgängig“
+CREATE TABLE IF NOT EXISTS d3_lern_imports (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  unit_id INT UNSIGNED NOT NULL,
+  einheit_id VARCHAR(40) NOT NULL,
+  part_no TINYINT NOT NULL DEFAULT 1,
+  part_of TINYINT NOT NULL DEFAULT 1,
+  mode VARCHAR(12) NOT NULL DEFAULT 'neu',          -- neu | ersetzen | ergaenzung
+  version INT NOT NULL DEFAULT 1,
+  file_name VARCHAR(160) NOT NULL DEFAULT '',
+  payload MEDIUMTEXT NOT NULL,
+  summary_json TEXT NOT NULL,
+  changes_json MEDIUMTEXT NULL,                     -- angelegte/geänderte Einträge (für Rückgängig)
+  status VARCHAR(12) NOT NULL DEFAULT 'aktiv',      -- aktiv | rueckgaengig | ersetzt
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY k_unit (unit_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Begriffe, Formeln, Regeln aus dem Import (Wissen und Formel-Modus)
+CREATE TABLE IF NOT EXISTS d3_lern_extras (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  unit_id INT UNSIGNED NOT NULL,
+  import_id INT UNSIGNED NULL,
+  kind VARCHAR(8) NOT NULL,                         -- begriff | formel | regel
+  ext_id VARCHAR(16) NOT NULL,
+  data_json TEXT NOT NULL,
+  page SMALLINT NULL,
+  weight TINYINT NULL,
+  status VARCHAR(10) NOT NULL DEFAULT 'aktiv',      -- aktiv | ersetzt | geloescht
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_ext (unit_id, kind, ext_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

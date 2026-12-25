@@ -290,6 +290,7 @@ final class Migrate
             case 16: // Update 13: Garmin, Tageskennzahlen, neuer Lern-Tab (nur neue Tabellen)
                 self::runCreates('update16.sql');
                 Aggregator::resetTableCache();
+                self::update16Columns();
                 self::update13Defaults();
                 break;
         }
@@ -297,6 +298,40 @@ final class Migrate
 
 
     /** Update 13: Profilwerte, die du vorab genannt hast – nur dort eintragen, wo noch nichts steht */
+    /** Update 13: zusätzliche Spalten für den Lern-Import (nur ADD COLUMN bzw. Verbreitern, nichts wird gelöscht) */
+    public static function update16Columns(): void
+    {
+        foreach (['d3_nw_cards', 'd3_nw_questions'] as $t) {
+            if (!Aggregator::hasTable($t)) continue;
+            self::addColumn($t, 'ext_id', "VARCHAR(16) NULL");
+            self::addColumn($t, 'import_id', "INT UNSIGNED NULL");
+            self::addColumn($t, 'origin', "VARCHAR(10) NOT NULL DEFAULT 'foto'");
+            self::addColumn($t, 'weight', "TINYINT NULL");
+        }
+        if (Aggregator::hasTable('d3_nw_cards')) {
+            Db::run("ALTER TABLE d3_nw_cards MODIFY ctype VARCHAR(16) NOT NULL DEFAULT 'frage'");
+            self::addColumn('d3_nw_cards', 'hint', "VARCHAR(500) NOT NULL DEFAULT ''");
+            self::addColumn('d3_nw_cards', 'unsure_flag', "TINYINT(1) NOT NULL DEFAULT 0");
+        }
+        if (Aggregator::hasTable('d3_nw_questions')) {
+            self::addColumn('d3_nw_questions', 'qtyp', "VARCHAR(14) NOT NULL DEFAULT 'verstaendnis'");
+            self::addColumn('d3_nw_questions', 'workings', "TEXT NULL");
+            self::addColumn('d3_nw_questions', 'label', "VARCHAR(60) NOT NULL DEFAULT 'Übungsfrage (KI, aus Buchseite)'");
+            self::addColumn('d3_nw_questions', 'difficulty', "TINYINT NOT NULL DEFAULT 2");
+            self::addColumn('d3_nw_questions', 'goal_ids', "VARCHAR(200) NOT NULL DEFAULT ''");
+        }
+        if (Aggregator::hasTable('d3_nw_cards')) self::addColumn('d3_nw_cards', 'goal_ids', "VARCHAR(200) NOT NULL DEFAULT ''");
+        if (Aggregator::hasTable('d3_nw_goals')) {
+            self::addColumn('d3_nw_goals', 'ext_id', "VARCHAR(16) NULL");
+            self::addColumn('d3_nw_goals', 'import_id', "INT UNSIGNED NULL");
+        }
+        if (Aggregator::hasTable('d3_nw_units')) {
+            self::addColumn('d3_nw_units', 'import_status', "VARCHAR(12) NOT NULL DEFAULT 'offen'");   // offen | teilimport | importiert | fehler
+            self::addColumn('d3_nw_units', 'stage', "VARCHAR(10) NOT NULL DEFAULT ''");                // '' | gelesen | geuebt | gesichert
+            self::addColumn('d3_nw_units', 'relevance_src', "VARCHAR(12) NULL");
+        }
+    }
+
     private static function update13Defaults(): void
     {
         $p = Settings::profile();

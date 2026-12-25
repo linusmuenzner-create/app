@@ -504,6 +504,37 @@ try {
             $n = WebPush::sendAll('dirks3n', 'Mitteilungen funktionieren.', '#/heute', 'test');
             Http::json(['ok' => $n > 0, 'message' => $n > 0 ? "An $n Gerät(e) gesendet" : 'Kein Gerät erreicht – Mitteilungen im Profil aktivieren']);
 
+        // ------------------------------------------------------------ Lern-Import aus dem Claude-Chat (Update 13, B6)
+        case 'lern_auftrag':
+            Http::json(['text' => LernImport::auftrag((int)($_GET['unit'] ?? 0))]);
+
+        case 'lern_import_check':   // prüft eine oder mehrere Dateien, speichert nichts
+            $b = $post();
+            $files = isset($b['files']) && is_array($b['files']) ? array_slice($b['files'], 0, 40) : [['text' => (string)($b['text'] ?? ''), 'name' => (string)($b['name'] ?? 'eingefügt')]];
+            Http::json(['results' => array_map(function ($f) { $r = LernImport::check((string)($f['text'] ?? ''), mb_substr((string)($f['name'] ?? ''), 0, 160)); unset($r['data']); return $r; }, $files)]);
+
+        case 'lern_import_apply':
+            $b = $post();
+            Http::json(LernImport::apply((string)($b['text'] ?? ''), (string)($b['mode'] ?? 'neu'), mb_substr((string)($b['name'] ?? ''), 0, 160)));
+
+        case 'lern_import_undo':
+            $b = $post();
+            Http::json(LernImport::undo((int)($b['id'] ?? 0)));
+
+        case 'lern_import_overview':
+            Http::json(LernImport::overview((string)($_GET['filter'] ?? '')) + ['log' => LernImport::log(30)]);
+
+        case 'lern_report':
+            $b = $post();
+            LernImport::report((string)($b['kind'] ?? 'c'), (int)($b['id'] ?? 0), (string)($b['reason'] ?? ''), mb_substr(trim((string)($b['note'] ?? '')), 0, 300));
+            Http::json(['ok' => true]);
+
+        case 'lern_report_export':
+            Http::json(['text' => LernImport::reportExport()]);
+
+        case 'lern_phases':
+            Http::json(NwPlan::phases());
+
         // ------------------------------------------------------------ Garmin (Update 13, A0): Schlüssel nur verschlüsselt, nie im Klartext zurück
         case 'garmin_status':
             Http::json(Garmin::status());

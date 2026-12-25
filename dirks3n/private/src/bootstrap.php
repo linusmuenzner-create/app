@@ -6,6 +6,7 @@
 declare(strict_types=1);
 
 define('D3_PRIVATE', dirname(__DIR__));
+if (!defined('D3_ROOT')) define('D3_ROOT', dirname(D3_PRIVATE));
 /** Version der App-Dateien (muss zu index.html/sw.js ?v= passen; die App lädt sich bei Abweichung selbst neu) */
 define('D3_APP_VERSION', 34);
 
@@ -24,7 +25,7 @@ ini_set('log_errors', '1');
 ini_set('error_log', D3_PRIVATE . '/logs/php-error.log');
 mb_internal_encoding('UTF-8');
 
-foreach (['Db', 'Http', 'Auth', 'Settings', 'HealthIngest', 'Aggregator', 'Readiness', 'Claude', 'Gemini', 'Ai', 'Decision', 'Ics', 'Crypto', 'GoogleAuth', 'GoogleHealth', 'Goals', 'Calendar', 'Coach', 'Analysis', 'Lyfta', 'YogaPoses', 'Yoga', 'Habits', 'Notify', 'WebPush', 'Rating', 'Tms', 'Priority', 'TmsStoff', 'TmsScore', 'TmsGame', 'TmsCards', 'TmsPlan', 'TmsStats', 'WeekPlan', 'Backup', 'Migrate', 'DayPlanner', 'Plan', 'PlanOps', 'Exercises', 'CoachContext', 'Nutrition', 'Templates', 'TrainingHub', 'StatsOverview', 'PlacementTest', 'Workouts', 'ClubPlan', 'Scheduler', 'Knowledge', 'RuleCheck', 'PhotoCheck', 'NwPlan', 'NwImport', 'NwUpload', 'NwCards', 'NwAnalysis', 'NwTests', 'DayLog', 'Garmin', 'SelfTest'] as $cls) {
+foreach (['Db', 'Http', 'Auth', 'Settings', 'HealthIngest', 'Aggregator', 'Readiness', 'Claude', 'Gemini', 'Ai', 'Decision', 'Ics', 'Crypto', 'GoogleAuth', 'GoogleHealth', 'Goals', 'Calendar', 'Coach', 'Analysis', 'Lyfta', 'YogaPoses', 'Yoga', 'Habits', 'Notify', 'WebPush', 'Rating', 'Tms', 'Priority', 'TmsStoff', 'TmsScore', 'TmsGame', 'TmsCards', 'TmsPlan', 'TmsStats', 'WeekPlan', 'Backup', 'Migrate', 'DayPlanner', 'Plan', 'PlanOps', 'Exercises', 'CoachContext', 'Nutrition', 'Templates', 'TrainingHub', 'StatsOverview', 'PlacementTest', 'Workouts', 'ClubPlan', 'Scheduler', 'Knowledge', 'RuleCheck', 'PhotoCheck', 'NwPlan', 'NwImport', 'NwUpload', 'NwCards', 'NwAnalysis', 'NwTests', 'DayLog', 'Garmin', 'LernImport', 'SelfTest'] as $cls) {
     require_once __DIR__ . '/' . $cls . '.php';
 }
 
