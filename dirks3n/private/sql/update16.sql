@@ -61,3 +61,16 @@ CREATE TABLE IF NOT EXISTS d3_lern_extras (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_ext (unit_id, kind, ext_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Update 13 (A4): Tageskennzahlen (berechnet, jederzeit neu erzeugbar)
+CREATE TABLE IF NOT EXISTS d3_tag_kennzahlen (
+  day            DATE        NOT NULL,
+  readiness      TINYINT UNSIGNED NULL,
+  sleep_debt_min INT         NULL,
+  load_acute     DOUBLE      NULL,
+  load_chronic   DOUBLE      NULL,
+  ramp           DOUBLE      NULL,
+  data_json      MEDIUMTEXT  NULL,
+  updated_at     DATETIME    NOT NULL,
+  PRIMARY KEY (day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

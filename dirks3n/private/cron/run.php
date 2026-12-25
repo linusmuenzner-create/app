@@ -5,7 +5,7 @@
  * Jede Aufgabe prüft selbst, ob sie gerade fällig ist (Fitbit schnell alle 5 Min., Fitbit komplett stündlich,
  * Lyfta alle 15 Min., Kalender stündlich, Erinnerungen, Monatsbericht, Aufräumen).
  * Läuft auch stündlich (dann eben seltener aktuell). Kommandozeile: php private/cron/run.php tick
- * Einzelne Aufgabe erzwingen: ?job=google | google_fast | lyfta | calendar | decision | habits | report | cleanup
+ * Einzelne Aufgabe erzwingen: ?job=google | google_fast | garmin | body | lyfta | calendar | decision | habits | report | cleanup
  */
 declare(strict_types=1);
 
@@ -74,6 +74,20 @@ function d3_run_cron(string $job): string
         } catch (Throwable $e) {
             $log[] = 'Lyfta-Fehler: ' . $e->getMessage();
         }
+    }
+
+    // 3b) Update 13: Garmin (offizielle API) – tagsüber alle 15 min, nachts stündlich; Sperrdatei + Pause bei Überlastung
+    if (class_exists('GarminSync') && GarminSync::configured() && ($job === 'garmin' || ($all && $timeLeft() > 20 && GarminSync::due()))) {
+        try {
+            $r = GarminSync::run((int)max(10, min(40, $timeLeft() - 15)));
+            $log[] = 'Garmin: ' . $r['message'] . " ({$r['requests']} Abrufe)";
+        } catch (Throwable $e) {
+            $log[] = 'Garmin-Fehler: ' . $e->getMessage();
+        }
+    }
+    // 3c) Tageskennzahlen für heute und gestern (alle 30 min, billig)
+    if (class_exists('Body') && ($job === 'body' || ($all && $timeLeft() > 8 && d3_due('body', 30)))) {
+        try { Body::refreshDay($day); Body::refreshDay((new DateTimeImmutable($day))->modify('-1 day')->format('Y-m-d')); } catch (Throwable $e) { $log[] = 'Kennzahlen-Fehler: ' . $e->getMessage(); }
     }
 
     // 4) Kalender – stündlich

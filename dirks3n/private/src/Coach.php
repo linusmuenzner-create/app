@@ -64,7 +64,7 @@ final class Coach
         }
         if (!Ai::available()) throw new InvalidArgumentException('Der Coach ist gerade nicht verfügbar: ' . Ai::unavailableReason() . '. Änderungen gehen auch direkt im Training-Tab und im Kalender.');
         self::store('user', $text, null);
-        $payload = ['now' => now()->format('Y-m-d H:i') . ' (' . Calendar::WEEKDAYS[(int)now()->format('N')] . ')', 'context' => CoachContext::build(true), 'chat' => self::transcript()];
+        $payload = ['now' => now()->format('Y-m-d H:i') . ' (' . Calendar::WEEKDAYS[(int)now()->format('N')] . ')', 'context' => Body::filterForAi(CoachContext::build(true)), 'chat' => self::transcript()];
         $parts = [['type' => 'text', 'text' => json_encode($payload, JSON_UNESCAPED_UNICODE)]];
         $res = Ai::structured('coach', self::systemPrompt(), $parts, self::schema(), 6000);
         if (!$res['ok']) {

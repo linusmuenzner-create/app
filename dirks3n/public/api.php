@@ -554,8 +554,45 @@ try {
             Http::json(NwCards::unitDetail($uid) + ['import' => LernImport::unitStatus($uid), 'auftrag' => LernImport::auftrag($uid), 'stage' => Lern::refreshStages()[$uid] ?? '']);
 
         // ------------------------------------------------------------ Garmin (Update 13, A0): Schlüssel nur verschlüsselt, nie im Klartext zurück
+        // ---------------------------------------------------------------- Update 13: Körper (Kennzahlen, Import, Kurzbefehl, KI-Freigabe)
+        case 'body':
+            header('Cache-Control: private, no-store');
+            Http::json(Body::overview(isset($_GET['day']) && $_GET['day'] !== '' ? validDay($_GET['day']) : null));
+
+        case 'body_ai':
+            header('Cache-Control: private, no-store');
+            if ($method === 'POST') { $b = $post(); Settings::set('ai_health_ok', !empty($b['allowed'])); }
+            Http::json(['allowed' => Body::aiAllowed(), 'preview' => Body::aiPayload()]);
+
+        case 'garmin_sync':
+            $post();
+            @set_time_limit(90);
+            Http::json(GarminSync::run(60) + ['light' => GarminSync::light()]);
+
+        case 'health_import':
+            $b = $post();
+            $out = []; $errs = [];
+            foreach (array_slice((array)($b['files'] ?? []), 0, 20) as $f) {
+                $name = mb_substr((string)($f['name'] ?? 'datei'), 0, 120);
+                try {
+                    $bin = isset($f['b64']) ? base64_decode((string)$f['b64'], true) : (string)($f['text'] ?? '');
+                    if ($bin === false || $bin === '') throw new InvalidArgumentException("$name: leer oder nicht lesbar.");
+                    $out[] = preg_match('/\.fit$/i', $name) || substr($bin, 8, 4) === '.FIT' ? HealthImport::importFit($bin, $name) : HealthImport::importCsv($bin, $name);
+                } catch (InvalidArgumentException $e) { $errs[] = $e->getMessage(); }
+            }
+            Http::json(['results' => $out, 'errors' => $errs]);
+
+        case 'ingest_token':
+            header('Cache-Control: private, no-store');
+            if ($method === 'POST') {
+                $b = $post();
+                if (!empty($b['delete'])) { HealthImport::deleteIngestToken(); Http::json(HealthImport::ingestTokenStatus()); }
+                Http::json(HealthImport::newIngestToken() + HealthImport::ingestTokenStatus());   // Token wird nur dieses eine Mal gezeigt
+            }
+            Http::json(HealthImport::ingestTokenStatus());
+
         case 'garmin_status':
-            Http::json(Garmin::status());
+            Http::json(Garmin::status() + ['light' => GarminSync::light()]);
 
         case 'garmin_key':
             $b = $post();

@@ -305,7 +305,7 @@ TXT;
 
     private static function askAi(array $ctx, string $userNote): array
     {
-        $payload = $ctx;
+        $payload = Body::filterForAi($ctx);
         if (Lyfta::available()) {
             $payload['lyfta_exercises'] = Lyfta::catalogForPrompt(80);
             $payload['disliked_exercises'] = Lyfta::dislikedForPrompt();

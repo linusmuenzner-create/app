@@ -1,0 +1,12 @@
+{
+  "_hinweis": "Referenzwerte VO2max (ml/kg/min), Mittelwert je Altersgruppe. Quelle und Prüfhinweis siehe docs/QUELLEN.md. Werte können hier geändert werden, ohne Code anzufassen.",
+  "quelle": "Loe H, Rognmo Ø, Saltin B, Wisløff U (2013): Aerobic Capacity Reference Data in 3816 Healthy Men and Women 20–90 Years. PLoS ONE 8(5): e64319 (HUNT Fitness Study, Norwegen, Laufband-Messung).",
+  "alter_mitte": [25, 35, 45, 55, 65, 75],
+  "m": [54.4, 49.0, 47.7, 42.6, 39.2, 35.0],
+  "w": [43.0, 40.0, 38.4, 34.4, 31.1, 28.3],
+  "zweite_formel": {
+    "name": "Jackson AS et al. (1990): Prediction of functional aerobic capacity without exercise testing. Med Sci Sports Exerc 22(6): 863–870 (Modell mit BMI).",
+    "formel": "VO2max = 56.363 + 1.921 * PA_R - 0.381 * Alter - 0.754 * BMI + 10.987 * (Mann = 1, Frau = 0)",
+    "pa_r_aus_training_min_woche": [[0, 1], [1, 4], [30, 5], [60, 6], [180, 7]]
+  }
+}

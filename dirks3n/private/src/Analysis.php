@@ -541,7 +541,8 @@ final class Analysis
         $winFrom = (new DateTimeImmutable($day))->modify('-1 day')->format('Y-m-d') . ' 20:00:00';
         $rows = Db::all("SELECT start_at, end_at, text_value, source FROM d3_health_samples WHERE metric = 'sleep' AND end_at >= ? AND end_at < ? ORDER BY start_at",
             [$winFrom, "$day 20:00:00"]);
-        $google = array_values(array_filter($rows, fn($r) => $r['source'] === Aggregator::PRIMARY_SOURCE));
+        $best = Aggregator::bestSource(array_column($rows, 'source'));
+        $google = $best ? array_values(array_filter($rows, fn($r) => $r['source'] === $best)) : [];
         if ($google) $rows = $google;
         else {
             // nur eine Quelle verwenden (die mit den meisten Einträgen)

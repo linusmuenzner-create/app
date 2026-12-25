@@ -368,7 +368,7 @@ final class Garmin
         return self::summarize($res, $jsons, $res['max_days'] === 7 ? 'Garmin nimmt höchstens etwa 7 Tage je Abfrage' : 'Garmin nimmt nur 1 Tag je Abfrage');
     }
 
-    private static function fillPath(string $path, array $range, string $day): string
+    public static function fillPath(string $path, array $range, string $day): string
     {
         return ($range['type'] ?? '') === 'path_date' ? str_replace('{' . $range['name'] . '}', $day, $path) : $path;
     }

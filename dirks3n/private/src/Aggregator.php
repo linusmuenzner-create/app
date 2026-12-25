@@ -7,9 +7,9 @@ final class Aggregator
     /** Summen pro Tag (bei mehreren Quellen zählt die Quelle mit dem höchsten Wert → keine Doppelzählung) */
     private const SUM = ['steps', 'active_kcal', 'basal_kcal', 'exercise_min'];
     /** Durchschnitt pro Tag */
-    private const AVG = ['hrv', 'resting_hr', 'spo2', 'skin_temp', 'resp_rate'];
+    private const AVG = ['hrv', 'resting_hr', 'spo2', 'skin_temp', 'resp_rate', 'stress', 'body_battery'];
     /** Letzter Wert des Tages */
-    private const LAST = ['weight', 'body_fat', 'vo2max'];
+    private const LAST = ['weight', 'body_fat', 'vo2max', 'fitness_age', 'garmin_readiness', 'sleep_score'];
 
     /** Diese Quelle hat Vorrang, wenn sie für einen Tag Daten hat (Fitbit über Google Health) */
     public const PRIMARY_SOURCE = 'google';
@@ -33,6 +33,7 @@ final class Aggregator
     /** Alle Tagesmetriken, die hier berechnet werden (zum Aufräumen alter Werte) */
     private const COMPUTED = [
         'steps', 'active_kcal', 'basal_kcal', 'exercise_min', 'hrv', 'resting_hr', 'spo2', 'skin_temp', 'resp_rate', 'weight', 'body_fat', 'vo2max',
+        'stress', 'body_battery', 'fitness_age', 'garmin_readiness', 'sleep_score',
         'hr_avg', 'hr_min', 'hr_max',
         'sleep_min', 'sleep_deep_min', 'sleep_rem_min', 'sleep_core_min', 'sleep_awake_min', 'sleep_inbed_min', 'sleep_bedtime',
         'training_min', 'training_load', 'strength_min', 'workouts', 'yoga_min', 'run_km',
@@ -43,7 +44,17 @@ final class Aggregator
      * Lyfta (Sätze) und dirks3n-Yoga (Posen) haben die meisten Details, dann Fitbit, dann Apple Health.
      * Puls kommt ohnehin aus den Minutenwerten der Uhr – egal welche Quelle gewinnt.
      */
-    public const SOURCE_RANK = ['lyfta' => 0, 'dirks3n' => 1, 'google' => 2, 'manual' => 3, 'manuell' => 3];
+    public const SOURCE_RANK = ['lyfta' => 0, 'dirks3n' => 1, 'garmin' => 2, 'google' => 3, 'strava' => 4, 'manual' => 5, 'manuell' => 5];
+
+    /** Update 13 (A3): Rangfolge der Quellen für Messwerte (Schlaf, HRV, Ruhepuls, Schritte): Garmin-Uhr vor Fitbit/Google vor Apple Health/Rest */
+    public const SAMPLE_RANK = ['garmin', 'google'];
+
+    /** Beste vorhandene Quelle nach SAMPLE_RANK, sonst null */
+    public static function bestSource(array $sources): ?string
+    {
+        foreach (self::SAMPLE_RANK as $src) if (in_array($src, $sources, true)) return $src;
+        return null;
+    }
 
     /** Zu welchem Tag gehört ein Messwert? Schlaf zählt zum Aufwach-Tag. */
     public static function daysForSample(string $metric, DateTimeImmutable $start, DateTimeImmutable $end): array
@@ -77,12 +88,17 @@ final class Aggregator
             $rows = Db::all('SELECT source, SUM(value) AS s FROM d3_health_samples WHERE metric = ? AND start_at >= ? AND start_at < ? GROUP BY source', [$m, $from, $to]);
             if ($rows) {
                 // Fitbit (Google Health) hat Vorrang; sonst die Quelle mit dem höchsten Wert
-                $google = array_values(array_filter($rows, fn($r) => $r['source'] === self::PRIMARY_SOURCE));
-                $vals[$m] = $google ? (float)$google[0]['s'] : max(array_map(fn($r) => (float)$r['s'], $rows));
+                $best = self::bestSource(array_column($rows, 'source'));
+                $hit = $best ? array_values(array_filter($rows, fn($r) => $r['source'] === $best)) : [];
+                $vals[$m] = $hit ? (float)$hit[0]['s'] : max(array_map(fn($r) => (float)$r['s'], $rows));
             }
         }
         foreach (self::AVG as $m) {
-            $v = Db::value('SELECT AVG(value) FROM d3_health_samples WHERE metric = ? AND source = ? AND start_at >= ? AND start_at < ?', [$m, self::PRIMARY_SOURCE, $from, $to]);
+            $v = null;
+            foreach (self::SAMPLE_RANK as $src) {
+                $v = Db::value('SELECT AVG(value) FROM d3_health_samples WHERE metric = ? AND source = ? AND start_at >= ? AND start_at < ?', [$m, $src, $from, $to]);
+                if ($v !== null) break;
+            }
             if ($v === null) {
                 $v = Db::value('SELECT AVG(value) FROM d3_health_samples WHERE metric = ? AND start_at >= ? AND start_at < ?', [$m, $from, $to]);
             }
@@ -136,9 +152,9 @@ final class Aggregator
             return [];
         }
         // Gibt es Fitbit-Schlaf für diese Nacht, zählt nur dieser (keine Vermischung mit Apple-Health-Kopien)
-        $google = array_values(array_filter($rows, fn($r) => $r['source'] === self::PRIMARY_SOURCE));
-        if ($google) {
-            $rows = $google;
+        $best = self::bestSource(array_column($rows, 'source'));
+        if ($best) {
+            $rows = array_values(array_filter($rows, fn($r) => $r['source'] === $best));
         }
         $byStage = [];
         foreach ($rows as $r) {

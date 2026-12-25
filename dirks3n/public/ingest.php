@@ -1,7 +1,8 @@
 <?php
 /**
  * dirks3n – Empfang der Gesundheitsdaten vom iPhone-Kurzbefehl.
- * Gesichert mit dem geheimen Token aus config.php (Header "Authorization: Bearer <token>").
+ * Gesichert mit dem Token aus Einstellungen › Kurzbefehl (nur der Hash ist gespeichert) oder dem alten Token aus config.php
+ * (Header "Authorization: Bearer <token>"). Nur HTTPS, höchstens 60 Aufrufe je Stunde.
  */
 declare(strict_types=1);
 
@@ -13,7 +14,10 @@ Http::securityHeaders();
 if (Http::method() !== 'POST') {
     Http::error('Bitte per POST senden', 405);
 }
-if (!token_equals((string)cfg('ingest_token'), Http::bearerToken())) {
+if (!HealthImport::rateOk()) {
+    Http::error('Zu viele Aufrufe in dieser Stunde – bitte später erneut senden', 429);
+}
+if (!HealthImport::tokenOk(Http::bearerToken())) {
     usleep(500000);
     Http::error('Token falsch', 401);
 }
