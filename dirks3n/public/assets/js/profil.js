@@ -87,6 +87,8 @@
   }
 
   async function renderSettings(args = []) {
+    // Update 14: Unterseiten aus anderen Dateien (Körper, Datenkatalog …) – vorher hat koerper.js diese Route überschrieben und z. B. „Prioritäten“ ging aufs Profil
+    if (args[0] && D.settingsPages && D.settingsPages[args[0]]) return D.settingsPages[args[0]](args.slice(1));
     if (args[0] === 'prioritaeten') return renderPriorities();
     if (args[0] === 'garmin' && D.garminPage) return D.garminPage();
     $app.innerHTML = topbar() + '<div class="skeleton"></div><div class="skeleton"></div>';

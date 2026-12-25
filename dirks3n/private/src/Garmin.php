@@ -40,6 +40,14 @@ final class Garmin
         'readiness'    => ['Trainingsbereitschaft (Training Readiness)', ['readiness']],
         'activities'   => ['Aktivitäten (Trainings)', ['activit', 'activityType', 'durationInSeconds']],
         'fit_files'    => ['Aktivitäten als FIT-Datei', ['fit', 'file']],
+        // Update 14: weitere Datenarten der Wunschliste (werden nur genutzt, wenn Garmin sie liefert)
+        'epochs'          => ['15-Minuten-Abschnitte (Schritte, Puls)', ['epoch']],
+        'training_status' => ['Trainingszustand (Training Status)', ['trainingStatus', 'training-status', 'training_status']],
+        'lactate'         => ['Laktatschwelle', ['lactate']],
+        'race'            => ['Renn-Prognosen', ['racePredict', 'race-predict', 'race_predict', 'racePrediction']],
+        'hydration'       => ['Trinkmenge (Hydration)', ['hydration']],
+        'cycle'           => ['Zyklusdaten', ['menstrual', 'womenHealth', 'womens-health', 'cycleTracking']],
+        'device'          => ['Gerät (Akku, Tragezeit)', ['device']],
     ];
 
     /** Zum Testen austauschbar: Warten zwischen Wiederholungen (Sekunden → nichts) */
@@ -434,6 +442,7 @@ final class Garmin
     public static function recordDate($rec): ?string
     {
         if (!is_array($rec)) return null;
+        if (isset($rec['summary']) && is_array($rec['summary']) && !isset($rec['startTimeInSeconds'])) return self::recordDate($rec['summary']); // Aktivitätsdetails
         foreach (['calendarDate', 'date', 'summaryDate', 'day'] as $k) if (!empty($rec[$k]) && preg_match('/^\d{4}-\d{2}-\d{2}/', (string)$rec[$k])) return substr((string)$rec[$k], 0, 10);
         foreach (['startTimeInSeconds', 'startTimeGMT', 'startTime', 'measurementTimeInSeconds', 'timestamp'] as $k) {
             if (!isset($rec[$k])) continue;
@@ -456,7 +465,7 @@ final class Garmin
     public static function categoryOf(string $text): ?string
     {
         $t = strtolower($text);
-        foreach (['fitness_age', 'body_battery', 'readiness', 'vo2max', 'hrv', 'sleep', 'stress', 'spo2', 'respiration', 'skin_temp', 'weight', 'activities', 'daily'] as $cat) {
+        foreach (['epochs', 'fitness_age', 'body_battery', 'readiness', 'training_status', 'lactate', 'race', 'vo2max', 'hrv', 'sleep', 'stress', 'spo2', 'respiration', 'skin_temp', 'weight', 'hydration', 'cycle', 'activities', 'device', 'daily'] as $cat) {
             foreach (self::CATEGORIES[$cat][1] as $kw) if (str_contains($t, strtolower($kw))) return $cat;
         }
         return null;

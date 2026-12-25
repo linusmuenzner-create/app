@@ -116,11 +116,6 @@
   }
 
   D.register('koerper', () => renderBody());
-  D.register('einstellungen', (args) => {
-    if (args[0] === 'garmin-import') return renderImport();
-    if (args[0] === 'kurzbefehl') return renderShortcut();
-    if (args[0] === 'ki-gesundheit') return renderAi();
-    if (args[0] === 'garmin' && D.garminPage) return D.garminPage();
-    location.replace('#/profil');
-  });
+  // Update 14: als Unterseiten eintragen statt die ganze Route „einstellungen“ zu überschreiben
+  D.settingsPages = Object.assign(D.settingsPages || {}, { 'garmin-import': renderImport, kurzbefehl: renderShortcut, 'ki-gesundheit': renderAi });
 })();

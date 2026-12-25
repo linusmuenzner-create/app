@@ -77,6 +77,7 @@
     let g = await api('garmin_status');
     const draw = (fresh) => {
       $app.innerHTML = `${topbar()}<header class="page-h"><div class="eyebrow">Einstellungen · Verbindungen</div><h1>Garmin</h1></header>
+        <a class="card cat-link" href="#/einstellungen/datenkatalog"><span class="tile-ico">${ico('search')}</span><span class="grow"><b>Datenkatalog</b><span class="small secondary">Was kommt wirklich an, seit wann, aus welcher Quelle</span></span>${ico('next', 'sm')}</a>
         <div class="bento-wrap"><div class="bento cols-2">${keyCard(g)}${specCard(g)}${discoveryCard(g, fresh)}${fallbackCard()}</div></div>`;
       bind();
     };

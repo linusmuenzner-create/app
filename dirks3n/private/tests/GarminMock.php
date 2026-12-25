@@ -177,11 +177,11 @@ final class GarminMock
             // Rohdaten idempotent, Änderung kommt an
             $ep = ['path' => '/dailies', 'label' => 'Daily summaries'];
             $n0 = (int)Db::value('SELECT COUNT(*) FROM d3_garmin_raw');
-            Garmin::storeRaw($ep, '2026-12-20', '[{"calendarDate":"2026-12-20","steps":1}]');
-            Garmin::storeRaw($ep, '2026-12-20', '[{"calendarDate":"2026-12-20","steps":1}]');
+            Garmin::storeRaw($ep, '2030-12-20', '[{"calendarDate":"2030-12-20","steps":1}]');
+            Garmin::storeRaw($ep, '2030-12-20', '[{"calendarDate":"2030-12-20","steps":1}]');
             $ok('Doppelt holen ändert nichts', (int)Db::value('SELECT COUNT(*) FROM d3_garmin_raw') === $n0 + 1);
-            Garmin::storeRaw($ep, '2026-12-20', '[{"calendarDate":"2026-12-20","steps":2}]');
-            $ok('Nachträgliche Korrektur überschreibt', str_contains((string)Db::value("SELECT json FROM d3_garmin_raw WHERE natural_id = '/dailies@2026-12-20'"), '"steps":2'));
+            Garmin::storeRaw($ep, '2030-12-20', '[{"calendarDate":"2030-12-20","steps":2}]');
+            $ok('Nachträgliche Korrektur überschreibt', str_contains((string)Db::value("SELECT json FROM d3_garmin_raw WHERE natural_id = '/dailies@2030-12-20'"), '"steps":2'));
 
             // Falscher Schlüssel
             $m->acceptStyle = 'nichts';

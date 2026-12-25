@@ -299,3 +299,18 @@ html[data-theme] .th-light .chip2.accent { color: color-mix(in srgb, var(--accen
 .bcard > p, .bcard > .bsub { margin: 0; }
 .bcard > .ev-acts { margin-top: 0 !important; }
 .ev-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* ---------------------------------------------------------------- Update 14: Datenkatalog */
+.cat-link { display: flex; align-items: center; gap: var(--space-3); color: inherit; font-weight: inherit; min-height: 64px; margin-bottom: var(--space-3); }
+.cat-link .grow { display: flex; flex-direction: column; min-width: 0; }
+.cat-sum { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-2); }
+.cat-sum .pill { min-height: 44px; }
+.cat-list .zrow .avail, .cat-raw .avail { flex: none; }
+.cat-list .warn-t { color: var(--c-warning-text, var(--c-text-2)); }
+.cat-raw summary { display: flex; align-items: center; gap: var(--space-2); }
+.cat-raw summary .grow { min-width: 0; flex: 1; }
+.cat-raw .s { color: var(--c-text-2); font: var(--t-meta); }
+.fieldlist2 { list-style: none; margin: var(--space-2) 0; padding: 0; font: var(--t-meta); }
+.fieldlist2 li { display: flex; justify-content: space-between; gap: var(--space-2); padding: 6px 0; border-top: 1px solid var(--c-hairline); flex-wrap: wrap; }
+.fieldlist2 li .mono { overflow-wrap: anywhere; min-width: 0; }
+.fieldlist2 li.unm { color: var(--c-text); font-weight: 600; }

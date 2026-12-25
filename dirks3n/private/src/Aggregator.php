@@ -78,13 +78,26 @@ final class Aggregator
         }
     }
 
+    /** Update 14: Listen aus der Registry (Metrics) ergänzen – neue Datenart braucht hier keinen Eintrag */
+    private static function aggList(string $agg, array $base): array
+    {
+        return array_values(array_unique(array_merge($base, class_exists('Metrics') ? Metrics::byAgg($agg) : [])));
+    }
+
+    /** Alle Tageswerte, die recomputeDay schreibt (zum Aufräumen vor dem Neuschreiben) */
+    public static function computedKeys(): array
+    {
+        return array_values(array_unique(array_merge(self::COMPUTED, self::aggList('sum', []), self::aggList('avg', []), self::aggList('last', []),
+            self::aggList('min', []), self::aggList('max', []), ['bb_start', 'sleep_wake', 'stress_rest_min', 'stress_low_min', 'stress_med_min', 'stress_high_min'])));
+    }
+
     public static function recomputeDay(string $day): void
     {
         $from = $day . ' 00:00:00';
         $to = (new DateTimeImmutable($day))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
         $vals = [];
 
-        foreach (self::SUM as $m) {
+        foreach (self::aggList('sum', self::SUM) as $m) {
             $rows = Db::all('SELECT source, SUM(value) AS s FROM d3_health_samples WHERE metric = ? AND start_at >= ? AND start_at < ? GROUP BY source', [$m, $from, $to]);
             if ($rows) {
                 // Fitbit (Google Health) hat Vorrang; sonst die Quelle mit dem höchsten Wert
@@ -93,7 +106,7 @@ final class Aggregator
                 $vals[$m] = $hit ? (float)$hit[0]['s'] : max(array_map(fn($r) => (float)$r['s'], $rows));
             }
         }
-        foreach (self::AVG as $m) {
+        foreach (self::aggList('avg', self::AVG) as $m) {
             $v = null;
             foreach (self::SAMPLE_RANK as $src) {
                 $v = Db::value('SELECT AVG(value) FROM d3_health_samples WHERE metric = ? AND source = ? AND start_at >= ? AND start_at < ?', [$m, $src, $from, $to]);
@@ -106,10 +119,16 @@ final class Aggregator
                 $vals[$m] = round((float)$v, 1);
             }
         }
-        foreach (self::LAST as $m) {
+        foreach (self::aggList('last', self::LAST) as $m) {
             $v = Db::value('SELECT value FROM d3_health_samples WHERE metric = ? AND start_at >= ? AND start_at < ? ORDER BY start_at DESC LIMIT 1', [$m, $from, $to]);
             if ($v !== null) {
                 $vals[$m] = round((float)$v, 2);
+            }
+        }
+        foreach (['min' => 'MIN', 'max' => 'MAX'] as $agg => $fn) {
+            foreach (self::aggList($agg, []) as $m) {
+                $v = Db::value("SELECT $fn(value) FROM d3_health_samples WHERE metric = ? AND start_at >= ? AND start_at < ?", [$m, $from, $to]);
+                if ($v !== null) $vals[$m] = round((float)$v, 2);
             }
         }
         // Herzfrequenz: zuerst Fitbit-5-Minuten-Werte, sonst Einzelwerte aus Apple Health
@@ -119,18 +138,29 @@ final class Aggregator
         if (!$hr || (int)$hr['c'] === 0) {
             $hr = Db::one('SELECT AVG(value) a, MIN(value) mi, MAX(value) ma, COUNT(*) c FROM d3_health_samples WHERE metric = ? AND start_at >= ? AND start_at < ?', ['heart_rate', $from, $to]);
         }
+        // Update 14: sonst Minutenverlauf der Uhr (Garmin), sonst Garmins Tageswerte
+        if ((!$hr || (int)$hr['c'] === 0) && self::hasTable('d3_intraday')) {
+            $hr = Db::one("SELECT AVG(value) a, MIN(value) mi, MAX(value) ma, COUNT(*) c FROM d3_intraday WHERE metric = 'hr' AND ts >= ? AND ts < ?", [$from, $to]);
+        }
         if ($hr && (int)$hr['c'] > 0) {
             $vals['hr_avg'] = round((float)$hr['a'], 1);
             $vals['hr_min'] = (float)$hr['mi'];
             $vals['hr_max'] = (float)$hr['ma'];
+        } else {
+            foreach (['hr_avg', 'hr_min', 'hr_max'] as $m) {
+                $v = Db::value('SELECT value FROM d3_health_samples WHERE metric = ? AND start_at >= ? AND start_at < ? ORDER BY start_at DESC LIMIT 1', [$m, $from, $to]);
+                if ($v !== null) $vals[$m] = (float)$v;
+            }
         }
 
         $vals = array_merge($vals, self::sleepFor($day), self::trainingFor($day, $from, $to));
+        $vals = self::fromIntraday($vals, $from, $to);
 
         Db::begin();
         try {
-            $place = implode(',', array_fill(0, count(self::COMPUTED), '?'));
-            Db::run("DELETE FROM d3_daily_metrics WHERE day = ? AND metric IN ($place)", array_merge([$day], self::COMPUTED));
+            $keys = self::computedKeys();
+            $place = implode(',', array_fill(0, count($keys), '?'));
+            Db::run("DELETE FROM d3_daily_metrics WHERE day = ? AND metric IN ($place)", array_merge([$day], $keys));
             foreach ($vals as $metric => $value) {
                 Db::run('INSERT INTO d3_daily_metrics (day, metric, value) VALUES (?, ?, ?)', [$day, $metric, $value]);
             }
@@ -139,6 +169,44 @@ final class Aggregator
             Db::rollBack();
             throw $e;
         }
+    }
+
+    /**
+     * Update 14: Tageswerte, die Garmin nicht als Zahl liefert, aus dem Minutenverlauf (d3_intraday) bilden.
+     * Nur wenn der Wert noch fehlt – gelieferte Tageswerte haben Vorrang. Fehlende Minuten zählen nicht als 0.
+     */
+    private static function fromIntraday(array $vals, string $from, string $to): array
+    {
+        if (!self::hasTable('d3_intraday')) return $vals;
+        $rows = Db::all("SELECT metric, ts, value FROM d3_intraday WHERE ts >= ? AND ts < ? AND metric IN ('body_battery','stress','spo2','resp_rate','hrv','steps_15') ORDER BY ts", [$from, $to]);
+        if (!$rows) return $vals;
+        $by = [];
+        foreach ($rows as $r) $by[$r['metric']][$r['ts']] = (float)$r['value'];
+        foreach (['body_battery', 'stress', 'spo2', 'resp_rate'] as $m) {
+            if (!isset($vals[$m]) && !empty($by[$m])) $vals[$m] = round(array_sum($by[$m]) / count($by[$m]), 1);
+        }
+        if (!empty($by['body_battery'])) {
+            $vals['bb_max'] ??= max($by['body_battery']);
+            $vals['bb_min'] ??= min($by['body_battery']);
+            // Morgens: erster Wert nach dem Aufwachen (sonst nach 4 Uhr), höchstens bis 12 Uhr
+            $day = substr($from, 0, 10);
+            $wake = isset($vals['sleep_wake']) ? sprintf('%s %02d:%02d:00', $day, (int)floor($vals['sleep_wake']), (int)round(($vals['sleep_wake'] - floor($vals['sleep_wake'])) * 60) % 60) : "$day 04:00:00";
+            foreach ($by['body_battery'] as $ts => $v) if ($ts >= $wake && $ts < "$day 12:00:00") { $vals['bb_start'] = $v; break; }
+        }
+        if (!empty($by['spo2'])) $vals['spo2_min'] ??= min($by['spo2']);
+        if (!isset($vals['steps']) && !empty($by['steps_15'])) $vals['steps'] = array_sum($by['steps_15']);
+        if (!empty($by['stress']) && !isset($vals['stress_rest_min'])) {
+            $ts = array_map('strtotime', array_keys($by['stress']));
+            $gaps = [];
+            for ($k = 1; $k < count($ts); $k++) if ($ts[$k] - $ts[$k - 1] <= 900) $gaps[] = $ts[$k] - $ts[$k - 1];
+            sort($gaps);
+            $iv = $gaps ? $gaps[intdiv(count($gaps), 2)] / 60 : 3.0;
+            $bins = ['stress_rest_min' => 0, 'stress_low_min' => 0, 'stress_med_min' => 0, 'stress_high_min' => 0];
+            foreach ($by['stress'] as $v) $bins[$v <= 25 ? 'stress_rest_min' : ($v <= 50 ? 'stress_low_min' : ($v <= 75 ? 'stress_med_min' : 'stress_high_min'))] += $iv;
+            foreach ($bins as $k => $v) $vals[$k] = round($v);
+            $vals['stress_max'] ??= max($by['stress']);
+        }
+        return $vals;
     }
 
     /** Schlaf der Nacht vor $day (Nachtfenster: Vortag 20:00 bis $day 20:00, nach Ende) */
@@ -175,6 +243,8 @@ final class Aggregator
             $firstStart = min(array_column($asleepIntervals, 0));
             $h = (int)date('G', $firstStart) + (int)date('i', $firstStart) / 60;
             $out['sleep_bedtime'] = round($h < 15 ? $h + 24 : $h, 2);
+            $lastEnd = max(array_column($asleepIntervals, 1));
+            $out['sleep_wake'] = round((int)date('G', $lastEnd) + (int)date('i', $lastEnd) / 60, 2); // Update 14
         }
         return $out;
     }

@@ -136,8 +136,8 @@ final class GarminSync
         foreach ($byDay as $d => $recs) {
             Garmin::storeRaw($ep, $d, json_encode($recs, JSON_UNESCAPED_UNICODE));
             foreach ($recs as $rec) {
-                [$samples, $workouts] = self::map($cat, $rec, $d);
-                $saved += self::storeSamples($samples) + self::storeWorkouts($workouts);
+                [$samples, $workouts, $intra] = self::map($cat, $rec, $d);
+                $saved += self::storeSamples($samples) + self::storeWorkouts($workouts) + self::storeIntraday($intra);
             }
         }
         return ['saved' => $saved, 'days' => array_keys($byDay)];
@@ -181,12 +181,12 @@ final class GarminSync
             $num('stress', ['averageStressLevel']);
             $mod = self::pickField($rec, ['moderateIntensityDurationInSeconds']); $vig = self::pickField($rec, ['vigorousIntensityDurationInSeconds']);
             if (is_numeric($mod) || is_numeric($vig)) $s[] = ['metric' => 'exercise_min', 'start' => $dayStart, 'end' => $dayEnd, 'value' => round(((float)$mod + 2 * (float)$vig) / 60, 1), 'text' => ''];
-            $bb = self::pickField($rec, ['bodyBatteryChargedValue', 'bodyBatteryMostRecentValue']);
+            $bb = self::pickField($rec, ['bodyBatteryMostRecentValue']); // Update 14: „geladen“ ist kein Body-Battery-Stand (eigene Datenart bb_charged)
             if (is_numeric($bb)) $s[] = ['metric' => 'body_battery', 'start' => $dayStart, 'end' => $dayEnd, 'value' => (float)$bb, 'text' => ''];
         }
         if ($cat === 'resting_hr') $num('resting_hr', ['restingHeartRateInBeatsPerMinute', 'restingHeartRate', 'value']);
         if ($cat === 'stress') $num('stress', ['averageStressLevel', 'overallStressLevel']);
-        if ($cat === 'body_battery') $num('body_battery', ['bodyBatteryChargedValue', 'bodyBatteryMostRecentValue', 'value']);
+        if ($cat === 'body_battery') $num('body_battery', ['bodyBatteryMostRecentValue', 'averageBodyBattery', 'value']);
         if ($cat === 'hrv') $num('hrv', ['lastNightAvg', 'hrvValue', 'weeklyAvg']);
         if ($cat === 'spo2') $num('spo2', ['averageSpO2', 'avgSpo2', 'spo2Value']);
         if ($cat === 'respiration') $num('resp_rate', ['avgWakingRespirationValue', 'avgSleepRespirationValue', 'respirationValue']);
@@ -212,16 +212,169 @@ final class GarminSync
             }
         }
         if ($cat === 'activities') {
-            $dur = self::pickField($rec, ['durationInSeconds', 'elapsedDurationInSeconds']);
-            $type = (string)(self::pickField($rec, ['activityType', 'activityName']) ?? 'Training');
+            // Update 14: Aktivitätsdetails haben die Kennzahlen unter „summary“, dazu „samples“ (Verlauf, GPS) und „laps“
+            $sum = isset($rec['summary']) && is_array($rec['summary']) ? $rec['summary'] : $rec;
+            $start = self::pickField($sum, ['startTimeInSeconds']);
+            $dur = self::pickField($sum, ['durationInSeconds', 'elapsedDurationInSeconds']);
+            $type = (string)(self::pickField($sum, ['activityType', 'activityName']) ?? 'Training');
             if (is_numeric($dur) && is_numeric($start) && (float)$dur >= 60) {
                 $w[] = ['activity' => self::activityName($type), 'start' => self::local((int)$start), 'end' => self::local((int)$start + (int)$dur), 'duration_min' => round((float)$dur / 60, 1),
-                    'energy_kcal' => is_numeric($x = self::pickField($rec, ['activeKilocalories', 'calories'])) ? (float)$x : null,
-                    'distance_km' => is_numeric($x = self::pickField($rec, ['distanceInMeters'])) ? round((float)$x / 1000, 2) : null,
-                    'avg_hr' => is_numeric($x = self::pickField($rec, ['averageHeartRateInBeatsPerMinute', 'averageHR'])) ? (float)$x : null, 'type' => $type];
+                    'energy_kcal' => is_numeric($x = self::pickField($sum, ['activeKilocalories', 'calories'])) ? (float)$x : null,
+                    'distance_km' => is_numeric($x = self::pickField($sum, ['distanceInMeters'])) ? round((float)$x / 1000, 2) : null,
+                    'avg_hr' => is_numeric($x = self::pickField($sum, ['averageHeartRateInBeatsPerMinute', 'averageHR'])) ? (float)$x : null, 'type' => $type,
+                    'details' => self::activityDetails($sum, (array)($rec['samples'] ?? []), (array)($rec['laps'] ?? []), (int)$start, (int)$dur)];
             }
         }
-        return [$s, $w];
+        if ($cat === 'sleep') {
+            foreach ((array)($rec['naps'] ?? []) as $nap) {
+                $ns = self::pickField((array)$nap, ['startTimeInSeconds']); $nd = self::pickField((array)$nap, ['durationInSeconds', 'napDurationInSeconds']);
+                if (is_numeric($ns) && is_numeric($nd) && $nd > 0) $s[] = ['metric' => 'nap_min', 'start' => self::local((int)$ns), 'end' => self::local((int)$ns + (int)$nd), 'value' => round((float)$nd / 60, 1), 'text' => ''];
+            }
+        }
+
+        // Update 14: alle weiteren Datenarten aus der Registry (Metrics). Neue Datenart = ein Eintrag dort, hier nichts ändern.
+        $have = array_flip(array_column($s, 'metric'));
+        $srcRec = ($cat === 'activities' && isset($rec['summary']) && is_array($rec['summary'])) ? $rec['summary'] : $rec;
+        $point = in_array($cat, ['weight', 'activities', 'hydration'], true);
+        $recTs = self::pickField($srcRec, ['startTimeInSeconds', 'measurementTimeInSeconds']);
+        $recTs = is_numeric($recTs) ? (int)$recTs : $startTs;
+        $maps = Metrics::garminMap();
+        foreach (array_merge($maps[$cat] ?? [], $cat === 'other' ? ($maps['daily'] ?? []) : []) as [$key, $fields, $factor]) {
+            if (isset($have[$key])) continue;
+            $v = self::pickField($srcRec, $fields);
+            if ($key === 'training_status' && is_string($v)) $v = self::TRAINING_STATUS[strtoupper(preg_replace('/_\d+$/', '', $v))] ?? null;
+            if (!is_numeric($v)) continue;
+            $at = $point ? self::local($recTs) : $dayStart;
+            $s[] = ['metric' => $key, 'start' => $at, 'end' => $point ? $at : $dayEnd, 'value' => round((float)$v * $factor, 2), 'text' => ''];
+            $have[$key] = true;
+        }
+
+        // Update 14: Tagesverläufe (je Minute) → d3_intraday
+        $base = is_numeric($start) ? (int)$start : (is_numeric(self::pickField($rec, ['startTimeInSeconds'])) ? (int)self::pickField($rec, ['startTimeInSeconds']) : null);
+        $i = [];
+        $off = function (string $metric, $map) use (&$i, $base) {
+            if (!is_array($map) || $base === null) return;
+            foreach ($map as $o => $v) {
+                if (!is_numeric($v) || (float)$v < 0 || !is_numeric($o)) continue; // negative Werte = „keine Messung“ bei Garmin
+                $m = intdiv($base + (int)$o, 60) * 60;
+                $i[$metric][$m][] = (float)$v;
+            }
+        };
+        if ($cat === 'daily' || $cat === 'other') $off('hr', $rec['timeOffsetHeartRateSamples'] ?? null);
+        if ($cat === 'stress' || $cat === 'body_battery') { $off('stress', $rec['timeOffsetStressLevelValues'] ?? null); $off('body_battery', $rec['timeOffsetBodyBatteryValues'] ?? null); }
+        if ($cat === 'spo2') $off('spo2', $rec['timeOffsetSpo2Values'] ?? null);
+        if ($cat === 'respiration') $off('resp_rate', $rec['timeOffsetEpochToBreaths'] ?? null);
+        if ($cat === 'hrv') $off('hrv', $rec['hrvValues'] ?? null);
+        if ($cat === 'sleep') { $off('spo2', $rec['timeOffsetSleepSpo2'] ?? null); $off('resp_rate', $rec['timeOffsetSleepRespiration'] ?? null); }
+        if ($cat === 'epochs' && $base !== null) {
+            $q = intdiv($base, 900) * 900;
+            if (is_numeric($x = self::pickField($rec, ['steps']))) $i['steps_15'][$q][] = (float)$x;
+            if (is_numeric($x = self::pickField($rec, ['meanHeartRateInBeatsPerMinute']))) $i['hr'][$q][] = (float)$x;
+        }
+        $intra = [];
+        foreach ($i as $metric => $byTs) foreach ($byTs as $ts => $vals) {
+            $intra[] = ['metric' => $metric, 'ts' => self::local((int)$ts), 'value' => round($metric === 'steps_15' ? array_sum($vals) : array_sum($vals) / count($vals), 1)];
+        }
+        return [$s, $w, $intra];
+    }
+
+    /** Garmin „trainingStatus“ als Zahl (Bedeutung: Metrics::CODES) */
+    public const TRAINING_STATUS = ['NO_STATUS' => 0, 'DETRAINING' => 1, 'RECOVERY' => 2, 'MAINTAINING' => 3, 'PRODUCTIVE' => 4, 'PEAKING' => 5, 'OVERREACHING' => 6, 'UNPRODUCTIVE' => 7, 'STRAINED' => 8];
+
+    /**
+     * Update 14: Details einer Aktivität für die Aktivitätsseite (in d3_workouts.details_json, gleiches Format wie bei Google Health,
+     * dazu Verlauf „series“, GPS-Linie „track“ und Trainingseffekt). Nur was Garmin liefert, nichts geschätzt außer klar Abgeleitetem
+     * (km-Splits und Schrittlänge werden aus Strecke, Zeit und Kadenz gerechnet).
+     */
+    public static function activityDetails(array $sum, array $samples, array $laps, int $start, int $dur): ?array
+    {
+        $f = fn(array $names, float $k = 1.0) => is_numeric($v = self::pickField($sum, $names)) ? round((float)$v * $k, 2) : null;
+        $out = [
+            'max_hr' => $f(['maxHeartRateInBeatsPerMinute', 'maxHR']),
+            'avg_speed' => $f(['averageSpeedInMetersPerSecond']), 'max_speed' => $f(['maxSpeedInMetersPerSecond']),
+            'elev_m' => $f(['totalElevationGainInMeters', 'elevationGain']), 'elev_loss_m' => $f(['totalElevationLossInMeters', 'elevationLoss']),
+            'cadence' => $f(['averageRunCadenceInStepsPerMinute', 'averageBikeCadenceInRoundsPerMinute', 'averageSwimCadenceInStrokesPerMinute']),
+            'power_avg' => $f(['averagePowerInWatts', 'avgPower']), 'power_max' => $f(['maxPowerInWatts', 'maxPower']),
+            'steps' => $f(['steps']), 'te_aerobic' => $f(['aerobicTrainingEffect', 'totalTrainingEffect']), 'te_anaerobic' => $f(['anaerobicTrainingEffect']),
+            'load' => $f(['activityTrainingLoad', 'trainingLoad']), 'recovery_h' => $f(['recoveryTimeInHours']) ?? (($x = $f(['recoveryTimeInMinutes'])) !== null ? round($x / 60, 1) : null),
+            'vo2max' => $f(['vo2Max', 'vO2MaxValue']), 'device' => is_string($x = self::pickField($sum, ['deviceName'])) ? mb_substr($x, 0, 60) : null,
+            'te_label' => is_string($x = self::pickField($sum, ['trainingEffectLabel'])) ? mb_substr($x, 0, 40) : null,
+        ];
+        if ($out['avg_speed'] > 0) $out['pace_s'] = round(1000 / $out['avg_speed']);
+        if ($out['avg_speed'] > 0 && $out['cadence'] > 60) $out['stride_cm'] = round($out['avg_speed'] * 60 / $out['cadence'] * 100);
+        // Verlauf (höchstens 400 Punkte) und GPS-Linie (höchstens 500 Punkte)
+        $pts = [];
+        foreach ($samples as $p) {
+            if (!is_array($p) || !is_numeric($p['startTimeInSeconds'] ?? null)) continue;
+            $pts[] = $p;
+        }
+        usort($pts, fn($a, $b) => $a['startTimeInSeconds'] <=> $b['startTimeInSeconds']);
+        if ($pts) {
+            $step = max(1, (int)ceil(count($pts) / 400));
+            $ser = ['t' => [], 'hr' => [], 'speed' => [], 'elev' => [], 'cad' => [], 'power' => [], 'dist' => []];
+            foreach ($pts as $k => $p) {
+                if ($k % $step) continue;
+                $ser['t'][] = (int)$p['startTimeInSeconds'] - $start;
+                $ser['hr'][] = is_numeric($p['heartRate'] ?? null) ? (int)$p['heartRate'] : null;
+                $ser['speed'][] = is_numeric($p['speedMetersPerSecond'] ?? null) ? round((float)$p['speedMetersPerSecond'], 2) : null;
+                $ser['elev'][] = is_numeric($p['elevationInMeters'] ?? null) ? round((float)$p['elevationInMeters'], 1) : null;
+                $ser['cad'][] = is_numeric($x = $p['stepsPerMinute'] ?? $p['bikeCadenceInRPM'] ?? null) ? (int)$x : null;
+                $ser['power'][] = is_numeric($p['powerInWatts'] ?? null) ? (int)$p['powerInWatts'] : null;
+                $ser['dist'][] = is_numeric($p['totalDistanceInMeters'] ?? null) ? round((float)$p['totalDistanceInMeters']) : null;
+            }
+            $out['series'] = array_filter($ser, fn($col, $k) => $k === 't' || count(array_filter($col, fn($v) => $v !== null)) > 0, ARRAY_FILTER_USE_BOTH);
+            $geo = array_values(array_filter($pts, fn($p) => is_numeric($p['latitudeInDegree'] ?? null) && is_numeric($p['longitudeInDegree'] ?? null)));
+            if (count($geo) >= 2) {
+                $gs = max(1, (int)ceil(count($geo) / 500));
+                $track = [];
+                foreach ($geo as $k => $p) if ($k % $gs === 0 || $k === count($geo) - 1) $track[] = [round((float)$p['latitudeInDegree'], 5), round((float)$p['longitudeInDegree'], 5)];
+                $out['track'] = $track;
+                $out['gps'] = true;
+            }
+            // km-Splits aus der Gesamtstrecke
+            $splits = []; $km = 1; $prevT = $start; $prevI = 0;
+            foreach ($pts as $k => $p) {
+                $d = $p['totalDistanceInMeters'] ?? null;
+                if (!is_numeric($d) || $d < $km * 1000) continue;
+                $seg = array_slice($pts, $prevI, $k - $prevI + 1);
+                $hrs = array_filter(array_map(fn($x) => $x['heartRate'] ?? null, $seg), 'is_numeric');
+                $sec = (int)$p['startTimeInSeconds'] - $prevT;
+                $splits[] = array_filter(['start' => self::local($prevT), 'end' => self::local((int)$p['startTimeInSeconds']), 'sec' => $sec, 'km' => 1.0, 'pace_s' => $sec,
+                    'hr' => $hrs ? (int)round(array_sum($hrs) / count($hrs)) : null], fn($v) => $v !== null);
+                $prevT = (int)$p['startTimeInSeconds']; $prevI = $k; $km++;
+            }
+            if ($splits) $out['splits'] = $splits;
+        }
+        // Runden: Garmin liefert nur die Startzeiten, Werte je Runde kommen aus dem Verlauf
+        $lapStarts = array_values(array_filter(array_map(fn($l) => is_array($l) && is_numeric($l['startTimeInSeconds'] ?? null) ? (int)$l['startTimeInSeconds'] : null, $laps)));
+        if (count($lapStarts) >= 2 && $pts) {
+            sort($lapStarts); $lapStarts[] = $start + $dur; $L = [];
+            for ($k = 0; $k < count($lapStarts) - 1; $k++) {
+                [$a, $b] = [$lapStarts[$k], $lapStarts[$k + 1]];
+                $seg = array_values(array_filter($pts, fn($p) => $p['startTimeInSeconds'] >= $a && $p['startTimeInSeconds'] < $b));
+                $hrs = array_filter(array_map(fn($x) => $x['heartRate'] ?? null, $seg), 'is_numeric');
+                $d0 = $seg[0]['totalDistanceInMeters'] ?? null; $d1 = $seg ? (end($seg)['totalDistanceInMeters'] ?? null) : null;
+                $kmL = is_numeric($d0) && is_numeric($d1) ? round(((float)$d1 - (float)$d0) / 1000, 3) : null;
+                $L[] = array_filter(['start' => self::local($a), 'end' => self::local($b), 'sec' => $b - $a, 'km' => $kmL, 'pace_s' => $kmL > 0.02 ? (int)round(($b - $a) / $kmL) : null,
+                    'hr' => $hrs ? (int)round(array_sum($hrs) / count($hrs)) : null], fn($v) => $v !== null);
+            }
+            $out['laps'] = $L;
+        }
+        $out = array_filter($out, fn($v) => $v !== null);
+        return $out ?: null;
+    }
+
+    /** Update 14: Verlaufswerte speichern (Minute für Minute, idempotent) */
+    public static function storeIntraday(array $rows): int
+    {
+        if (!$rows || !Aggregator::hasTable('d3_intraday')) return 0;
+        foreach (array_chunk($rows, 400) as $chunk) {
+            $place = implode(',', array_fill(0, count($chunk), '(?,?,?)'));
+            $args = [];
+            foreach ($chunk as $r) array_push($args, $r['metric'], $r['ts'], $r['value']);
+            Db::run("INSERT INTO d3_intraday (metric, ts, value) VALUES $place ON DUPLICATE KEY UPDATE value = VALUES(value)", $args);
+        }
+        return count($rows);
     }
 
     public static function activityName(string $t): string
@@ -251,10 +404,11 @@ final class GarminSync
         foreach ($rows as $w) {
             $cat = HealthIngest::workoutCategory($w['type'] ?? $w['activity']);
             $load = round((float)$w['duration_min'] * (($w['avg_hr'] ?? 0) > 0 ? max(0.5, min(2.0, ((float)$w['avg_hr'] - 60) / 70)) : 1.0), 1);
-            Db::run('INSERT INTO d3_workouts (source, activity, category, start_at, end_at, duration_min, energy_kcal, distance_km, avg_hr, load_score) VALUES (?,?,?,?,?,?,?,?,?,?)
+            $det = !empty($w['details']) ? json_encode($w['details'], JSON_UNESCAPED_UNICODE) : null;
+            Db::run('INSERT INTO d3_workouts (source, activity, category, start_at, end_at, duration_min, energy_kcal, distance_km, avg_hr, details_json, load_score) VALUES (?,?,?,?,?,?,?,?,?,?,?)
                 ON DUPLICATE KEY UPDATE end_at = VALUES(end_at), duration_min = VALUES(duration_min), energy_kcal = COALESCE(VALUES(energy_kcal), energy_kcal),
-                distance_km = COALESCE(VALUES(distance_km), distance_km), avg_hr = COALESCE(VALUES(avg_hr), avg_hr)',
-                [$source, mb_substr($w['activity'], 0, 80), $cat, $w['start'], $w['end'], $w['duration_min'], $w['energy_kcal'] ?? null, $w['distance_km'] ?? null, $w['avg_hr'] ?? null, $load]);
+                distance_km = COALESCE(VALUES(distance_km), distance_km), avg_hr = COALESCE(VALUES(avg_hr), avg_hr), details_json = COALESCE(VALUES(details_json), details_json)',
+                [$source, mb_substr($w['activity'], 0, 80), $cat, $w['start'], $w['end'], $w['duration_min'], $w['energy_kcal'] ?? null, $w['distance_km'] ?? null, $w['avg_hr'] ?? null, $det, $load]);
             $n++;
         }
         return $n;

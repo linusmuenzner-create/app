@@ -1,6 +1,6 @@
 <?php
 /**
- * Migrationstest Update 13 (TEIL D Punkt 1) – nur lokal (braucht Rechte zum Anlegen einer Datenbank).
+ * Migrationstest Update 13 + 14 (Migrationen 16 und 17) – nur lokal (braucht Rechte zum Anlegen einer Datenbank).
  * Aufruf: php private/tests/migration.php
  * Ablauf auf einer KOPIE der Datenbank (das Original bleibt unberührt):
  *  1. Kopie anlegen, mit rollback16.sql auf Stand 15 zurückbauen (= Zustand vor dem Update)
@@ -41,7 +41,7 @@ function migrate(string $db): string { return (string)shell_exec(escapeshellarg(
 // 1) Kopie anlegen
 $pdo->exec("DROP DATABASE IF EXISTS `$copy`"); $pdo->exec("CREATE DATABASE `$copy` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
 foreach (tables($pdo, $src) as $t) { $pdo->exec("CREATE TABLE `$copy`.`$t` LIKE `$src`.`$t`"); $pdo->exec("INSERT INTO `$copy`.`$t` SELECT * FROM `$src`.`$t`"); }
-runSql($pdo, $copy, D3_PRIVATE . '/sql/rollback16.sql');
+runSql($pdo, $copy, D3_PRIVATE . '/sql/rollback17.sql'); runSql($pdo, $copy, D3_PRIVATE . '/sql/rollback16.sql');
 $pdo->exec("USE `$src`");
 $v = $pdo->query("SELECT v FROM `$copy`.d3_settings WHERE k = 'schema_version'")->fetchColumn();
 t('Ausgangslage: Kopie steht auf Stand 15 (vor Update 13)', $v === '15', (string)$v);
@@ -53,27 +53,27 @@ $rows = array_sum(array_map(fn($s) => (int)explode(':', $s)[0], $sum0));
 t("Prüfsummen erfasst: " . count($sum0) . " Tabellen, $rows Zeilen", count($sum0) > 30 && $rows > 0);
 
 // 2) Migration
-$backups0 = glob(D3_PRIVATE . '/backups/*vor-update13*') ?: [];
+$backups0 = glob(D3_PRIVATE . '/backups/*vor-update14*') ?: [];
 $res = migrate($copy);
-t('Migration 16 läuft durch', trim($res) === '[16]', $res);
-t('Sicherung „vor-update13“ wurde vorher angelegt', count(glob(D3_PRIVATE . '/backups/*vor-update13*') ?: []) > count($backups0));
+t('Migrationen 16 und 17 laufen durch', trim($res) === '[16,17]', $res);
+t('Sicherung „vor-update14“ wurde vorher angelegt', count(glob(D3_PRIVATE . '/backups/*vor-update14*') ?: []) > count($backups0));
 $sum1 = sums($pdo, $copy, $before);
 $diff = array_keys(array_diff_assoc($sum0, $sum1));
 t('Alle alten Daten identisch nach der Migration (Prüfsummen, ' . count($sum0) . ' Tabellen)', !$diff, implode(', ', $diff));
 t('Alte Einstellungen unverändert (außer bewusst: ' . implode(', ', INTENDED) . ')', settingsOld($pdo, $copy, $keys) == $set0, json_encode(array_diff_assoc($set0, settingsOld($pdo, $copy, $keys))));
 $new = array_diff(tables($pdo, $copy), array_keys($before));
-t('Neue Tabellen angelegt (' . implode(', ', $new) . ')', count(array_intersect($new, ['d3_garmin_raw', 'd3_lern_imports', 'd3_tag_kennzahlen'])) === 3);
+t('Neue Tabellen angelegt (' . implode(', ', $new) . ')', count(array_intersect($new, ['d3_garmin_raw', 'd3_lern_imports', 'd3_tag_kennzahlen', 'd3_insights'])) === 4);
 // 3) Rollback
-runSql($pdo, $copy, D3_PRIVATE . '/sql/rollback16.sql'); $pdo->exec("USE `$src`");
+runSql($pdo, $copy, D3_PRIVATE . '/sql/rollback17.sql'); runSql($pdo, $copy, D3_PRIVATE . '/sql/rollback16.sql'); $pdo->exec("USE `$src`");
 $diff = array_keys(array_diff_assoc($sum0, sums($pdo, $copy, $before)));
 t('Rollback: alte Daten identisch', !$diff, implode(', ', $diff));
-t('Rollback: neue Tabellen entfernt, Stand 15', !array_intersect(tables($pdo, $copy), ['d3_garmin_raw', 'd3_lern_imports', 'd3_tag_kennzahlen']) && $pdo->query("SELECT v FROM `$copy`.d3_settings WHERE k = 'schema_version'")->fetchColumn() === '15');
+t('Rollback: neue Tabellen entfernt, Stand 15', !array_intersect(tables($pdo, $copy), ['d3_garmin_raw', 'd3_lern_imports', 'd3_tag_kennzahlen', 'd3_insights']) && $pdo->query("SELECT v FROM `$copy`.d3_settings WHERE k = 'schema_version'")->fetchColumn() === '15');
 // 4) Erneut migrieren (wiederholbar, z. B. nach einem Rollback)
 $res = migrate($copy);
 $diff = array_keys(array_diff_assoc($sum0, sums($pdo, $copy, $before)));
-t('Erneute Migration nach Rollback: läuft durch, Daten identisch', trim($res) === '[16]' && !$diff, $res . ' ' . implode(', ', $diff));
+t('Erneute Migration nach Rollback: läuft durch, Daten identisch', trim($res) === '[16,17]' && !$diff, $res . ' ' . implode(', ', $diff));
 // Aufräumen
 $pdo->exec("DROP DATABASE IF EXISTS `$copy`");
-foreach (array_diff(glob(D3_PRIVATE . '/backups/*vor-update13*') ?: [], $backups0) as $f) @unlink($f);
+foreach (array_diff(glob(D3_PRIVATE . '/backups/*vor-update14*') ?: [], $backups0) as $f) @unlink($f);
 echo PHP_EOL . "$ok/$all bestanden." . PHP_EOL;
 exit($ok === $all ? 0 : 1);

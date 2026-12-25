@@ -564,6 +564,11 @@ try {
             header('Cache-Control: private, no-store');
             Http::json(Body::overview(isset($_GET['day']) && $_GET['day'] !== '' ? validDay($_GET['day']) : null));
 
+        // ---------------------------------------------------------------- Update 14: Datenkatalog und Explorer (Gesundheitsdaten: nie zwischenspeichern)
+        case 'catalog':
+            header('Cache-Control: private, no-store');
+            Http::json(Catalog::build());
+
         case 'body_ai':
             header('Cache-Control: private, no-store');
             if ($method === 'POST') { $b = $post(); Settings::set('ai_health_ok', !empty($b['allowed'])); }
