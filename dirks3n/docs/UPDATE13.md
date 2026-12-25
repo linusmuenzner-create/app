@@ -92,6 +92,10 @@ Bitte erzeuge trotzdem **einen neuen Schlüssel** und lösche den alten bei Garm
    - Die App zeigt danach nur noch die letzten Zeichen, der Rest ist verdeckt. Der Schlüssel liegt verschlüsselt auf dem Server,
      der Schlüssel zum Entschlüsseln liegt außerhalb des Web-Ordners. Er steht nie im Protokoll und nie im Browser.
    - Den Schlüssel **nie** in einen Chat, eine E-Mail oder eine Notiz kopieren.
+   - Meldet die Seite „Verschlüsselung fehlt“: In `private/config.php` fehlt `encryption_key`. Du hast ihn sehr wahrscheinlich schon
+     (Fitbit nutzt ihn). Nur wenn er wirklich leer ist: am Mac im Terminal `openssl rand -hex 32` eingeben, die 64 Zeichen bei
+     `'encryption_key' => '…'` eintragen und `config.php` per FileZilla hochladen. **Einen vorhandenen Schlüssel nie ändern**,
+     sonst kann die App die gespeicherten Fitbit-Zugänge nicht mehr lesen.
 3. **API-Beschreibung einlesen:** Bei Garmin (Personal API) die Swagger-/OpenAPI-Datei (JSON) herunterladen.
    In der App unter **Garmin → API-Beschreibung → Datei auswählen**. Die App liest daraus die Adressen.
 4. **Entdeckungslauf:** **Garmin → „Verbindung testen“**. Die App fragt jede Datenart einmal für die letzten 30 Tage ab (dauert bis zu 2 Minuten)
@@ -170,6 +174,7 @@ Freie Tage (24.–26.12., 31.12., 1.1., 6.1. und die Feiertage) zählen nicht.
 | Weißer Bildschirm oder alte Ansicht | App ganz schließen und neu öffnen. Hilft das nicht: Safari → Einstellungen → Website-Daten für munzner.net löschen, dann neu anmelden. Deine Daten liegen auf dem Server, nicht im iPhone. |
 | „Server nicht erreichbar“ | Internet prüfen. Offline zeigt die App nur die Hülle, keine Gesundheitsdaten (die werden aus Sicherheitsgründen nie im iPhone gespeichert). |
 | Selbsttest nicht 215/215 | Den Text der roten Zeile abfotografieren und mir schicken. Nichts löschen. |
+| Garmin-Seite: „Verschlüsselung fehlt“ | `encryption_key` in `config.php` fehlt (siehe Abschnitt 2, Schritt 2). |
 | Garmin-Ampel rot, „Schlüssel ungültig“ | Schlüssel abgelaufen oder widerrufen. Neuen erzeugen (Abschnitt 2). |
 | Garmin-Ampel gelb, „Pause bis …“ | Garmin hat zu viele Anfragen gemeldet. Die App wartet von allein (15 Minuten bis höchstens 6 Stunden) und macht dann weiter. Nichts tun. |
 | Garmin liefert einen Wert nicht | Im Entdeckungslauf nachsehen. Fehlt der Wert dort, liefert Garmin ihn für deinen Schlüssel nicht. Dann Datei-Import oder Apple Health nutzen. |
