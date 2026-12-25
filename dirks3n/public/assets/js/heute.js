@@ -11,9 +11,13 @@
 
   async function renderToday() {
     const day = state.day || null;
-    $app.innerHTML = topbar() + '<div class="skeleton" style="height:70px;background:none"></div><div class="skeleton" style="height:190px"></div><div class="skeleton"></div>';
+    $app.innerHTML = topbar() + '<div style="height:92px"></div>' + D.ui.skeleton([300, 220, 160]);
     let d;
-    try { d = await api('today', { params: day ? { day } : {} }); } catch (e) { $app.innerHTML = `${topbar()}<div class="card">${esc(e.message)}</div>`; return; }
+    try { d = await api('today', { params: day ? { day } : {} }); } catch (e) {
+      $app.innerHTML = `${topbar()}<header class="hhead"><h1>Heute</h1></header>${D.ui.error(e.message)}`;
+      document.getElementById('stRetry').onclick = renderToday;
+      return;
+    }
     draw(d);
   }
 
@@ -68,7 +72,9 @@
 
     const banners = [
       g.reauth ? `<div class="banner">${ico('warn')}<div class="grow">Die Fitbit-Verbindung ist abgelaufen. Bis dahin nutzt dirks3n Apple Health.</div><a class="btn primary" href="google-connect.php">Neu verbinden</a></div>` : '',
-      d.football_setup ? `<div class="banner info">${ico('ball')}<div class="grow"><b>Spielst du Fußball?</b><br><span class="small secondary">Trainingstage und Spieltag eintragen – dann plant dirks3n drumherum.</span></div><button class="btn sm primary" id="fbSetup">Eintragen</button></div>` : '',
+      d.football_setup ? `<section class="ncard" data-area="train" id="fbCard"><button class="nc-x" type="button" id="fbLater2" aria-label="Später fragen">${ico('x')}</button>
+        <div class="nc-top"><span class="tile-ico">${ico('ball')}</span><div><b>Spielst du Fußball?</b><p>Trage Trainings- und Spieltage ein, dann plant dirks3n drumherum.</p></div></div>
+        <div class="nc-acts"><button class="btn primary" type="button" id="fbSetup">Eintragen</button><button class="btn ghost" type="button" id="fbLater">Später</button><button class="btn ghost" type="button" id="fbNever">Nie wieder fragen</button></div></section>` : '',
       d.week_planning ? `<a class="banner lime" href="#/wochenplanung">${ico('calendar')}<div class="grow"><b>Sonntag: Woche planen</b><br><span class="small">Termine eingeben, Lernstunden festlegen – dirks3n plant Lernen, Training und Yoga drumherum.</span></div>${ico('next', 'sm')}</a>` : '',
       ...(d.pending_changes || []).map((ch) => changeCard(ch, { compact: true })),
       plannerCard(d),
@@ -84,20 +90,22 @@
     const cards = allCards.slice(0, MAX_CARDS).join('');
 
     $app.innerHTML = `
-      <div class="aurora" aria-hidden="true"><i></i><i></i></div>
+      <div class="aurora" aria-hidden="true"></div>
       ${topbar()}
       <div id="ptr" class="ptr"></div>
-      <header class="header fade-in">
-        <div>
+      <header class="hhead fade-in">
+        <div class="hhead-top">
           <div class="eyebrow">${esc(dayLabel(d.day))}</div>
-          <h1>${isToday ? esc(greeting()) : esc(dayLabel(d.day, { weekday: 'long' }))}<span class="accent">.</span></h1>
+          <div class="daynav" role="group" aria-label="Tag wechseln">
+            <button id="prevDay" type="button" aria-label="Vorheriger Tag">${ico('prev')}</button>
+            <button id="todayBtn" class="dn-today" type="button" aria-label="${isToday ? 'Datum wählen' : 'Zurück zu heute'}">${isToday ? ico('calendar') : 'Heute'}</button>
+            <button id="nextDay" type="button" aria-label="Nächster Tag" ${isToday ? 'disabled' : ''}>${ico('next')}</button>
+            <input type="date" id="dayPick" tabindex="-1" aria-hidden="true" value="${esc(d.day)}" max="${esc(new Date().toLocaleDateString('sv-SE'))}">
+          </div>
         </div>
-        <div class="pillnav">
-          <button class="iconbtn" id="prevDay" aria-label="Vorheriger Tag">${ico('prev')}</button>
-          <button class="iconbtn" id="nextDay" aria-label="Nächster Tag" ${isToday ? 'disabled' : ''}>${ico('next')}</button>
-        </div>
+        <h1>${isToday ? esc(greeting()) : esc(dayLabel(d.day, { weekday: 'long' }))}</h1>
+        ${isToday ? `<div class="updated"><span>${d.last_updated ? 'Aktualisiert ' + esc(relTime(d.last_updated)) : 'Noch keine Daten'}</span><button id="refreshBtn" type="button">${ico('refresh', 'sm')}Jetzt aktualisieren</button></div>` : ''}
       </header>
-      ${isToday ? `<div class="updated"><span>${d.last_updated ? 'Aktualisiert ' + esc(relTime(d.last_updated)) : 'Noch keine Daten'}</span><button id="refreshBtn" type="button">${ico('refresh', 'sm')}Jetzt aktualisieren</button></div>` : ''}
       ${banners ? `<div class="h-banners">${banners}</div>` : ''}
       <div class="bento-wrap"><div class="bento stg" id="bento">${cards}</div></div>
       <div class="h-foot">
@@ -109,9 +117,16 @@
       </div>`;
 
     $app.querySelectorAll('#bento > *').forEach((el, i) => el.style.setProperty('--i', Math.min(i, 12)));
-    requestAnimationFrame(() => { const ring = $app.querySelector('.ring .value'); if (ring) ring.style.strokeDashoffset = ring.dataset.target; });
+    D.ui.animRings($app);
     document.getElementById('prevDay').onclick = () => { state.day = addDays(d.day, -1); renderToday(); };
     document.getElementById('nextDay').onclick = () => { if (!isToday) { state.day = addDays(d.day, 1); renderToday(); } };
+    const pick = document.getElementById('dayPick');
+    document.getElementById('todayBtn').onclick = () => {
+      if (!isToday) { state.day = null; renderToday(); return; }
+      try { pick.showPicker(); } catch (e) { pick.focus(); pick.click(); }
+    };
+    pick.onchange = () => { if (pick.value) { state.day = pick.value; renderToday(); } };
+    if (d.readiness && d.readiness.card) D.ui.bindReadiness($app, d.readiness.card);
     document.getElementById('cardsEdit').onclick = () => cardsSheet(d);
     $app.querySelectorAll('[data-href]').forEach((el) => el.addEventListener('click', () => { location.hash = el.dataset.href; }));
     const btn = document.getElementById('decideBtn');
@@ -132,6 +147,10 @@
     if (lb) lb.onclick = async () => { const done = spin(lb, 'Übertrage …'); try { const r = await post('lyfta_push', { day: d.day }); toast(r.message, 5000); renderToday(); } catch (e) { toast(e.message, 6000); done(); } };
     const fb = document.getElementById('fbSetup');
     if (fb) fb.onclick = () => footballSheet(null, renderToday);
+    const fbHide = async (body, msg) => { const c = document.getElementById('fbCard'); if (c) c.remove(); try { await post('football', body); toast(msg); } catch (e) { toast(e.message, 5000); } };
+    ['fbLater', 'fbLater2'].forEach((id) => { const b = document.getElementById(id); if (b) b.onclick = () => fbHide({ later: 1 }, 'Ich frage in einer Woche nochmal.'); });
+    const fn = document.getElementById('fbNever');
+    if (fn) fn.onclick = () => fbHide({ skip: 1 }, 'Ich frage nicht mehr. Unter Profil → Fußball kannst du es jederzeit eintragen.');
     const rb = document.getElementById('refreshBtn');
     if (rb) rb.onclick = () => refresh(rb);
     if (isToday) state.onRefresh = () => refresh(null);
@@ -159,29 +178,10 @@
     const log = d.day_log || {};
     return {
       readiness() {
-        const circ = 2 * Math.PI * 62;
-        const pct = r.score == null ? 0 : r.score / 100;
-        const comp = r.components || {};
-        const meter = (label, key) => comp[key] == null ? '' :
-          `<div class="meter"><div class="lbl"><span>${label}</span><b>${Math.round(comp[key])}</b></div><div class="bar"><i style="width:${Math.round(comp[key])}%"></i></div></div>`;
-        return wrap('readiness', 'b-w', `<section class="card hero" style="--glow:${st.glow}" data-area="stats">
-          <div class="card-head"><div class="card-title">${ico('gauge', 'sm')}Bereitschaft</div><span class="status ${st.cls}">${ico(st.icon, 'sm')}${esc(r.label)}</span></div>
-          <div class="readiness">
-            <div class="ring" role="img" aria-label="Bereitschaft ${r.score ?? 'unbekannt'} von 100">
-              <svg viewBox="0 0 148 148">
-                <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${st.grad[0]}"/><stop offset="1" stop-color="${st.grad[1]}"/></linearGradient></defs>
-                <circle class="track" cx="74" cy="74" r="62" fill="none" stroke-width="11"/>
-                <circle class="value" cx="74" cy="74" r="62" fill="none" stroke-width="11" stroke="url(#rg)" stroke-dasharray="${circ}" stroke-dashoffset="${circ}" data-target="${circ * (1 - pct)}"/>
-              </svg>
-              <div class="center"><div><div class="score">${r.score == null ? '–' : num(r.score)}</div><div class="of">von 100</div></div></div>
-            </div>
-            <div>
-              <div class="meters">${meter('HRV', 'hrv')}${meter('Schlaf', 'sleep')}${meter('Ruhepuls', 'rhr')}${meter('Belastung', 'load')}</div>
-              ${r.score == null ? '<p class="small muted" style="margin:10px 0 0">Noch keine Schlaf- oder HRV-Daten.</p>' : ''}
-              ${d.football && d.football.phase ? `<p class="small secondary" style="margin:10px 0 0">${ico('ball', 'sm')} ${esc(footballText(d.football))}</p>` : ''}
-            </div>
-          </div>
-        </section>`);
+        // Update 14: gemeinsamer Baustein (auch auf „Körper“), Statuszeile aus allen Kennzahlen
+        const cd = r.card || { score: r.score, status: { text: r.label, cls: 'none' }, metrics: [], summary: '' };
+        const extra = d.football && d.football.phase ? `<p class="small secondary" style="margin:0">${ico('ball', 'sm')} ${esc(footballText(d.football))}</p>` : '';
+        return wrap('readiness', 'b-w', D.ui.readiness(cd, { extra }));
       },
       training() {
         return `<div class="bwrap b-w" data-card="training" data-area="train">${d.done_today && d.done_today.rating ? doneCard(d) : decisionCard(d)}</div>`;
@@ -464,8 +464,8 @@
   function decisionCard(d) {
     const dec = d.decision;
     if (!dec) {
-      return `<section class="card">
-        <div class="card-head"><div class="card-title">${ico('target', 'sm')}Plan für heute</div></div>
+      return `<section class="card" data-area="train">
+        <div class="card-head"><div class="card-title">${ico('target')}Plan für heute</div></div>
         <div class="plan-title">Noch kein Plan</div>
         <p class="reason" style="margin-top:8px">${d.is_today ? 'Sobald deine Schlafdaten da sind, plant dirks3n automatisch. Oder du lässt jetzt sofort planen.' : 'Für diesen Tag gibt es keinen Plan.'}</p>
         ${d.is_today ? `<button class="btn primary block" id="decideBtn" style="margin-top:14px">${ico('spark', 'sm')}Jetzt planen</button>` : ''}
@@ -481,16 +481,17 @@
     const sessions = d.sessions || [];
     const main = sessions[0];
     const extras = sessions.slice(1);
-    return `<section class="card fade-in">
-      <div class="card-head"><div class="card-title">${ico('target', 'sm')}${dec.train ? 'Plan für heute' : 'Heute ist Erholung'}</div><span class="tag">${esc(engine)}</span></div>
+    const pl = planLabel(dec, main);
+    return `<section class="card fade-in" data-area="train">
+      <div class="card-head"><div class="card-title">${ico('target')}${dec.train ? 'Plan für heute' : 'Heute ist Erholung'}</div><span class="tag">${esc(engine)}</span></div>
       <div class="plan-top">
         <div class="kind-ico ${k.cls}">${ico(k.icon)}</div>
-        <div><div class="small muted">${esc(dec.kind)}</div><div class="plan-title">${esc(dec.focus || dec.kind)}</div>${puTag(det.plan_unit)}</div>
+        <div class="pt-txt"><div class="plan-cat">${esc(pl.cat)}</div><div class="plan-title">${esc(pl.title)}</div>${puTag(det.plan_unit)}</div>
       </div>
       <div class="chips">
-        ${dec.train ? `<span class="chip">${ico('gauge')}<b>${esc(dec.intensity)}</b></span>` : ''}
-        ${dec.duration_min ? `<span class="chip">${ico('timer')}<b>${fmt(dec.duration_min)} min</b></span>` : ''}
-        ${main && main.time ? `<span class="chip">${ico('clock')}<b>${esc(main.time)}–${esc(main.end)}</b></span>` : (dec.time_hint ? `<span class="chip">${ico('clock')}<b>${esc(dec.time_hint)}</b></span>` : '')}
+        ${dec.train && dec.intensity ? D.ui.chip('gauge', `<b>${esc(dec.intensity)}</b>`) : ''}
+        ${pl.dur ? D.ui.chip('timer', `<b>${esc(pl.dur)}</b>`) : ''}
+        ${main && main.time ? D.ui.chip('clock', `<b>${esc(main.time)}–${esc(main.end)}</b>`) : (dec.time_hint ? D.ui.chip('clock', `<b>${esc(dec.time_hint)}</b>`) : '')}
       </div>
       <p class="reason">${esc(dec.reasoning)}</p>
       ${warnings.map((w) => `<div class="warn">${ico('warn', 'sm')}<span>${esc(w)}</span></div>`).join('')}
@@ -508,6 +509,27 @@
     </section>${extras.map((x) => extraCard(d, x)).join('')}`;
   }
 
+  /**
+   * Update 14: Kategorie, Titel ohne Dauer und EINE Dauerangabe.
+   * Dauer der Einheit = Zahl im Titel (z. B. „Lauf 45 Min“) oder duration_min; Zeitblock = Start bis Ende im Kalender.
+   * Ist der Block länger (Aufwärmen, Weg, Umziehen), steht dort „45 Min. Lauf + 30 Min. Rahmen“.
+   */
+  const CAT = { 'Lauf': 'Laufen', 'Intervalle': 'Laufen', 'Tempolauf': 'Laufen', 'Kraft': 'Kraft', 'Fußball': 'Fußball', 'Yoga/Mobilität': 'Mobility', 'Aktive Erholung': 'Erholung', 'Ruhetag': 'Erholung', 'Rad': 'Rad', 'Schwimmen': 'Schwimmen' };
+  function planLabel(x, block) {
+    const kind = String(x.kind || '');
+    const raw = String(x.focus || kind || 'Training');
+    const m = raw.match(/(\d+)\s*(?:min\.?|minuten)\b\.?/i);
+    let title = raw.replace(/[\s·,–-]*\d+\s*(?:min\.?|minuten)\b\.?/ig, '').replace(/\s{2,}/g, ' ').trim() || kind || 'Training';
+    const toMin = (t) => { const p = String(t || '').split(':'); return p.length === 2 ? Number(p[0]) * 60 + Number(p[1]) : null; };
+    const blockMin = block && block.time && block.end ? toMin(block.end) - toMin(block.time) : null;
+    const core = m ? Number(m[1]) : (x.duration_min ? Math.round(x.duration_min) : null);
+    let dur = '';
+    if (core && blockMin && blockMin - core >= 5) dur = `${core} Min. ${title.split(' ')[0]} + ${blockMin - core} Min. Rahmen`;
+    else if (core) dur = `${core} Min.`;
+    else if (blockMin) dur = `${blockMin} Min.`;
+    return { cat: CAT[kind] || kind || 'Training', title, dur };
+  }
+
   /** Kennzeichnung: Pflicht aus dem Vereinsplan (ruhiges Symbol, keine Emojis) */
   function puTag(pu) {
     if (!pu || pu.skipped) return '';
@@ -517,11 +539,12 @@
   /** Weitere Einheit am selben Tag (z. B. Kraft morgens + Lauf abends) */
   function extraCard(d, x) {
     const k = KIND[x.kind] || { icon: 'pulse', cls: '' };
-    return `<section class="card fade-in">
-      <div class="card-head"><div class="card-title">${ico('target', 'sm')}Einheit ${x.nr}</div>${x.time ? `<span class="tag">${esc(x.time)}–${esc(x.end)}</span>` : ''}</div>
+    const pl = planLabel(x, x);
+    return `<section class="card fade-in" data-area="train">
+      <div class="card-head"><div class="card-title">${ico('target')}Einheit ${x.nr}</div></div>
       <div class="plan-top"><div class="kind-ico ${k.cls}">${ico(k.icon)}</div>
-        <div><div class="small muted">${esc(x.kind)}</div><div class="plan-title">${esc(x.focus || x.kind)}</div>${puTag(x.plan_unit)}</div></div>
-      <div class="chips">${x.train ? `<span class="chip">${ico('gauge')}<b>${esc(x.intensity)}</b></span>` : ''}${x.duration_min ? `<span class="chip">${ico('timer')}<b>${fmt(x.duration_min)} min</b></span>` : ''}</div>
+        <div class="pt-txt"><div class="plan-cat">${esc(pl.cat)}</div><div class="plan-title">${esc(pl.title)}</div>${puTag(x.plan_unit)}</div></div>
+      <div class="chips">${x.train && x.intensity ? D.ui.chip('gauge', `<b>${esc(x.intensity)}</b>`) : ''}${pl.dur ? D.ui.chip('timer', `<b>${esc(pl.dur)}</b>`) : ''}${x.time ? D.ui.chip('clock', `<b>${esc(x.time)}–${esc(x.end)}</b>`) : ''}</div>
       ${x.reasoning ? `<p class="reason">${esc(x.reasoning)}</p>` : ''}
       ${sessionList(x.session || [], d.is_today ? { day: d.day, nr: x.nr } : null)}
     </section>`;

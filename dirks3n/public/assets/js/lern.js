@@ -66,7 +66,7 @@
     const start = phases[0].from, end = phases[phases.length - 1].to;
     const span = (new Date(end) - new Date(start)) / 864e5 + 1;
     const pos = (d) => Math.max(0, Math.min(100, ((new Date(d) - new Date(start)) / 864e5 / span) * 100));
-    return `<div class="phbar">${phases.map((p) => `<div class="ph ph${p.no}${p.active ? ' on' : ''}" style="left:${pos(p.from)}%;width:${Math.max(2, pos(p.to) - pos(p.from) + 100 / span)}%"><span>${esc(p.name.replace(/^Phase \d: /, ''))}</span></div>`).join('')}
+    return `<div class="phbar">${phases.map((p) => `<div class="ph ph${p.no}${p.active ? ' on' : ''}" style="left:${pos(p.from)}%;width:${Math.min(100 - pos(p.from), Math.max(2, pos(p.to) - pos(p.from) + 100 / span))}%" title="${esc(p.name)}"><span>${esc(p.name.replace(/^Phase \d: /, ''))}</span></div>`).join('')}
       <i class="now" style="left:${pos(t)}%"></i></div>
       <div class="phleg">${phases.map((p) => `<span><b>P${p.no}</b> ${esc(fmtDay(p.from, { day: 'numeric', month: 'numeric' }))}–${esc(fmtDay(p.to, { day: 'numeric', month: 'numeric' }))}</span>`).join('')}</div>`;
   }

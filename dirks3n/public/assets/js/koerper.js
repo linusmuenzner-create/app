@@ -11,27 +11,22 @@
   const SRC = { garmin: 'Garmin', google: 'Fitbit / Google', garmin_csv: 'CSV-Import', apple: 'Apple Health', '': 'Kurzbefehl' };
   const backTo = (href, label) => `<a class="backlink" href="${href}">${ico('prev', 'sm')}${esc(label)}</a>`;
 
+  // Update 14: gemeinsamer Ring-Baustein (quadratisch, Zahl in der Mitte, nie abgeschnitten)
   function ring(score) {
-    const v = score == null ? 0 : score;
-    const c = 2 * Math.PI * 42;
-    return `<svg class="ring" viewBox="0 0 100 100" role="img" aria-label="Bereitschaft ${score == null ? 'unbekannt' : score}"><circle cx="50" cy="50" r="42" class="ring-bg"/>${score == null ? '' : `<circle cx="50" cy="50" r="42" class="ring-fg" stroke-dasharray="${(v / 100) * c} ${c}" transform="rotate(-90 50 50)"/>`}
-      <text x="50" y="56" text-anchor="middle" class="ring-t">${score == null ? '–' : score}</text></svg>`;
+    return D.ui.ring({ value: score, size: 'm', of: '', color: score == null ? 'var(--c-text-3)' : score >= 70 ? 'var(--c-success)' : score >= 50 ? 'var(--c-warning)' : 'var(--c-danger)', label: `Bereitschaft ${score == null ? 'unbekannt' : score + ' von 100'}` });
   }
 
   async function renderBody() {
-    $app.innerHTML = topbar() + '<div class="skeleton" style="height:220px"></div>';
+    $app.innerHTML = topbar() + D.ui.skeleton([90, 220, 180]);
     let d;
-    try { d = await api('body'); } catch (e) { $app.innerHTML = topbar() + `<div class="card"><p>${esc(e.message)}</p></div>`; return; }
+    try { d = await api('body'); } catch (e) { $app.innerHTML = topbar() + D.ui.error(e.message); document.getElementById('stRetry').onclick = () => D.route(); return; }
     const r = d.readiness; const fa = d.fitness_age; const ld = r.load || {}; const debt = r.sleep_debt || {};
     const vals = (k) => Object.values(d.trend[k] || {});
     const last = (k) => { const v = vals(k); return v.length ? v[v.length - 1] : null; };
     $app.innerHTML = `${topbar()}
       <header class="page-h"><div class="eyebrow">Körper</div><h1>Wie geht es dir heute?</h1><p>${esc(r.disclaimer || 'Schätzung aus deinen Daten, keine medizinische Beratung.')}</p></header>
       <div class="bento-wrap"><div class="bento cols-2">
-        <section class="bcard b-w" data-area="body"><div class="lbl"><span class="ib">${ico('gauge')}</span>Bereitschaft</div>
-          <div class="ready-row">${ring(r.score)}<div class="grow"><b class="ready-l">${esc(r.label)}</b>${r.recommendation ? `<p class="bsub">${esc(r.recommendation.text)}</p>` : `<p class="bsub">${esc(r.note || '')}</p>`}
-            ${r.garmin != null ? `<p class="small muted">Garmin Training Readiness: ${Math.round(r.garmin)}</p>` : ''}</div></div>
-          ${r.reasons.length ? `<ul class="why">${r.reasons.map((x) => `<li class="${x.good ? 'w-good' : 'w-bad'}">${ico(x.good ? 'check' : 'warn', 'sm')}<span>${esc(x.text)}</span></li>`).join('')}</ul>` : ''}</section>
+        ${D.ui.readiness(d.readiness_card || { score: null, status: { text: 'Unvollständig', cls: 'none' }, metrics: [] }, { area: 'body', cls: 'bcard b-w lg', extra: `${(d.readiness_card || {}).recommendation ? `<p class="bsub" style="margin:0">${ico('target', 'sm')} ${esc(d.readiness_card.recommendation.text)}</p>` : ''}${r.garmin != null ? `<p class="small muted" style="margin:0">Garmin Training Readiness: ${Math.round(r.garmin)} (Wert der Uhr, eigene Berechnung von Garmin)</p>` : ''}` })}
         <section class="bcard" data-area="body"><div class="lbl"><span class="ib">${ico('bed')}</span>Schlaf</div>
           <div class="bignum"><span>${esc(hm(last('sleep_min')))}</span></div><p class="bsub">${esc(debt.text || '')}</p>${D.sparkline(vals('sleep_min'))}</section>
         <section class="bcard" data-area="body"><div class="lbl"><span class="ib">${ico('bolt')}</span>Belastung</div>
@@ -39,7 +34,7 @@
         <section class="bcard" data-area="body"><div class="lbl"><span class="ib">${ico('pulse')}</span>Normalwerte (28 Tage)</div>
           <dl class="kv">${[['hrv', 'HRV', 'ms'], ['resting_hr', 'Ruhepuls', ''], ['sleep_min', 'Schlaf', 'min'], ['steps', 'Schritte', '']].map(([k, l, u]) => { const b = r.baselines[k]; return `<dt>${l}</dt><dd>${b.value != null ? esc(String(Math.round(b.value))) + (u ? ' ' + u : '') : `<span class="muted small">${esc(b.note)}</span>`}</dd>`; }).join('')}</dl></section>
         <section class="bcard" data-area="body"><div class="lbl"><span class="ib">${ico('run')}</span>Fitness-Alter</div>
-          ${fa.ready ? `<div class="bignum"><span>${fa.low === fa.high ? fa.low : fa.low + '–' + fa.high}</span> <small>Jahre</small></div><p class="bsub">Du bist ${fa.age}. ${esc(fa.text)}</p>
+          ${fa.ready ? `<div class="bignum"><span>${fa.low === fa.high ? fa.low : fa.low + '–' + fa.high}</span> <small>Jahre</small></div><p class="bsub">Du bist ${fa.age} Jahre alt. Dein Fitness-Alter: ${esc(fa.text.replace(/\.$/, ''))}.</p>
             <details class="ev-more"><summary>So gerechnet</summary><ul class="small">${fa.estimates.map((e) => `<li><b>${esc(e.method)}:</b> ${e.age ?? '–'} Jahre. ${esc(e.detail)}</li>`).join('')}</ul><p class="small muted">Quellen: docs/QUELLEN.md</p></details>` : `<p class="bsub">${esc(fa.text)}</p>`}</section>
         <section class="bcard" data-area="body"><div class="lbl"><span class="ib">${ico('brain')}</span>Lernen und Schlaf</div><p class="bsub">${esc(d.pattern.text)}</p></section>
         <section class="bcard b-full" data-area="body"><div class="lbl"><span class="ib">${ico('watch')}</span>Datenquellen</div>
@@ -49,6 +44,7 @@
           <p class="small muted">Fehlende Tage zählen nie als 0, sie werden ausgelassen.</p>
           <div class="chips"><a class="pill" href="#/profil/garmin">Garmin</a><a class="pill" href="#/einstellungen/garmin-import">Datei-Import</a><a class="pill" href="#/einstellungen/kurzbefehl">Apple-Health-Kurzbefehl</a><a class="pill" href="#/einstellungen/ki-gesundheit">KI-Freigabe</a><a class="pill" href="#/statistik">Statistik</a></div></section>
       </div></div>`;
+    if (d.readiness_card) D.ui.bindReadiness($app, d.readiness_card);
   }
 
   // ------------------------------------------------------------------ Datei-Import (FIT, CSV)

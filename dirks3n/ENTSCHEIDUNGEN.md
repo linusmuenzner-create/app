@@ -107,3 +107,10 @@ Kurzbefehl-Endpunkt: höchstens 60 Aufrufe pro Stunde, danach 429. Der Kurzbefeh
 ## 22. Migration: bewusst geänderte Einstellungen (E8)
 Der Migrationstest vergleicht alle Tabellen bit-genau. Bewusst geändert werden nur: der Merker „Plan neu berechnen“, die Phasen-Enddaten (nur wenn sie noch auf den alten Standardwerten stehen),
 leere Profilfelder und die Feiertage Baden-Württemberg als freie Tage.
+
+## Update 14 Teil 0 (Design-Korrektur)
+- **Neue Datei `design.css` statt Umbau aller alten Stildateien.** Sie wird als letzte geladen und überschreibt nur Werte. Das ist weniger riskant: keine Funktion wird angefasst, und sie lässt sich mit einer Datei zurücknehmen.
+- **Bereitschaft:** Heute und Körper nutzen jetzt dieselbe Karte und denselben Score (`Readiness::forDay`). Der alte Körper-Score (`Body::readiness`) bleibt für die Tageskennzahlen-Tabelle und den Verlauf erhalten, sein Statuswort folgt denselben Regeln.
+- **Statuszeile:** Sie kann nie besser sein als der schlechteste Einzelwert erlaubt. Die Zahl (Score) bleibt wie bisher, damit sich die Trainingsentscheidungen nicht ändern.
+- **„Später“ bei der Fußball-Karte:** 7 Tage Ruhe (neue Einstellung `football_later`, keine Tabellenänderung).
+- **320-px-Ausnahme:** Kalender-Wochenleiste und Statistik-Heatmap bleiben 7-spaltig. Ein anderes Layout wäre schlechter lesbar als 38 bzw. 35 px breite Tasten.

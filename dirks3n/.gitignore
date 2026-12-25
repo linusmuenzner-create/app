@@ -10,3 +10,4 @@ private/cache/*
 node_modules/
 private/backups/*
 !private/backups/.htaccess
+screenshots/

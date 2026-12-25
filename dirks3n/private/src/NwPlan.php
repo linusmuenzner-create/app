@@ -454,7 +454,7 @@ final class NwPlan
                 'pages_per_day' => $left > 0 ? round(($pages - $done) / $left, 1) : null, 'min_per_day' => $left > 0 ? (int)round($openMin / $left) : null,
                 'subjects' => array_values(array_unique(array_map(fn($u) => $u['subject'], $mine))), 'active' => $today >= $d['from'] && $today <= $d['to']];
         }
-        return ['phases' => $out, 'exam' => $s['exam'], 'day_cap' => (int)$s['day_cap'], 'settings' => ['phase1_end' => $s['phase1_end'], 'practice_end' => $s['practice_end'], 'end' => $s['end'], 'start' => $s['start']], 'mpp' => self::mppFor(), 'mpp_by_subject' => array_map(fn($x) => $x['mpp'] ?? null, (array)((array)Settings::get('nw_mpp_cal', []))['subjects'] ?? [])];
+        return ['phases' => $out, 'exam' => $s['exam'], 'day_cap' => (int)$s['day_cap'], 'settings' => ['phase1_end' => $s['phase1_end'], 'practice_end' => $s['practice_end'], 'end' => $s['end'], 'start' => $s['start']], 'mpp' => self::mppFor(), 'mpp_by_subject' => array_map(fn($x) => $x['mpp'] ?? null, (array)(((array)Settings::get('nw_mpp_cal', []))['subjects'] ?? []))];
     }
 
     /** Tageszeit fürs Lernen, gedeckelt auf day_cap (Standard 150 min) */

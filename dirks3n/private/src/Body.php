@@ -95,24 +95,24 @@ final class Body
             $r = $hrv / $base['hrv']['value'];
             $comp['hrv'] = self::clamp(50 + ($r - 1) * 250);
             $pct = (int)round(($r - 1) * 100);
-            $why[] = ['k' => 'hrv', 'text' => 'HRV ' . round($hrv) . ' ms, ' . ($pct === 0 ? 'wie dein Normalwert' : abs($pct) . ' % ' . ($pct > 0 ? 'über' : 'unter') . ' deinem Normalwert') . ' (' . round($base['hrv']['value']) . ' ms).', 'good' => $pct >= -5];
+            $why[] = ['k' => 'hrv', 'text' => 'HRV ' . round($hrv) . ' ms, ' . ($pct === 0 ? 'wie dein Normalwert' : abs($pct) . ' % ' . ($pct > 0 ? 'über' : 'unter') . ' deinem Normalwert') . ' (' . round($base['hrv']['value']) . ' ms).', 'good' => $pct >= -5, 'sev' => $pct <= -15 ? 'bad' : ($pct < -5 ? 'warn' : null)];
         }
         $rhr = $s['resting_hr'][$day] ?? null;
         if ($rhr !== null && $base['resting_hr']['value']) {
             $diff = $rhr - $base['resting_hr']['value'];
             $comp['rhr'] = self::clamp(75 - $diff * 8);
-            $why[] = ['k' => 'rhr', 'text' => 'Ruhepuls ' . round($rhr) . ', ' . (abs($diff) < 1 ? 'normal' : round(abs($diff)) . ' Schläge ' . ($diff > 0 ? 'höher' : 'niedriger') . ' als sonst') . '.', 'good' => $diff <= 3];
+            $why[] = ['k' => 'rhr', 'text' => 'Ruhepuls ' . round($rhr) . ', ' . (abs($diff) < 1 ? 'normal' : round(abs($diff)) . ' Schläge ' . ($diff > 0 ? 'höher' : 'niedriger') . ' als sonst') . '.', 'good' => $diff <= 3, 'sev' => $diff >= 5 ? 'bad' : ($diff > 3 ? 'warn' : null)];
         }
         $sl = $s['sleep_min'][$day] ?? null;
         if ($sl !== null) {
             $comp['sleep'] = self::clamp($sl / self::SLEEP_NEED * 100 - (($s['sleep_score'][$day] ?? null) !== null && $s['sleep_score'][$day] < 50 ? 10 : 0));
-            $why[] = ['k' => 'sleep', 'text' => 'Schlaf ' . self::hm((int)$sl) . ' (Ziel 8 h).', 'good' => $sl >= 420];
+            $why[] = ['k' => 'sleep', 'text' => 'Schlaf ' . self::hm((int)$sl) . ' (Ziel 8 h).', 'good' => $sl >= 420, 'sev' => $sl < 360 ? 'bad' : ($sl < 420 ? 'warn' : null)];
         }
         $ld = self::load($day, $s);
         if ($ld['ramp'] !== null) {
             $r = $ld['ramp'];
             $comp['load'] = $r <= 0.8 ? 85 : ($r <= 1.3 ? 80 : ($r <= 1.5 ? 55 : 30));
-            $why[] = ['k' => 'load', 'text' => 'Belastung der letzten 7 Tage ' . ($r > 1.3 ? 'deutlich höher als' : ($r < 0.8 ? 'niedriger als' : 'ähnlich wie')) . ' im 4-Wochen-Schnitt (Faktor ' . str_replace('.', ',', (string)$r) . ').', 'good' => $r <= 1.3];
+            $why[] = ['k' => 'load', 'text' => 'Belastung der letzten 7 Tage ' . ($r > 1.3 ? 'deutlich höher als' : ($r < 0.8 ? 'niedriger als' : 'ähnlich wie')) . ' im 4-Wochen-Schnitt (Faktor ' . str_replace('.', ',', (string)$r) . ').', 'good' => $r <= 1.3, 'sev' => $r > 1.5 ? 'bad' : ($r > 1.3 ? 'warn' : null)];
         }
         $debt = self::sleepDebt($day, $s);
         if (!isset($comp['sleep']) && !isset($comp['hrv']) || count($comp) < 2) {
@@ -121,9 +121,23 @@ final class Body
         }
         $w = array_intersect_key(self::WEIGHTS, $comp);
         $score = (int)round(array_sum(array_map(fn($k) => $comp[$k] * $w[$k], array_keys($w))) / array_sum($w));
-        if ($debt['minutes'] !== null && $debt['minutes'] > 300) { $score = max(0, $score - 5); $why[] = ['k' => 'debt', 'text' => $debt['text'], 'good' => false]; }
-        return ['day' => $day, 'score' => $score, 'label' => $score >= 70 ? 'gut erholt' : ($score >= 50 ? 'mittel' : 'eher erschöpft'), 'components' => $comp, 'reasons' => $why,
+        if ($debt['minutes'] !== null && $debt['minutes'] > 300) { $score = max(0, $score - 5); $why[] = ['k' => 'debt', 'text' => $debt['text'], 'good' => false, 'sev' => 'warn']; }
+        return ['day' => $day, 'score' => $score, 'label' => self::label($score, $why), 'components' => $comp, 'reasons' => $why,
             'recommendation' => self::recommend($score), 'baselines' => $base, 'load' => $ld, 'sleep_debt' => $debt, 'garmin' => $s['garmin_readiness'][$day] ?? null, 'disclaimer' => self::DISCLAIMER];
+    }
+
+    /**
+     * Update 14: Statuswort, das den Gründen nie widerspricht.
+     * „gut erholt“ nur ohne auffälligen Wert, „eher erschöpft“ nur mit mindestens einem deutlich auffälligen Wert.
+     */
+    public static function label(int $score, array $why): string
+    {
+        $bad = count(array_filter($why, fn($w) => ($w['sev'] ?? null) === 'bad'));
+        $warn = count(array_filter($why, fn($w) => ($w['sev'] ?? null) === 'warn'));
+        $lvl = $score >= 70 ? 3 : ($score >= 50 ? 2 : 1);
+        if ($bad >= 2) $lvl = 1; elseif ($bad === 1 || $warn > 0) $lvl = min($lvl, 2);
+        if ($bad === 0 && $warn === 0) $lvl = 3; elseif ($bad === 0) $lvl = max($lvl, 2);
+        return [1 => 'eher erschöpft', 2 => 'mittel', 3 => 'gut erholt'][$lvl];
     }
 
     /** Empfehlung – nur ein Vorschlag, der Plan bleibt, wie er ist */
@@ -261,7 +275,10 @@ final class Body
         $day ??= today();
         $from = (new DateTimeImmutable($day))->modify('-29 days')->format('Y-m-d');
         $trend = Aggregator::series($from, $day, ['hrv', 'resting_hr', 'sleep_min', 'steps', 'training_load', 'weight']);
-        return ['day' => $day, 'readiness' => self::readiness($day), 'fitness_age' => self::fitnessAge($day), 'pattern' => self::learnSleepPattern($day),
+        // Update 14: Bereitschaft auf „Körper“ und „Heute“ aus EINER Quelle (Readiness::present), damit keine zwei Werte nebeneinanderstehen
+        $card = Readiness::forDay($day)['card'];
+        $card['recommendation'] = $card['score'] !== null ? self::recommend((int)$card['score']) : null;
+        return ['day' => $day, 'readiness' => self::readiness($day), 'readiness_card' => $card, 'fitness_age' => self::fitnessAge($day), 'pattern' => self::learnSleepPattern($day),
             'quality' => self::quality($day), 'trend' => $trend, 'garmin' => GarminSync::light(), 'ingest' => HealthImport::ingestTokenStatus()];
     }
 

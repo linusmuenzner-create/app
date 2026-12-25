@@ -176,3 +176,23 @@ Regeln:
 - **Zweispaltige Raster** (`.bento.cols-2`): Karten mit `b-w` oder `b-l` gehen über die ganze Breite, damit am iPhone keine schmale zweite Spalte entsteht.
 - **Bereichsfarbe Körper:** `data-area="body"` nutzt `--a-sleep`.
 - **Kontrast:** aktive Pillen und Unternavigation im hellen Stil dunkler gemischt (`color-mix` mit Schwarz), damit sie 4,5 : 1 erreichen.
+
+## Update 14: Design-Korrektur (design.css, wird als letzte Stildatei geladen)
+- **Abstände:** `--space-1` bis `--space-6` = 4, 8, 12, 16, 20, 24 px.
+- **Radien:** Karte 20 (`--radius-card`), Kachel/Chip 12 (`--radius-tile`), Button 14 (`--radius-btn`), Pille 999 (`--radius-pill`).
+- **Schrift:**
+  - Seitentitel 28/32;
+  - Karten-Titel 18/24;
+  - Fließtext 15/22;
+  - Nebentext 13/18;
+  - Label 12 Mono, Großbuchstaben, 0,12 em;
+  - große Zahl 44–56;
+  - Zahlen immer `tabular-nums`.
+- **Farbe:** ein Akzent je Karte (Bereich über `data-area`). Nebentext dunkel #BEC3D2 / #A4AABD, hell #444B61 / #565D74 (mindestens 4,5:1).
+- **Verboten:** `backdrop-filter`, `filter: blur` und `text-shadow` hinter oder auf Text.
+- **Tippflächen:** mindestens 44 × 44. Einzige Ausnahme: 7-Spalten-Raster bei 320 px (siehe `DESIGN-AUDIT.md`).
+- **Bausteine (`D.ui` in ui.js):**
+  - `card`, `ring` (S/M/L), `metric`, `chip`, `row`, `secHead`;
+  - `empty`, `error`, `skeleton`;
+  - `readiness` mit `readinessSheet` und `bindReadiness`.
+- **Prüfung:** Das Skript prüft Überlauf, Abschneiden, SVG, Tippflächen, axe-Kontrast, Blur und Verdeckung durch die Tab-Leiste. Ergebnis und Ausnahmen stehen in `docs/DESIGN-AUDIT.md`.

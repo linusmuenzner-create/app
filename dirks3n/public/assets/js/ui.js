@@ -108,5 +108,101 @@
       <div><div class="t">${esc(g.title)}</div><div class="d">${esc(g.category_label || '')}${goalLine(g) ? ' · ' + esc(goalLine(g)) : ''}</div></div></div>`).join('')}</div>`;
   }
 
-  Object.assign(window.D3, { sessionList, planLine, changeCard, bindChanges, goalList, swapSheet, bindSwaps });
+  // ------------------------------------------------------------------ Update 14: Standardbausteine (überall verwenden)
+  const attr = (o) => Object.entries(o || {}).filter(([, v]) => v != null && v !== false).map(([k, v]) => ` ${k}="${esc(String(v))}"`).join('');
+  const ui = {
+    /** Karte: Label links mit Icon-Kachel, rechts optional Status/Aktion, darunter der Inhalt. Höhe ergibt sich aus dem Inhalt. */
+    card({ icon, label, right = '', body = '', area, cls = '', id, attrs } = {}) {
+      return `<section class="card ${cls}"${attr({ id, 'data-area': area, ...(attrs || {}) })}>${label ? `<div class="card-head"><div class="card-title">${icon ? ico(icon) : ''}${esc(label)}</div>${right}</div>` : ''}${body}</section>`;
+    },
+    /** Ring: quadratisch, viewBox 0 0 120 120, Zahl exakt in der Mitte. size s/m/l. value null = „–“ */
+    ring({ value, max = 100, size = 'l', color = 'var(--accent)', of = 'von 100', label = '' } = {}) {
+      const pct = value == null ? 0 : Math.max(0, Math.min(1, value / max));
+      return `<div class="ringc ${size}" role="img" aria-label="${esc(label || (value == null ? 'kein Wert' : `${value} ${of}`))}">
+        <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="r-track" cx="60" cy="60" r="52" fill="none" stroke-width="10"/>
+        <circle class="r-val" cx="60" cy="60" r="52" fill="none" stroke-width="10" stroke="${esc(color)}" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${(100 - pct * 100).toFixed(1)}" data-target="${(100 - pct * 100).toFixed(1)}" ${value == null ? 'visibility="hidden"' : ''}/></svg>
+        <div class="r-c"><span class="r-n ${value == null ? 'dash' : ''}">${value == null ? '–' : esc(String(value))}</span>${of && value != null ? `<span class="r-of">${esc(of)}</span>` : ''}</div></div>`;
+    },
+    /** Ältere Aufrufe: Ringe zeichnen sich per CSS-Animation selbst ein, hier nichts mehr nötig */
+    animRings() {},
+    /** Kennzahl: Name, Wert mit Einheit, Vergleich zur eigenen Baseline, Skala mit Baseline in der Mitte */
+    metric(m) {
+      const lv = { good: 'lv-good', warn: 'lv-warn', bad: 'lv-bad' }[m.level] || '';
+      const pos = m.pos == null ? null : Math.round((m.pos + 1) * 50);
+      return `<div class="metric ${m.value == null ? 'missing' : ''}">
+        <span class="m-name">${esc(m.name)}</span><span class="m-val">${esc(m.value_text)}</span>
+        ${pos != null ? `<span class="m-scale" role="img" aria-label="${esc(m.name)}: ${esc(m.cmp || '')}"><i class="${lv}" style="left:${pos}%"></i></span>` : ''}
+        ${m.cmp ? `<span class="m-cmp ${lv}">${esc(m.cmp)}</span>` : ''}</div>`;
+    },
+    /** Bereitschaftskarte (Heute und Körper nutzen dieselbe): Ring, Status aus allen Kennzahlen, Kennzahlen mit Baseline */
+    readiness(cd, { id = 'rdyCard', area = 'stats', extra = '', cls = 'card lg', tag = 'section' } = {}) {
+      const c = window.D3.C();
+      const stt = cd.status || { text: 'Unvollständig', cls: 'none' };
+      const col = { good: c.good, ok: c.good, warning: c.warning, critical: c.critical, none: c.muted }[stt.cls] || c.muted;
+      const sIco = { good: 'check', ok: 'check', warning: 'warn', critical: 'warn', none: 'info' }[stt.cls] || 'info';
+      return `<${tag} class="${cls}" data-area="${esc(area)}" id="${esc(id)}">
+        <div class="card-head"><div class="card-title">${ico('gauge')}Bereitschaft</div></div>
+        <div class="rdy">
+          <div class="rdy-top">
+            ${ui.ring({ value: cd.score, color: col, label: cd.score == null ? 'Bereitschaft: unvollständig' : `Bereitschaft ${cd.score} von 100` })}
+            <div class="rdy-txt">
+              <div class="rdy-status ${esc(stt.cls)}">${ico(sIco, 'sm')}${esc(stt.text)}</div>
+              ${cd.summary ? `<p>${esc(cd.summary)}</p>` : ''}
+              <button class="rdy-more" type="button" data-explain>${ico('info', 'sm')}Erklärung</button>
+            </div>
+          </div>
+          ${(cd.metrics || []).length ? `<div class="metrics">${cd.metrics.map(ui.metric).join('')}</div>` : ''}
+          ${extra}
+        </div>
+      </${tag}>`;
+    },
+    /** Erklärung der Bereitschaft als Blatt */
+    readinessSheet(cd) {
+      const parts = cd.parts || [];
+      window.D3.sheet(`<h2>Bereitschaft: ${esc((cd.status || {}).text || '')}</h2>
+        <div class="rdy-explain">
+          <p class="small secondary">Der Wert (0 bis 100) zeigt, wie erholt du heute im Vergleich zu deinem eigenen Normalwert bist. Er wird ohne KI aus deinen Messwerten berechnet.</p>
+          ${cd.incomplete ? `<p><b>Unvollständig:</b> ${esc(cd.summary || '')}</p>` : ''}
+          ${parts.length ? `${ui.secHead('Bestandteile')}<ul>${parts.map((p) => `<li><b>${esc(p.name)}</b>: ${p.points} von 100 Punkten, zählt ${p.weight} %</li>`).join('')}</ul>` : ''}
+          ${(cd.metrics || []).length ? `${ui.secHead('Deine Werte heute')}<div class="metrics" style="grid-template-columns:1fr">${cd.metrics.map(ui.metric).join('')}</div>` : ''}
+          ${ui.secHead('So entsteht die Statuszeile')}
+          <ul class="small secondary">
+            <li>„Top erholt“ nur, wenn kein Wert auffällig ist.</li>
+            <li>„Gut“ nur, wenn kein Wert deutlich auffällig ist.</li>
+            <li>„Mittel“, sobald ein Wert auffällig ist (gelb).</li>
+            <li>„Erholung nötig“ nur, wenn mindestens ein Wert deutlich auffällig ist (rot).</li>
+            <li>Fehlen Schlaf oder HRV und Ruhepuls mit 3 Tagen Verlauf, steht „Unvollständig“ und es gibt keinen Score.</li>
+          </ul>
+          <p class="small muted">Auf der Skala ist dein Schnitt die Mitte. Der Punkt zeigt, wo der heutige Wert liegt. Keine medizinische Diagnose.</p>
+        </div>
+        <button class="btn block" type="button" id="rdyClose">Schließen</button>`, (el) => { el.querySelector('#rdyClose').onclick = () => window.D3.closeSheet(); });
+    },
+    /** Karte und Erklär-Knopf verbinden */
+    bindReadiness(root, cd) {
+      const rc = root.querySelector('#rdyCard');
+      if (rc) rc.addEventListener('click', (e) => { if (!e.target.closest('a, button:not([data-explain])')) ui.readinessSheet(cd); });
+    },
+    /** Chip: Icon + Text, 36 hoch */
+    chip(icon, html) { return `<span class="chip">${icon ? ico(icon) : ''}<span>${html}</span></span>`; },
+    /** Zeile: Icon-Kachel, Titel, Untertitel, rechts Wert oder Pfeil (mind. 56 hoch) */
+    row({ icon, title, sub = '', right = '', href, area } = {}) {
+      const inner = `${icon ? `<span class="tile-ico"${attr({ 'data-area': area })}>${ico(icon)}</span>` : ''}<span class="grow"><span class="t">${esc(title)}</span>${sub ? `<br><span class="s">${esc(sub)}</span>` : ''}</span>${right ? `<span class="v">${right}</span>` : (href ? ico('next', 'sm') : '')}`;
+      return href ? `<a class="zrow" href="${esc(href)}">${inner}</a>` : `<div class="zrow">${inner}</div>`;
+    },
+    /** Abschnittskopf */
+    secHead(title, link) { return `<div class="sec-h"><h2>${esc(title)}</h2>${link ? `<a href="${esc(link.href)}">${esc(link.label)}</a>` : ''}</div>`; },
+    /** Leerer Zustand: Text + eine Aktion */
+    empty({ icon = 'info', title, text = '', action } = {}) {
+      const act = action ? (action.href ? `<a class="btn primary" href="${esc(action.href)}">${esc(action.label)}</a>` : `<button class="btn primary" type="button" id="${esc(action.id)}">${esc(action.label)}</button>`) : '';
+      return `<div class="st-empty"><span class="tile-ico">${ico(icon)}</span>${title ? `<b>${esc(title)}</b>` : ''}${text ? `<p>${esc(text)}</p>` : ''}${act}</div>`;
+    },
+    /** Fehlerzustand mit „Nochmal versuchen“ */
+    error(msg, retryId = 'stRetry') {
+      return `<div class="st-error" role="alert"><span class="tile-ico">${ico('warn')}</span><b>Das hat nicht geklappt</b><p>${esc(msg || 'Unbekannter Fehler')}</p><button class="btn" type="button" id="${esc(retryId)}">${ico('refresh', 'sm')}Nochmal versuchen</button></div>`;
+    },
+    /** Ladezustand: Skelett mit festen Höhen, damit nichts springt */
+    skeleton(heights = [120, 200, 160]) { return heights.map((h) => `<div class="skel" style="height:${Number(h)}px" aria-hidden="true"></div>`).join('') + '<span class="sr-only" role="status">Lädt …</span>'; },
+  };
+
+  Object.assign(window.D3, { sessionList, planLine, changeCard, bindChanges, goalList, swapSheet, bindSwaps, ui });
 })();

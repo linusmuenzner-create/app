@@ -1,0 +1,301 @@
+/* dirks3n – Update 14: Design-Korrektur und Komponentensystem
+ * Wird als LETZTE Stildatei geladen und gilt für alle Seiten.
+ * Regeln: 8-Punkt-Raster (--space-1 … --space-6), Radien Karte 20 / Kachel+Chip 12 / Button 14 / Pille 999,
+ * keine festen Kartenhöhen, kein blur/text-shadow/backdrop-filter auf Text, Tippflächen mindestens 44 × 44.
+ */
+
+/* ============================================================ 1. Tokens */
+:root {
+  --space-1: 4px;   /* Mikro (Icon zu Text) */
+  --space-2: 8px;   /* Chips, kleine Lücken */
+  --space-3: 12px;  /* Kartenabstand, Label zu Inhalt */
+  --space-4: 16px;  /* Bildschirmrand, Karten-Innenabstand */
+  --space-5: 20px;  /* große Karten */
+  --space-6: 24px;  /* Abschnitte */
+
+  --radius-card: 20px;
+  --radius-tile: 12px;
+  --radius-btn: 14px;
+  --radius-pill: 999px;
+
+  /* alte Namen zeigen auf die neuen Werte, damit alle Seiten gleich aussehen */
+  --r-lg: var(--radius-card);
+  --r-md: var(--radius-btn);
+  --r-sm: var(--radius-tile);
+  --radius-lg: var(--radius-card);
+  --radius: var(--radius-btn);
+  --radius-sm: var(--radius-tile);
+  --gap: var(--space-3);
+  --pad-card: var(--space-4);
+  --gutter: var(--space-4);
+
+  /* Typografie (iPhone) */
+  --t-title: 700 1.75rem/2rem var(--font-text);          /* 28/32 Seitentitel */
+  --t-card-title: 600 1.125rem/1.5rem var(--font-text);  /* 18/24 */
+  --t-body: 400 0.9375rem/1.375rem var(--font-text);     /* 15/22 */
+  --t-meta: 400 0.8125rem/1.125rem var(--font-text);     /* 13/18 */
+  --t-label: 500 0.75rem/1rem var(--font-mono);          /* 12 Mono Großbuchstaben */
+  --fs-label: 0.75rem;
+  --ls-label: 0.12em;
+  --fs-2xl: 1.75rem;
+  --lh-text: 1.4667;
+  --fs-big: clamp(2.75rem, 11vw, 3.5rem);                /* große Zahl 44 bis 56 */
+
+  --tabbar-h: 64px;
+  --content-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--space-4));
+}
+/* Nebentext heller (mindestens 4,5:1, auf Karten etwa 70 % Weiß) */
+:root, .th-dark {
+  --c-text-2: #BEC3D2;
+  --c-text-3: #A4AABD;
+  --c-glass: #10131C;
+}
+:root[data-theme="light"], .th-light {
+  --c-text-2: #444B61;
+  --c-text-3: #565D74;
+  --c-glass: #F6F7FA;
+}
+
+/* ============================================================ 2. Grundlayout, Hintergrund, Tab-Leiste */
+body { font: var(--t-body); font-variant-numeric: tabular-nums; }
+.app { padding-left: max(var(--space-4), env(safe-area-inset-left)); padding-right: max(var(--space-4), env(safe-area-inset-right)); padding-bottom: var(--content-bottom); }
+@media (min-width: 700px) { .app { padding-bottom: calc(env(safe-area-inset-bottom) + var(--space-6)); } }
+body:has(> #tabbar[hidden]) .app { padding-bottom: calc(env(safe-area-inset-bottom) + var(--space-6)); }
+
+/* Hintergrundleuchten: ein ruhiger, großer Verlauf hinter dem Inhalt – keine unscharfen Flecken */
+.aurora { z-index: 0; contain: none; background: radial-gradient(140% 55% at 50% -8%, color-mix(in srgb, var(--a-learn) 16%, transparent), transparent 72%); }
+.aurora i { display: none; }
+body::before { z-index: 0; height: 360px; background: radial-gradient(140% 100% at 50% -10%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 72%); }
+#app { position: relative; z-index: 1; }
+
+/* kein Weichzeichner hinter Text: Leisten und Eingabefelder bekommen eine feste Fläche */
+.tabbar, .composer, .pt-top, .sheet-bg, .topbar, .cal-head { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+* { text-shadow: none !important; }
+
+/* Untere Tab-Leiste: fünf gleich breite Spalten, 8 px Rand, aktiver Hintergrund mit 4 px Luft */
+@media (max-width: 699.98px) {
+  .tabbar { background: var(--c-glass); padding: 0 max(var(--space-2), env(safe-area-inset-right)) env(safe-area-inset-bottom) max(var(--space-2), env(safe-area-inset-left)); height: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
+  .tabbar .nav-items { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; height: var(--tabbar-h); }
+  .tabbar a.nav-i, .tabbar button.nav-more { min-width: 0; min-height: 44px; padding: 0 var(--space-1); font-size: 0.6875rem; line-height: 1rem; }
+  .tabbar a.nav-i span, .tabbar button.nav-more span { overflow: visible; text-overflow: clip; white-space: nowrap; max-width: none; }
+  .tabbar .nav-ind { top: var(--space-1) !important; bottom: var(--space-1) !important; border-radius: var(--radius-tile); box-sizing: border-box; border: 0 solid transparent; border-left-width: var(--space-1); border-right-width: var(--space-1); background-clip: padding-box; }
+}
+
+/* ============================================================ 3. Typografie */
+.header h1, .page-h h1, .phead h1 { font: var(--t-title); letter-spacing: -0.02em; margin: var(--space-1) 0 0; }
+.eyebrow, .page-h .eyebrow, .header .eyebrow { font: var(--t-label); letter-spacing: var(--ls-label); text-transform: uppercase; }
+.card-title, .lbl { font: var(--t-label); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--c-text-2); }
+.plan-title, .card h3, .bcard h3 { font: var(--t-card-title); letter-spacing: -0.01em; }
+.reason, .card p, .bcard p { line-height: 1.375rem; }
+.small, .bsub, .secondary.small, .muted.small { font-size: 0.8125rem; line-height: 1.125rem; }
+.muted, .text-muted { color: var(--c-text-3); }
+.num, .bignum, .tile .val, .chart-head .big, .ring .score { font-variant-numeric: tabular-nums; }
+.updated, .updated span { color: var(--c-text-2); font-size: 0.8125rem; }
+.footer-info { color: var(--c-text-2); }
+
+/* ============================================================ 4. Karte */
+.card, .bcard { border-radius: var(--radius-card); padding: var(--space-4); margin-bottom: var(--space-3); height: auto; }
+.bento .bcard, .bento .card, .bento > * > .card, .h-banners > * { margin-bottom: 0; }
+.bcard { min-height: 0; gap: var(--space-3); }
+.card.lg, .card.hero, .bcard.lg { padding: var(--space-5); }
+.card-head { gap: var(--space-2); margin-bottom: var(--space-3); min-height: 32px; flex-wrap: nowrap; }
+.card-head > .card-title { min-width: 0; }
+.card-head > :last-child:not(.card-title) { flex: none; }
+.card-title .ico, .lbl .ib .ico { width: 16px; height: 16px; }
+/* Label mit Icon-Kachel links (wie .lbl) */
+.card-title > .ico:first-child { box-sizing: content-box; padding: 6px; border-radius: 9px; background: var(--accent-soft, color-mix(in srgb, var(--accent) 16%, transparent)); color: var(--accent); }
+.lbl { min-height: 32px; gap: var(--space-2); }
+.lbl .ib { width: 28px; height: 28px; border-radius: 9px; }
+.lbl .lbl-r { margin-left: auto; letter-spacing: 0; text-transform: none; font: 600 0.8125rem/1.125rem var(--font-text); }
+
+/* Kachel (Icon-Kachel 44 / 48) */
+.tile-ico { width: 44px; height: 44px; border-radius: var(--radius-tile); display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.tile-ico.lg { width: 48px; height: 48px; }
+.tile-ico .ico { width: 22px; height: 22px; }
+.kind-ico { width: 48px; height: 48px; border-radius: var(--radius-tile); }
+.kind-ico .ico { width: 24px; height: 24px; }
+
+/* ============================================================ 5. Chip, Tag, Button, Pille */
+.chips { gap: var(--space-2); margin: var(--space-3) 0; }
+.chip { min-height: 36px; padding: 0 var(--space-3); border-radius: var(--radius-tile); gap: 6px; font-size: 0.8125rem; line-height: 1.125rem; }
+.chip .ico { width: 16px; height: 16px; flex: none; }
+.btn { border-radius: var(--radius-btn); }
+.btn.pill, .pill, .btn.round { border-radius: var(--radius-pill); }
+.tag { border-radius: var(--radius-pill); }
+
+/* ============================================================ 6. Zeile (min. 56 hoch) */
+.row56, .zrow { display: flex; align-items: center; gap: var(--space-3); min-height: 56px; padding: var(--space-2) 0; }
+.zrow + .zrow { border-top: 1px solid var(--c-hairline); }
+.zrow .grow { min-width: 0; flex: 1; }
+.zrow .t { font: 600 0.9375rem/1.375rem var(--font-text); color: var(--c-text); }
+.zrow .s { font: var(--t-meta); color: var(--c-text-2); }
+.zrow .v { flex: none; font: 600 0.9375rem/1.375rem var(--font-text); color: var(--c-text); text-align: right; }
+a.zrow { color: inherit; font-weight: inherit; }
+
+/* Abschnittskopf */
+.sec-h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin: var(--space-6) 0 var(--space-3); }
+.sec-h h2 { margin: 0; font: var(--t-card-title); }
+.sec-h a { font-size: 0.8125rem; min-height: 44px; display: inline-flex; align-items: center; }
+
+/* Leer-, Fehler- und Ladezustand */
+.st-empty, .st-error { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-card); background: var(--c-card); border: 1px solid var(--c-border); margin-bottom: var(--space-3); }
+.st-empty p, .st-error p { margin: 0; color: var(--c-text-2); }
+.st-empty b, .st-error b { font: var(--t-card-title); color: var(--c-text); }
+.st-error { border-color: color-mix(in srgb, var(--c-danger) 40%, transparent); }
+.st-error .tile-ico { --accent: var(--c-danger); }
+.skel { position: relative; overflow: hidden; border-radius: var(--radius-card); background: var(--c-card); margin-bottom: var(--space-3); }
+.skel::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--c-text) 5%, transparent), transparent); animation: d3-shimmer 1.4s infinite; }
+
+/* ============================================================ 7. Startseite: Kopf mit Tageswechsel */
+.hhead { margin: var(--space-2) 0 var(--space-4); }
+.hhead-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 44px; }
+.hhead .eyebrow { font: 500 0.75rem/1rem var(--font-mono); letter-spacing: 0.04em; text-transform: none; color: var(--c-text-2); }
+.hhead h1 { font: var(--t-title); letter-spacing: -0.02em; margin: 0; font-size: clamp(1.75rem, 7.5vw, 2rem); line-height: 1.15; }
+.hhead .updated { justify-content: flex-start; margin: var(--space-1) 0 0; gap: var(--space-2); }
+.hhead .updated button { padding: 0 var(--space-2); margin-left: calc(-1 * var(--space-2)); }
+/* Segment aus zwei Tasten (44 Tippfläche, 36 sichtbar) und „Heute“ dazwischen */
+.daynav { position: relative; display: flex; align-items: center; height: 44px; flex: none; }
+.daynav::before { content: ""; position: absolute; inset: 4px 0; border-radius: var(--radius-pill); background: var(--c-card); border: 1px solid var(--c-border); }
+.daynav button { position: relative; z-index: 1; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--c-text); cursor: pointer; padding: 0; }
+.daynav button .ico { width: 18px; height: 18px; }
+.daynav button.dn-today { width: auto; min-width: 44px; padding: 0 var(--space-1); font: 600 0.8125rem/1 var(--font-text); }
+.daynav button:disabled { color: var(--c-text-3); opacity: .5; cursor: default; }
+.daynav input[type=date] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; right: 0; bottom: 0; }
+
+/* Hinweis-Karte (z. B. Fußball): Kachel oben links, Text volle Breite, Aktionen darunter */
+.ncard { position: relative; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-card); background: var(--c-card); border: 1px solid var(--c-border); }
+.ncard .nc-top { display: flex; align-items: flex-start; gap: var(--space-3); padding-right: 36px; }
+.ncard .nc-top b { display: block; font: var(--t-card-title); color: var(--c-text); }
+.ncard .nc-top p { margin: 2px 0 0; font: var(--t-meta); color: var(--c-text-2); }
+.ncard .nc-x { position: absolute; top: var(--space-1); right: var(--space-1); width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--c-text-2); border-radius: var(--radius-pill); cursor: pointer; }
+.ncard .nc-acts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.ncard .nc-acts .btn { min-height: 44px; min-width: 0; padding-inline: var(--space-3); }
+.ncard .nc-acts .btn.primary { grid-column: 1 / -1; }
+
+/* ============================================================ 8. Ring (S/M/L) */
+.ringc { position: relative; aspect-ratio: 1; width: var(--ring, clamp(112px, 34vw, 148px)); flex: none; display: grid; place-items: center; }
+.ringc.s { --ring: 64px; } .ringc.m { --ring: 96px; } .ringc.l { --ring: clamp(112px, 34vw, 148px); }
+.ringc svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transform: rotate(-90deg); }
+.ringc .r-track { stroke: var(--c-card-3); }
+.ringc .r-val { stroke-linecap: round; animation: d3-ring calc(var(--dur-4) * 2.25) var(--ease-out) both; }
+@keyframes d3-ring { from { stroke-dashoffset: 100; } }
+.ringc .r-c { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1; }
+.ringc .r-n { font: 600 var(--fs-big)/1 var(--font-num); font-variant-numeric: tabular-nums; letter-spacing: 0; color: var(--c-text); }
+.ringc.s .r-n { font-size: 1.25rem; } .ringc.m .r-n { font-size: 1.75rem; }
+.ringc .r-of { margin-top: var(--space-1); font: var(--t-meta); color: var(--c-text-2); }
+.ringc .r-n.dash { color: var(--c-text-3); }
+
+/* ============================================================ 9. Bereitschaft + Kennzahl */
+.rdy { display: flex; flex-direction: column; gap: var(--space-4); }
+.rdy-top { display: flex; align-items: center; gap: var(--space-4); }
+.rdy-top .rdy-txt { min-width: 0; flex: 1; }
+.rdy-status { display: inline-flex; align-items: center; gap: 6px; font: 600 1.0625rem/1.5rem var(--font-text); }
+.rdy-status.good { color: var(--c-success); } .rdy-status.ok { color: var(--c-success); } .rdy-status.warning { color: var(--c-warning); } .rdy-status.critical { color: var(--c-danger); } .rdy-status.none { color: var(--c-text-2); }
+.rdy-txt p { margin: var(--space-1) 0 0; font: var(--t-meta); color: var(--c-text-2); }
+.rdy-more { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 44px; margin-top: var(--space-1); border: 0; background: none; padding: 0; color: var(--accent); font: 600 0.8125rem/1 var(--font-text); cursor: pointer; }
+.metrics { display: grid; grid-template-columns: 1fr; gap: var(--space-3); }
+@media (min-width: 560px) { .metrics { grid-template-columns: 1fr 1fr; gap: var(--space-3) var(--space-4); } }
+.metric { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px var(--space-2); }
+.metric .m-name { font: var(--t-meta); color: var(--c-text-2); }
+.metric .m-val { font: 600 0.9375rem/1.375rem var(--font-text); color: var(--c-text); text-align: right; white-space: nowrap; }
+.metric .m-val small { font-weight: 500; color: var(--c-text-2); margin-left: 2px; }
+.metric .m-cmp { grid-column: 1 / -1; font: var(--t-meta); color: var(--c-text-2); }
+.metric .m-cmp.lv-good { color: var(--c-success); } .metric .m-cmp.lv-warn { color: var(--c-warning); } .metric .m-cmp.lv-bad { color: var(--c-danger); }
+.metric .m-scale { grid-column: 1 / -1; position: relative; height: 6px; margin: 6px 0 2px; border-radius: 3px; background: var(--c-card-3); }
+.metric .m-scale::before { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--c-text-3); }
+.metric .m-scale i { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--c-text); border: 2px solid var(--c-card); box-sizing: border-box; }
+.metric .m-scale i.lv-good { background: var(--c-success); } .metric .m-scale i.lv-warn { background: var(--c-warning); } .metric .m-scale i.lv-bad { background: var(--c-danger); }
+.metric.missing .m-val { color: var(--c-text-3); font-weight: 500; }
+.rdy-explain ul { margin: 0; padding-left: 18px; } .rdy-explain li { margin: 6px 0; }
+
+/* ============================================================ 10. Plan-Karte */
+.plan-top { gap: var(--space-3); align-items: flex-start; }
+.plan-top .pt-txt { min-width: 0; flex: 1; }
+.plan-cat { font: var(--t-label); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--c-text-2); }
+.plan-title { margin: 2px 0 0; overflow-wrap: anywhere; }
+.vp-tag { min-height: 28px; padding: 0 var(--space-2); border-radius: var(--radius-pill); margin-top: var(--space-2) !important; }
+
+/* ============================================================ 11. Seiten: allgemeine Korrekturen */
+.subnav { margin-bottom: var(--space-4); }
+.subnav a { min-height: 44px; }
+.banner { border-radius: var(--radius-card); padding: var(--space-4); gap: var(--space-3); margin-bottom: var(--space-3); align-items: flex-start; }
+.banner > .ico:first-child { margin-top: 2px; flex: none; }
+.banner .grow { line-height: 1.25rem; min-width: 0; }
+.banner .btn { min-height: 44px; flex: none; }
+.h-banners { gap: var(--space-3); margin-bottom: var(--space-3); }
+.bento { gap: var(--space-3); margin-bottom: var(--space-3); }
+.sheet { border-radius: var(--radius-card) var(--radius-card) 0 0; }
+.sheet h2, .dialog h2 { font: var(--t-card-title); font-size: 1.25rem; line-height: 1.75rem; }
+/* Ring der alten Bauart (Lernen, Statistik): als Kreis im Quadrat, nie abgeschnitten */
+.ring { aspect-ratio: 1; height: auto; }
+.ring svg { width: 100%; height: 100%; overflow: visible; }
+.pring { aspect-ratio: 1; }
+.pring svg { overflow: visible; }
+/* Inline-Textlinks: 44 px Tippfläche ohne Zeilensprung */
+p a:not(.btn), li a:not(.btn), .small a:not(.btn), dd a:not(.btn), td a:not(.btn) { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; vertical-align: middle; }
+.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.chipsrow button, .filters button, .seg button { min-height: 44px; }
+a.small:not(.btn), .card-head a:not(.btn), .lbl a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+
+/* ============================================================ 12. Weitere Funde aus der automatischen Prüfung */
+/* Seitenleiste (ab 700 px): gleiche Tippflächen, nichts abgeschnitten */
+@media (min-width: 700px) {
+  .tabbar a.nav-i, .tabbar .nav-toggle, .tabbar #navToggle { min-height: 44px; }
+  .tabbar { overflow-y: auto; overflow-x: hidden; }
+}
+/* Statistik-Heatmap: Zellen sind Tasten, mindestens 44 px */
+.hm-grid { gap: 3px; }
+.hm-grid .hm-cell { aspect-ratio: auto; min-height: 44px; } /* Breite bei 320 px nur ca. 35 px (7 Spalten passen nicht anders), siehe DESIGN-AUDIT */
+/* Klappbereiche, Tags als Links, Filter-Tasten, Yoga-Fokus, Auswahl-Kacheln */
+summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+a.tag { display: inline-flex; align-items: center; min-height: 44px; padding-inline: var(--space-3); }
+.yfocus button, .focus-row button, .chips button, .seltile { min-height: 44px; }
+/* Wasser-Karte: Zielangabe darf auf dem kleinsten iPhone umbrechen statt aus der Karte zu ragen */
+#waterCard .lbl { flex-wrap: wrap; row-gap: 0; }
+.bcard .bignum, .bcard .unit { min-width: 0; overflow-wrap: anywhere; }
+.bignum { flex-wrap: wrap; }
+/* Prioritäten-Liste: lange Wörter umbrechen statt über den Rand */
+.prio-list li { gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-tile); }
+.prio-list .grow { min-width: 0; flex: 1; overflow-wrap: anywhere; hyphens: auto; }
+.prio-list .iconbtn { flex: none; }
+/* Allgemein: Flex-Kinder mit Text dürfen schrumpfen */
+.grow { min-width: 0; }
+/* Lange deutsche Wörter in Titeln trennen statt überlaufen */
+h1, h2, h3, .plan-title, .card-title, .lbl { hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; }
+pre { max-width: 100%; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Kleinstes iPhone (320): Kartenraster einspaltig, damit nichts abgeschnitten wird */
+@container bento (max-width: 330px) {
+  .bento { grid-template-columns: minmax(0, 1fr); }
+  .bento > * { grid-column: 1 / -1 !important; grid-row: auto !important; }
+}
+@media (max-width: 359.98px) {
+  .bento { grid-template-columns: minmax(0, 1fr); }
+  .bento > * { grid-column: 1 / -1 !important; grid-row: auto !important; }
+}
+.hhead .eyebrow { letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.phbar .ph span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ci-win input, .vp-times input, input[type=time], input[type=date], input[type=number] { min-height: 44px; }
+/* Kontrast (axe): helles Design – Bereichsfarben etwas dunkler, damit aktive Tabs und Filter 4,5:1 erreichen */
+:root[data-theme="light"], .th-light {
+  --a-train: #A3300F; --a-train-2: #9A4F00; --a-cal: #1358A8; --a-coach: #A8124D; --a-nutri: #3D6606;
+}
+html[data-theme] .th-light .pill.on, html[data-theme] .th-light .pill[aria-pressed="true"], html[data-theme] .th-light .subnav a.on { color: color-mix(in srgb, var(--accent) 62%, #000); }
+html[data-theme] .th-dark .pill.on, html[data-theme] .th-dark .pill[aria-pressed="true"], html[data-theme] .th-dark .subnav a.on { color: color-mix(in srgb, var(--accent) 80%, #fff); }
+.tabbar a.nav-i.active span, .tabbar button.nav-more.active span { color: color-mix(in srgb, var(--accent) 85%, var(--c-text)); }
+.list2 > li.done { opacity: 1; }
+.list2 > li.done .t, .list2 > li.done .s { color: var(--c-text-3); }
+.chip2.accent { color: color-mix(in srgb, var(--accent) 80%, var(--c-text)); }
+:root[data-theme="light"] .chip2.accent, .th-light .chip2.accent { color: color-mix(in srgb, var(--accent) 62%, #000); }
+:root[data-theme="light"] .chip2.c-ok, .th-light .chip2.c-ok { color: #0B5E37; }
+/* Wochen-Eingaben (7 Felder) und Auswahl-Kacheln: umbrechen statt unter 44 px schrumpfen */
+.vp-times { grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)) !important; }
+.seltiles { grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); }
+html[data-theme] .th-dark .chip2.accent { color: color-mix(in srgb, var(--accent) 80%, var(--c-text)); }
+html[data-theme] .th-dark .chip2.c-ok { color: var(--c-success); }
+html[data-theme] .th-light .chip2.accent { color: color-mix(in srgb, var(--accent) 55%, #000); }
+:root[data-theme="light"] .chip2.accent { color: color-mix(in srgb, var(--accent) 55%, #000); }
+.th-light, .th-dark { --accent: var(--a-learn); --accent-2: var(--a-learn-2); }
+/* Karten: Abstände nur über gap (12), keine zusätzlichen Absatz-Ränder */
+.bcard > p, .bcard > .bsub { margin: 0; }
+.bcard > .ev-acts { margin-top: 0 !important; }
+.ev-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); }

@@ -1,0 +1,19 @@
+dirks3n Update 14 Teil 0: Design-Korrektur (Version 36)
+=======================================================
+
+Was ist neu?
+Nur das Aussehen. Keine Datenbank-Änderung, keine Daten werden gelöscht.
+Die Liste aller Funde steht in docs/DESIGN-AUDIT.md.
+
+So spielst du es ein (Details: docs/UPDATE14-DESIGN.md)
+1. Die Ordner public, private und docs aus der ZIP per FTP in denselben
+   Ordner hochladen wie bisher und überschreiben.
+   private/config.php ist NICHT in der ZIP. Deine bleibt, wie sie ist.
+2. Die App auf dem iPhone ganz schließen und neu öffnen.
+3. Kurz prüfen:
+   - Der Ring auf Heute ist ein ganzer Kreis.
+   - Die Bereitschaft zeigt Werte mit Einheit.
+   - Der letzte Text auf einer Seite ist über der Tab-Leiste sichtbar.
+
+Vorher/Nachher-Bilder: Ordner screenshots/update14/, die Datei
+vorher-nachher.html im Browser öffnen.

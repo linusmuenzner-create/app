@@ -316,6 +316,11 @@ try {
                     Settings::set('football_skipped', true);
                     Http::json(['football' => null]);
                 }
+                if (!empty($b['later'])) {
+                    // Update 14: „Später“ – Frage 7 Tage nicht mehr zeigen
+                    Settings::set('football_later', now()->modify('+7 days')->format('Y-m-d'));
+                    Http::json(['football' => null]);
+                }
                 Http::json(['football' => Calendar::saveFootball($b)]);
             }
             Http::json(['football' => Calendar::football(), 'seasons' => Calendar::SEASONS, 'weekdays' => Calendar::WEEKDAYS]);

@@ -13,7 +13,7 @@ const MAP = {
   medal: 'medal', spark: 'sparkles', server: 'server', logout: 'log-out', bell: 'bell', chat: 'message-square', user: 'user', habit: 'circle-check',
   play: 'play', pause: 'pause', skip: 'skip-forward', back: 'skip-back', upload: 'upload', download: 'download', trophy: 'trophy', flag: 'flag',
   chart: 'chart-column', book: 'book-open', leaf: 'leaf', snow: 'snowflake', pill: 'pill', lock: 'lock', star: 'star', thumbup: 'thumbs-up',
-  thumbdown: 'thumbs-down', home: 'house', undo: 'undo-2', swap: 'arrow-left-right', shield: 'shield', settings: 'settings', ball: 'volleyball',
+  thumbdown: 'thumbs-down', home: 'house', undo: 'undo-2', swap: 'arrow-left-right', shield: 'shield', settings: 'settings',
   glove: 'hand-fist', brain: 'brain', grid: 'layout-grid', sliders: 'sliders-horizontal', keyboard: 'keyboard', grip: 'grip-vertical',
   repeat: 'repeat', apple: 'apple', water: 'glass-water', bed: 'bed', smile: 'smile', note: 'notebook-pen', inbox: 'inbox', arrowleft: 'arrow-left',
   menu: 'menu', sidebar: 'panel-left', more: 'ellipsis', pin: 'map-pin', calplus: 'calendar-plus', caldays: 'calendar-days', sunrise: 'sunrise',
@@ -21,6 +21,7 @@ const MAP = {
 };
 // Eigene Linien-Symbole im gleichen Stil (24er-Raster, runde Enden)
 const CUSTOM = {
+  ball: '<circle cx="12" cy="12" r="9"/><path d="m12 7.6 4.2 3-1.6 4.9H9.4l-1.6-4.9z"/><path d="M12 3v4.6M16.2 10.6l4.3-1.4M14.6 15.5l2.7 3.7M9.4 15.5l-2.7 3.7M7.8 10.6 3.5 9.2"/>', // Fußball (Lucide hat nur Volleyball)
   run: '<circle cx="15" cy="4.5" r="2"/><path d="M8 21l3-6 3 2v5"/><path d="M6 12l3-3.5 4 1 3 3.5 3 .5"/><path d="M11 15l-1-6.5"/>',
   stretch: '<circle cx="12" cy="4.5" r="2"/><path d="M4 9.5c3 1 5.5 1.5 8 1.5s5-.5 8-1.5M12 11v4l-4 6M12 15l4 6"/>',
   lotus: '<circle cx="12" cy="5" r="2"/><path d="M12 8v5M6 11l6 2 6-2M4 19c2.5-3 5-4 8-4s5.5 1 8 4M7 19h10"/>',

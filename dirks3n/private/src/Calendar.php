@@ -439,7 +439,7 @@ final class Calendar
 
     public static function needsFootballSetup(): bool
     {
-        return self::football() === null && !Settings::get('football_skipped', false);
+        return self::football() === null && !Settings::get('football_skipped', false) && (string)Settings::get('football_later', '') <= now()->format('Y-m-d');
     }
 
     /**

@@ -1,5 +1,35 @@
 # Änderungen
 
+## Update 14 (Version 36) – Design-Korrektur und Komponentensystem
+Anleitung: `docs/UPDATE14-DESIGN.md`. Liste aller Funde: `docs/DESIGN-AUDIT.md`. Keine Datenbank-Änderung.
+- **Neue Stildatei `design.css`** (gilt für alle Seiten):
+  - 8-Punkt-Abstände (`--space-1` bis `--space-6`);
+  - Radien 20/12/14/999;
+  - Typografie 28/32, 18/24, 15/22, 13/18, Label 12 Mono;
+  - hellere Nebentexte;
+  - kein Weichzeichner hinter Text, ruhiger Hintergrundverlauf;
+  - Tippflächen 44 px.
+- **Bausteine in `ui.js`:** Karte, Ring (S/M/L), Kennzahl, Chip, Zeile, Abschnittskopf, Leer-, Fehler- und Ladezustand, Bereitschaftskarte.
+- **Heute:**
+  - kleinerer Kopf mit Tageswechsel-Segment und Datum-Pop-up;
+  - Fußball-Karte mit „Später“ (7 Tage) und „Nie wieder fragen“, echtes Fußball-Symbol;
+  - Plan-Karte mit Kategorie, Titel ohne Dauer und einer Dauerangabe (inkl. „+ Rahmen“).
+- **Bereitschaft:**
+  - Kennzahlen mit Einheit und Vergleich zu deinem Schnitt, Skala mit Schnitt in der Mitte;
+  - Statuszeile aus allen Kennzahlen, ohne Widerspruch;
+  - „Unvollständig“ ohne Score, wenn Kernwerte fehlen;
+  - Erklärung per Tippen;
+  - Körper und Heute nutzen dieselbe Berechnung.
+- **Tab-Leiste:** 5 gleich breite Spalten, 8 px Rand. Inhalt endet über der Leiste und der Safe-Area.
+- **Kleinstes iPhone (320 px):** Karten einspaltig, lange Titel werden getrennt.
+- **Fehler behoben:**
+  - PHP-Warnung in `NwPlan.php` (Klammerfehler bei `nw_mpp_cal`);
+  - Schlaf 6 h 40 gegen 6 h 42;
+  - „Du bist 19. etwa 50 Jahre“;
+  - Phasenbalken lief über den Rand;
+  - Kontrast im hellen Design.
+- **Neuer Test `private/tests/bereitschaft.php`:** Property-Test mit 5000 und 3000 Zufallsfällen, plus feste Fälle.
+
 ## Update 12+13 (Version 35) – Garmin, Körper, neuer Lern-Tab, Navigation mit „Mehr“
 Anleitung: `docs/UPDATE13.md`. Abnahme: `docs/ABNAHME-UPDATE13.md`. Tests: `docs/TESTBERICHT-UPDATE13.md`. Grenzen und offene Fragen: `docs/GRENZEN-UPDATE13.md`.
 - Migration 16 (automatische Sicherung „vor-update13“, Rollback `rollback16.sql`):
