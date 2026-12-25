@@ -8,7 +8,7 @@ declare(strict_types=1);
 define('D3_PRIVATE', dirname(__DIR__));
 if (!defined('D3_ROOT')) define('D3_ROOT', dirname(D3_PRIVATE));
 /** Version der App-Dateien (muss zu index.html/sw.js ?v= passen; die App lädt sich bei Abweichung selbst neu) */
-define('D3_APP_VERSION', 36);
+define('D3_APP_VERSION', 37);
 
 $configFile = D3_PRIVATE . '/config.php';
 if (!is_file($configFile)) {

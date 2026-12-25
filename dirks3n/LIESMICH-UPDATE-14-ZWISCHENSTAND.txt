@@ -1,0 +1,36 @@
+dirks3n – Update 14, Zwischenstand (Etappe 1 und 2), Version 37
+================================================================
+
+Was ist neu
+-----------
+1. Datenkatalog: Einstellungen > Garmin > Datenkatalog. Zeigt für jede Datenart,
+   ob sie ankommt, seit wann, wie viele Tage und aus welcher Quelle.
+   Fehlt etwas, steht dort "Von Garmin nicht geliefert".
+2. Mehr Garmin-Daten: Tagesverläufe (Puls, Stress, Body Battery, Sauerstoff,
+   Atmung, HRV, Schritte), bei Läufen Abschnitte, Runden und GPS-Linie.
+3. Befunde: Die App erkennt Auffälligkeiten (z. B. Ruhepuls mehrere Tage erhöht)
+   erst ab 14 Tagen Daten. Sie werden stündlich über den Cron berechnet.
+   Anzeigen auf der Startseite und in Körper kommen mit dem nächsten Paket.
+4. Fehler behoben: "Prioritäten" und andere Einstellungs-Unterseiten öffnen wieder.
+
+Installieren (wie immer)
+------------------------
+1. Datenbank-Sicherung im KAS anlegen (phpMyAdmin > Exportieren).
+   Die App legt zusätzlich selbst eine Sicherung "vor-update14" an.
+2. Den Inhalt dieser ZIP per FTP in den Ordner hochladen, in dem schon
+   "public" und "private" liegen. Vorhandene Dateien überschreiben.
+   private/config.php ist NICHT in der ZIP und bleibt unverändert.
+3. App auf dem iPhone öffnen und einmal neu laden. Die Datenbank-Änderung
+   (neue Tabelle d3_insights) passiert beim ersten Öffnen automatisch.
+4. Prüfen: Einstellungen > Garmin > Datenkatalog öffnen.
+
+Rückgängig machen
+-----------------
+private/sql/rollback17.sql in phpMyAdmin ausführen und die alten Dateien
+wieder hochladen. Bestehende Daten werden dabei nicht gelöscht.
+
+Hinweis
+-------
+Bitte schick mir noch den Screenshot von Einstellungen > Garmin >
+"Verbindung testen". Erst dann kann ich den Bericht
+"Das liefert Garmin wirklich" mit deinen echten Daten schreiben.
