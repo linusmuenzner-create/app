@@ -492,25 +492,28 @@
 
   // ------------------------------------------------------------------ Navigation (Tab-Leiste unten / Seitenleiste ab 700 px)
   // Eine Liste für beide Formen. TEIL 2 ändert hier nur die Einträge.
+  // Update 13 (A6): Heute, Lernen, Training, Körper, Kalender, Coach, Statistik. iPhone: 4 Tabs + „Mehr“ (Rest im Blatt), iPad: alles in der Seitenleiste.
   const NAV = [
     { tab: 'heute', href: '#/heute', label: 'Heute', icon: 'home', area: '' },
-    { tab: 'training', href: '#/training', label: 'Training', icon: 'dumbbell', area: 'train' },
     { tab: 'lernen', href: '#/lernen', label: 'Lernen', icon: 'book', area: 'learn' },
-    { tab: 'kalender', href: '#/kalender', label: 'Kalender', icon: 'calendar', area: 'cal' },
-    { tab: 'statistik', href: '#/statistik', label: 'Statistik', icon: 'chart', area: 'stats' },
-    { tab: 'coach', href: '#/coach', label: 'Coach', icon: 'chat', area: 'coach' },
+    { tab: 'training', href: '#/training', label: 'Training', icon: 'dumbbell', area: 'train' },
+    { tab: 'koerper', href: '#/koerper', label: 'Körper', icon: 'heart', area: 'body' },
+    { tab: 'kalender', href: '#/kalender', label: 'Kalender', icon: 'calendar', area: 'cal', more: true },
+    { tab: 'coach', href: '#/coach', label: 'Coach', icon: 'chat', area: 'coach', more: true },
+    { tab: 'statistik', href: '#/statistik', label: 'Statistik', icon: 'chart', area: 'stats', more: true },
   ];
   const NAV_FOOT = [
     { tab: 'profil', href: '#/profil', label: 'Einstellungen', icon: 'settings', area: 'neutral' },
   ];
-  const TAB_OF = { heute: 'heute', training: 'training', yoga: 'training', kalender: 'kalender', statistik: 'statistik', tag: 'statistik', gewohnheiten: 'heute', lernen: 'lernen', einstufung: 'lernen', wochenplanung: 'kalender', coach: 'coach', ernaehrung: 'heute', essen: 'heute', profil: 'profil', ziele: 'profil', styleguide: 'profil', mitteilungen: 'heute' };
-  const AREA_OF = { training: 'train', yoga: 'yoga', lernen: 'learn', einstufung: 'learn', kalender: 'cal', wochenplanung: 'cal', statistik: 'stats', tag: 'stats', essen: 'food', ernaehrung: 'food', coach: 'coach', profil: 'neutral', styleguide: 'neutral' };
+  const TAB_OF = { koerper: 'koerper', einstellungen: 'profil', heute: 'heute', training: 'training', yoga: 'training', kalender: 'kalender', statistik: 'statistik', tag: 'statistik', gewohnheiten: 'heute', lernen: 'lernen', einstufung: 'lernen', wochenplanung: 'kalender', coach: 'coach', ernaehrung: 'heute', essen: 'heute', profil: 'profil', ziele: 'profil', styleguide: 'profil', mitteilungen: 'heute' };
+  const AREA_OF = { koerper: 'body', einstellungen: 'neutral', training: 'train', yoga: 'yoga', lernen: 'learn', einstufung: 'learn', kalender: 'cal', wochenplanung: 'cal', statistik: 'stats', tag: 'stats', essen: 'food', ernaehrung: 'food', coach: 'coach', profil: 'neutral', styleguide: 'neutral' };
   const WIDE = { heute: 1, kalender: 1, wochenplanung: 1, statistik: 1, styleguide: 1 }; // dürfen auf großen Bildschirmen breit werden
-  const navItem = (n, i) => `<a class="nav-i" href="${n.href}" data-tab="${n.tab}" ${n.area ? `data-area="${n.area}"` : ''} title="${esc(n.label)}" ${i < 9 ? `aria-keyshortcuts="Meta+${i + 1}"` : ''}>${ico(n.icon)}<span>${esc(n.label)}</span></a>`;
+  const navItem = (n, i) => `<a class="nav-i${n.more ? ' nav-more-item' : ''}" href="${n.href}" data-tab="${n.tab}" ${n.area ? `data-area="${n.area}"` : ''} title="${esc(n.label)}" ${i < 9 ? `aria-keyshortcuts="Meta+${i + 1}"` : ''}>${ico(n.icon)}<span>${esc(n.label)}</span></a>`;
   function buildNav() {
     $tabbar.innerHTML = `<a class="nav-brand" href="#/heute" aria-label="dirks3n Startseite"><b>3</b><span>dirks3n</span></a>
       <div class="nav-sec">Bereiche</div>
-      <div class="nav-items"><i class="nav-ind" aria-hidden="true"></i>${NAV.map(navItem).join('')}</div>
+      <div class="nav-items"><i class="nav-ind" aria-hidden="true"></i>${NAV.map(navItem).join('')}
+        <button type="button" class="nav-i nav-more" id="navMore" aria-label="Mehr Bereiche" aria-haspopup="dialog">${ico('more')}<span>Mehr</span></button></div>
       <div class="nav-foot">${NAV_FOOT.map((n) => navItem(n, 99)).join('')}
         <button type="button" class="nav-toggle" id="navToggle" aria-label="Seitenleiste ein- oder ausklappen">${ico('sidebar')}<span>Einklappen</span></button></div>`;
     $tabbar.addEventListener('click', (e) => {
@@ -520,6 +523,11 @@
       if (a.classList.contains('active')) {
         if (location.hash === a.getAttribute('href')) { e.preventDefault(); window.scrollTo({ top: 0, behavior: D3motion() ? 'smooth' : 'auto' }); }
       }
+    });
+    document.getElementById('navMore').addEventListener('click', () => {
+      const items = [...NAV.filter((n) => n.more), ...NAV_FOOT];
+      sheet(`<h3>Mehr</h3><div class="more-grid">${items.map((n) => `<a class="more-i" href="${n.href}" ${n.area ? `data-area="${n.area}"` : ''}><span class="ib">${ico(n.icon)}</span><b>${esc(n.label)}</b></a>`).join('')}</div>`,
+        (el) => el.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => closeSheet())));
     });
     document.getElementById('navToggle').addEventListener('click', () => {
       const open = document.documentElement.dataset.side !== 'open';
@@ -539,7 +547,7 @@
   }
   function moveNavInd() {
     const ind = $tabbar.querySelector('.nav-ind');
-    const on = $tabbar.querySelector('.nav-items a.nav-i.active');
+    const on = [...$tabbar.querySelectorAll('.nav-items .nav-i.active')].find((x) => x.offsetParent !== null);
     if (!ind) return;
     if (!on) { ind.style.opacity = '0'; return; }
     ind.style.opacity = '1';
@@ -549,6 +557,8 @@
   }
   window.addEventListener('resize', () => { clearTimeout(moveNavInd._t); moveNavInd._t = setTimeout(applySide, 120); });
   function setActiveNav(tab) {
+    const mb = document.getElementById('navMore');
+    if (mb) mb.classList.toggle('active', NAV.some((n) => n.more && n.tab === tab) || tab === 'profil');
     $tabbar.querySelectorAll('a.nav-i').forEach((a) => {
       const on = a.dataset.tab === tab;
       a.classList.toggle('active', on);

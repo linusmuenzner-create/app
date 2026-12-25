@@ -101,10 +101,13 @@
       <section class="card"><div class="card-head"><div class="card-title">${ico('target', 'sm')}Ziele</div><a class="linkbtn" href="#/ziele" style="padding:0">Im Chat ändern</a></div>
         ${(s.goals || []).length ? goalList(s.goals) : '<p class="small muted" style="margin:0">Noch keine Ziele – tippe auf „Im Chat ändern“.</p>'}</section>
 
-      <section class="card"><div class="card-head"><div class="card-title">${ico('ball', 'sm')}Fußball</div><button class="linkbtn" id="fbEdit" style="padding:0">Ändern</button></div>
+      <section class="card"><div class="card-head"><div class="card-title">${ico('ball', 'sm')}Fußball</div><button class="linkbtn" id="fbEdit">Ändern</button></div>
         <p class="small secondary" style="margin:0">${fb ? (fb.plays ? `${esc(fb.position || 'Spieler')} · ${esc({ saison: 'Saison läuft', winterpause: 'Winterpause', sommerpause: 'Sommerpause', keine: 'keine Spiele' }[fb.season] || '')} · Training ${fb.trainings.length}× pro Woche${fb.match ? ' · Spiel ' + D.WD[fb.match.weekday - 1] + ' ' + fb.match.from : ''}` : 'Spielt gerade nicht') : 'Noch nicht eingetragen'}</p></section>
 
       <a class="card tap" href="#/einstellungen/garmin" style="display:flex;gap:12px;align-items:center;color:inherit;font-weight:inherit">${ico('watch')}<span style="flex:1"><b>Garmin</b><br><span class="small secondary">Persönlicher API-Schlüssel, Verbindung testen, Datei-Import</span></span>${ico('next', 'sm')}</a>
+      <a class="card tap" href="#/einstellungen/garmin-import" style="display:flex;gap:12px;align-items:center;color:inherit;font-weight:inherit">${ico('upload')}<span style="flex:1"><b>Dateien importieren</b><br><span class="small secondary">FIT- und CSV-Dateien, falls die Garmin-API etwas nicht liefert</span></span>${ico('next', 'sm')}</a>
+      <a class="card tap" href="#/einstellungen/kurzbefehl" style="display:flex;gap:12px;align-items:center;color:inherit;font-weight:inherit">${ico('phone')}<span style="flex:1"><b>Apple-Health-Kurzbefehl</b><br><span class="small secondary">Token für den iPhone-Kurzbefehl (nur einmal sichtbar)</span></span>${ico('next', 'sm')}</a>
+      <a class="card tap" href="#/einstellungen/ki-gesundheit" style="display:flex;gap:12px;align-items:center;color:inherit;font-weight:inherit">${ico('lock')}<span style="flex:1"><b>KI und Gesundheitswerte</b><br><span class="small secondary">Standard: aus. Zeigt genau, was gesendet würde</span></span>${ico('next', 'sm')}</a>
 
       ${fitbitCard(s.google || {})}
 

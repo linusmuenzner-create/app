@@ -78,7 +78,10 @@
     ].join('');
 
     const R = renderers(d);
-    const cards = cardOrder().filter((c) => c.on).map((c) => R[c.id] ? R[c.id]() : '').join('');
+    // Update 13 (A6): höchstens 6 Karten – die ersten 6 eingeschalteten mit Inhalt (Reihenfolge unter „Karten anpassen“)
+    const MAX_CARDS = 6;
+    const allCards = cardOrder().filter((c) => c.on).map((c) => R[c.id] ? R[c.id]() : '').filter((h) => h && h.trim());
+    const cards = allCards.slice(0, MAX_CARDS).join('');
 
     $app.innerHTML = `
       <div class="aurora" aria-hidden="true"><i></i><i></i></div>
@@ -98,7 +101,7 @@
       ${banners ? `<div class="h-banners">${banners}</div>` : ''}
       <div class="bento-wrap"><div class="bento stg" id="bento">${cards}</div></div>
       <div class="h-foot">
-        <button class="pill ghost" id="cardsEdit" type="button">${ico('sliders', 'sm')}Karten anpassen</button>
+        <button class="pill ghost" id="cardsEdit" type="button">${ico('sliders', 'sm')}Karten anpassen</button>${allCards.length > MAX_CARDS ? `<span class="small muted">${allCards.length - MAX_CARDS} weitere Karten ausgeblendet (höchstens ${MAX_CARDS}). Reihenfolge ändern unter „Karten anpassen“.</span>` : ''}
         <div class="footer-info">
           ${g.connected ? `<span class="dot"></span>Fitbit: ${d.sync.google ? esc(relTime(d.sync.google.received_at)) : 'noch nie'}<br>` : ''}
           ${d.lyfta && d.lyfta.configured ? `Lyfta: ${d.sync.lyfta ? esc(relTime(d.sync.lyfta)) : 'noch nie'} · ` : ''}Apple Health: ${d.sync.health ? esc(relTime(d.sync.health.received_at)) : 'noch nie'}

@@ -193,7 +193,7 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--a
 .progress > i { display: block; height: 100%; background: var(--accent-grad); border-radius: 6px; transition: width var(--dur-4) var(--ease-spring); }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 0.875rem; margin: 4px 0 14px; }
 .kv dt { color: var(--text-muted); } .kv dd { margin: 0; text-align: right; color: var(--text-primary); }
-.linkbtn { background: none; border: 0; color: var(--accent-text); font-weight: 600; padding: 6px 0; cursor: pointer; font-size: 0.875rem; display: inline-flex; gap: 6px; align-items: center; }
+.linkbtn { background: none; border: 0; color: var(--accent-text); font-weight: 600; padding: 6px 0; min-height: 44px; margin-block: -6px; cursor: pointer; font-size: 0.875rem; display: inline-flex; gap: 6px; align-items: center; }
 .linkbtn.danger { color: var(--critical); }
 .backlink { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--text-secondary); margin: 6px 0 4px; background: none; border: 0; cursor: pointer; padding: 6px 0; font-size: 0.9375rem; }
 
@@ -369,6 +369,19 @@ table.data th { font-size: 0.6875rem; color: var(--text-muted); font-weight: 600
 .tabbar a.nav-i span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .tabbar .nav-ind { position: absolute; z-index: -1; left: 0; top: 2px; bottom: 2px; width: 0; border-radius: var(--r-md);
   background: color-mix(in srgb, var(--ind-c, var(--accent)) 13%, transparent); transition: transform var(--dur-3) var(--ease-spring), width var(--dur-3) var(--ease-spring), height var(--dur-3) var(--ease-spring), background-color var(--dur-3); pointer-events: none; }
+/* Update 13: iPhone = 4 Bereiche + „Mehr“; ab 700 px stehen alle Bereiche in der Seitenleiste */
+.tabbar .nav-more-item { display: none !important; }
+.tabbar button.nav-more { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: none; border: 0; font: inherit;
+  color: var(--c-text-3); font-size: 0.6563rem; font-weight: 600; letter-spacing: .01em; border-radius: var(--r-md); cursor: pointer; -webkit-user-select: none; user-select: none; }
+.tabbar button.nav-more .ico { width: 24px; height: 24px; stroke-width: 1.8; }
+.tabbar button.nav-more.active { color: var(--accent); }
+.more-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 8px; }
+.more-i { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 14px; border-radius: var(--r-md); background: var(--c-card); border: 1px solid var(--c-hairline); color: var(--c-text); }
+.more-i .ib { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+@media (min-width: 700px) {
+  .tabbar .nav-more-item { display: flex !important; }
+  .tabbar button.nav-more { display: none; }
+}
 .tabbar .nav-badge { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--c-danger); color: #fff; font: 700 0.625rem/16px var(--font-text); text-align: center; }
 
 @media (min-width: 700px) {

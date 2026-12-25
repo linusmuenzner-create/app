@@ -190,7 +190,7 @@
 [data-area="habits"] { --accent: var(--a-habits); --accent-2: var(--a-habits-2); }
 [data-area="yoga"]   { --accent: var(--a-train-2); --accent-2: var(--a-train); }
 [data-area="food"]   { --accent: var(--a-nutri);  --accent-2: var(--a-nutri-2); }
-[data-area="body"]   { --accent: var(--a-stats);  --accent-2: var(--a-stats-2); }
+[data-area="body"]   { --accent: var(--a-sleep);  --accent-2: var(--a-sleep-2); }
 [data-area="neutral"] { --accent: var(--c-text-2); --accent-2: var(--c-text-3); }
 
 /* ------------------------------------------------------------ Dichte */
