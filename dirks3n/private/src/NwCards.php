@@ -14,7 +14,8 @@ declare(strict_types=1);
  */
 final class NwCards
 {
-    public const INTERVALS = [3 => [1, 2, 4, 7, 12, 21], 2 => [1, 3, 6, 11, 19, 32], 1 => [2, 4, 9, 16, 28, 45]];
+    /** Update 13 (B7): feste Abstände 1, 3, 7, 14, 30 Tage für alle Relevanzstufen (Relevanz wirkt über die Priorität), nie nach der Prüfung */
+    public const INTERVALS = [3 => [1, 3, 7, 14, 30], 2 => [1, 3, 7, 14, 30], 1 => [1, 3, 7, 14, 30]];
     public const REL_WEIGHT = [3 => 3, 2 => 2, 1 => 1];
     public const GOAL_BONUS = 2.0;
     public const R1_MIN_SHARE = 0.15;
@@ -190,6 +191,9 @@ final class NwCards
             $stage = 0;
             $due = self::addLearnDays($today, 1);
         }
+        // nie über den Tag vor der Prüfung hinaus (Standard 7.5.2027): so kommt jede Karte vor dem TMS noch einmal dran
+        $cap = (new DateTimeImmutable((string)(NwPlan::settings()['exam'] ?? '2027-05-08')))->modify('-1 day')->format('Y-m-d');
+        if ($due > $cap && $today < $cap) $due = $cap;
         return ['sr_stage' => $stage, 'due' => $due];
     }
 
@@ -245,6 +249,12 @@ final class NwCards
         $row = $kind === 'q' ? Db::one('SELECT id, unit_id, goal_id FROM d3_nw_questions WHERE id = ?', [$id]) : Db::one('SELECT * FROM d3_nw_cards WHERE id = ?', [$id]);
         if (!$row) throw new InvalidArgumentException('Nicht gefunden.');
         Db::run('INSERT INTO d3_nw_answers (kind, ref_id, unit_id, goal_id, result, context, test_id, day) VALUES (?,?,?,?,?,?,?,?)', [$kind === 'q' ? 'q' : 'c', $id, $row['unit_id'], $row['goal_id'], $result, $context, $testId, today()]);
+        if ($context === 'blitz') return ['ok' => true, 'due' => null];   // Blitz-Runde: zählt in der Statistik, ändert den Wiederholungsplan nicht
+        if ($kind === 'q' && Migrate::hasColumn('d3_nw_questions', 'sr_stage')) {   // Update 13: Übungsfragen bekommen denselben Wiederholungsplan
+            $qr = Db::one('SELECT relevance, sr_stage FROM d3_nw_questions WHERE id = ?', [$id]);
+            $n = self::schedule($qr, $result);
+            Db::run('UPDATE d3_nw_questions SET sr_stage = ?, due = ?, reps = reps + 1, lapses = lapses + ?, last_result = ?, last_at = NOW() WHERE id = ?', [$n['sr_stage'], $n['due'], $result === 'falsch' ? 1 : 0, $result, $id]);
+        }
         if ($kind !== 'q') {
             $n = self::schedule($row, $result);
             Db::run('UPDATE d3_nw_cards SET sr_stage = ?, due = ?, reps = reps + 1, lapses = lapses + ?, unsure = unsure + ?, last_result = ?, last_at = NOW() WHERE id = ?',
@@ -254,7 +264,7 @@ final class NwCards
             Db::run('UPDATE d3_nw_goals SET passed_at = COALESCE(passed_at, NOW()) WHERE id = ?', [$row['goal_id']]);
             self::refreshUnit((int)$row['unit_id']);
         }
-        return ['ok' => true, 'due' => $kind !== 'q' ? ($n['due'] ?? null) : null];
+        return ['ok' => true, 'due' => $n['due'] ?? null];
     }
 
     /** Ein Unterkapitel ist erst „gelernt“, wenn alle Seiten gelesen sind UND jedes Lernziel eine bestandene Abfrage hat */

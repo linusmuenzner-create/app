@@ -535,6 +535,24 @@ try {
         case 'lern_phases':
             Http::json(NwPlan::phases());
 
+        case 'lern_home':
+            Http::json(Lern::home());
+
+        case 'lern_deck':
+            Http::json(Lern::deck((string)($_GET['mode'] ?? 'flip'), ['subject_id' => (int)($_GET['subject'] ?? 0), 'unit_id' => (int)($_GET['unit'] ?? 0), 'relevance' => (int)($_GET['rel'] ?? 0),
+                'only_due' => !empty($_GET['due']), 'n' => (int)($_GET['n'] ?? 0)]) + ['subjects' => array_map(fn($x) => ['id' => (int)$x['id'], 'name' => $x['name']], NwPlan::subjects())]);
+
+        case 'lern_check_start':
+            $b = $post();
+            Http::json(Lern::startCheck((int)($b['unit'] ?? 0)));
+
+        case 'lern_stats':
+            Http::json(Lern::stats());
+
+        case 'lern_unit':
+            $uid = (int)($_GET['id'] ?? 0);
+            Http::json(NwCards::unitDetail($uid) + ['import' => LernImport::unitStatus($uid), 'auftrag' => LernImport::auftrag($uid), 'stage' => Lern::refreshStages()[$uid] ?? '']);
+
         // ------------------------------------------------------------ Garmin (Update 13, A0): Schlüssel nur verschlüsselt, nie im Klartext zurück
         case 'garmin_status':
             Http::json(Garmin::status());
@@ -988,7 +1006,7 @@ try {
 
         case 'nw_answer':
             $b = $post();
-            Http::json(NwCards::answer((string)($b['kind'] ?? 'c'), (int)($b['id'] ?? 0), (string)($b['result'] ?? '')));
+            Http::json(NwCards::answer((string)($b['kind'] ?? 'c'), (int)($b['id'] ?? 0), (string)($b['result'] ?? ''), in_array($b['context'] ?? '', ['blitz', 'karten', 'test'], true) ? (string)$b['context'] : 'wdh'));
 
         case 'nw_test_start':
             $b = $post();

@@ -953,18 +953,19 @@ final class SelfTest
 
         // Wiederholungsabstände je Relevanz (Lerntage, ohne freie Tage)
         $gaps = function (int $rel) {
-            $c = ['relevance' => $rel, 'sr_stage' => 0]; $day = '2027-03-01'; $out = [];
+            $c = ['relevance' => $rel, 'sr_stage' => 0]; $day = '2027-01-11'; $out = [];
             for ($i = 0; $i < 6; $i++) { $n = NwCards::schedule($c, 'richtig', $day); $out[] = (int)(new DateTimeImmutable($day))->diff(new DateTimeImmutable($n['due']))->days; $day = $n['due']; $c['sr_stage'] = $n['sr_stage']; }
             return $out;
         };
         $g3 = $gaps(3); $g2 = $gaps(2); $g1 = $gaps(1);
-        self::check('NW Wiederholung: Abstände R3 1,2,4,7,12,21 · R2 1,3,6,11,19,32 · R1 2,4,9,16,28,45', $g3 === [1, 2, 4, 7, 12, 21] && $g2 === [1, 3, 6, 11, 19, 32] && $g1 === [2, 4, 9, 16, 28, 45],
+        $capd = NwCards::schedule(['relevance' => 2, 'sr_stage' => 4], 'richtig', '2027-04-20');
+        self::check('NW Wiederholung (Update 13): Abstände 1, 3, 7, 14, 30 Tage, nie nach dem 7.5.2027', array_slice($g3, 0, 5) === [1, 3, 7, 14, 30] && $g2 === $g3 && $g1 === $g3 && $capd['due'] === '2027-05-07',
             implode(',', $g3) . ' / ' . implode(',', $g2) . ' / ' . implode(',', $g1));
         $f = NwCards::schedule(['relevance' => 3, 'sr_stage' => 4], 'falsch', '2027-03-01');
         $u = NwCards::schedule(['relevance' => 3, 'sr_stage' => 4], 'unsicher', '2027-03-01');
         $hi = NwCards::schedule(['relevance' => 3, 'sr_stage' => 4], 'richtig', '2027-03-01');
         self::check('NW Wiederholung: falsch → Stufe 0, morgen wieder · richtig, aber geraten → verlängert nicht · sicher richtig → verlängert', $f === ['sr_stage' => 0, 'due' => '2027-03-02']
-            && $u === ['sr_stage' => 4, 'due' => '2027-03-08'] && $hi === ['sr_stage' => 5, 'due' => '2027-03-13'], json_encode([$f, $u, $hi]));
+            && $u === ['sr_stage' => 4, 'due' => '2027-03-15'] && $hi === ['sr_stage' => 5, 'due' => '2027-03-31'], json_encode([$f, $u, $hi]));
         $rk = NwCards::score([['result' => 'richtig', 'kind' => 'q'], ['result' => 'richtig', 'kind' => 'q'], ['result' => 'falsch', 'kind' => 'q'], ['result' => 'falsch', 'kind' => 'q']]);
         $rk2 = NwCards::score([['result' => 'richtig', 'kind' => 'c'], ['result' => 'falsch', 'kind' => 'c']]);
         self::check('NW Ratekorrektur: Multiple Choice (5 Optionen) (R − F/4) / n → 2 richtig, 2 falsch = 38 %; Karten ohne Abzug', $rk['pct'] === 38 && $rk2['pct'] === 50, "{$rk['pct']} / {$rk2['pct']}");
@@ -1111,7 +1112,7 @@ final class SelfTest
         $always = fn() => 'richtig';
         $s3 = $sim(3, $always); $s1 = $sim(1, $always); $sw = $sim(3, fn($i) => $i === 3 ? 'falsch' : 'richtig');
         $onFree = array_filter(array_merge($s3, $s1, $sw), fn($d) => NwPlan::isFree($d));
-        self::check('NW 30-Tage-Simulation: nie an freien Tagen, R3 öfter als R1, nach „falsch“ mehr Wiederholungen', !$onFree && count($s3) > count($s1) && count($sw) > count($s3),
+        self::check('NW 30-Tage-Simulation: nie an freien Tagen, gleiche Abstände für alle Relevanzen, nach „falsch“ mehr Wiederholungen', !$onFree && count($s3) === count($s1) && count($sw) > count($s3),
             count($s3) . ' / ' . count($s1) . ' / ' . count($sw) . ' Wiederholungen');
 
         // Wissenslandkarte: Trend zur Vorwoche, Kapitel- und Fachwerte

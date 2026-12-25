@@ -725,7 +725,7 @@
     $app.innerHTML = topbar() + nav('#/lernen') + '<div class="skeleton" style="height:260px"></div>';
     let w = await api('nw_week', monday ? { params: { monday } } : {});
     const b = w.breakdown;
-    $app.innerHTML = `${topbar()}${nav('#/lernen')}<a class="backlink" href="#/lernen">${ico('prev', 'sm')}Lernen</a>
+    $app.innerHTML = `${topbar()}${nav('#/lernen')}<a class="backlink" href="#/lernen/plan">${ico('prev', 'sm')}Plan</a>
       <header class="header" style="margin-top:4px"><div><div class="eyebrow">Woche ab ${esc(fmtDay(w.monday, { weekday: 'short', day: 'numeric', month: 'long' }))}</div><h1>Wochenpensum<span class="accent">.</span></h1></div>
         <div class="row" style="gap:4px"><a class="iconbtn" href="#/lernen/nw/pensum/${addDays(w.monday, -7)}" aria-label="Woche davor">${ico('prev', 'sm')}</a><a class="iconbtn" href="#/lernen/nw/pensum/${addDays(w.monday, 7)}" aria-label="Woche danach">${ico('next', 'sm')}</a></div></header>
       <section class="card fade-in"><div class="card-title" style="margin-bottom:8px">${ico('clock', 'sm')}So viel brauchst du diese Woche</div>
@@ -733,7 +733,8 @@
         <div class="nw-row"><b class="grow">Summe</b><b class="num">${w.total} Min</b></div>
         <p class="small secondary" style="margin:6px 0 0">${esc(w.text)}.</p>
         <p class="small muted" style="margin:4px 0 0">${w.learn_days} Lerntage. Der Sonntagstest ist nicht enthalten. Freie Tage zählen nicht.${w.subtest_days ? '' : ' Andere Untertests kommen ab 11.1. dazu.'}</p></section>
-      <section class="card fade-in"><div class="card-head"><div class="card-title">${ico('calendar', 'sm')}Deine Minuten</div><button type="button" class="linkbtn" id="pSug">Vorschlag übernehmen</button></div>
+      <section class="card fade-in"><div class="card-head"><div class="card-title">${ico('calendar', 'sm')}Deine Minuten</div><button type="button" class="linkbtn" id="pSug">Automatisch verteilen</button></div>
+        <p class="small muted" style="margin:0 0 6px">„Automatisch verteilen“ füllt nur Vorschläge ein. Erst „Übernehmen“ ändert den Plan.${w.day_cap ? ` Obergrenze ${w.day_cap} min je Lerntag.` : ''}</p>
         <div id="pDays">${w.rows.map((r) => `<div class="nw-row"><span class="grow"><b>${WD[r.wd]}</b> <span class="small secondary">${esc(fmtDay(r.day, { day: 'numeric', month: 'numeric' }))}</span>
           ${r.type === 'frei' ? ` <span class="tag">frei${r.free_reason ? ': ' + esc(r.free_reason) : ''}</span>` : r.type === 'sonntag' ? ' <span class="small muted">Sonntagstest, nicht im Pensum</span>' : r.type === 'final' ? ' <span class="small muted">Großer Abschlusstest</span>' : r.reserve ? ' <span class="tag">Reserve-Samstag</span>' : ''}
           ${r.learn && r.suggest ? `<br><span class="small muted">Vorschlag ${r.suggest} min</span>` : ''}</span>
@@ -745,7 +746,8 @@
     const minutes = () => Object.fromEntries(inputs().map((i) => [i.dataset.wd, Number(i.value) || 0]));
     const drawAmp = (x) => {
       const txt = { gruen: 'reicht', gelb: 'knapp', rot: 'reicht nicht', grau: '' };
-      document.getElementById('pAmp').innerHTML = `<div class="nw-score sm">${ampDot(x.ampel)}<b class="num">${x.planned} von ${x.total} Min</b><span class="small secondary">${txt[x.ampel] || ''}</span></div>
+      document.getElementById('pAmp').innerHTML = `<div class="nw-score sm">${ampDot(x.ampel)}<b class="num">geplant ${x.planned} von ${x.total} Min</b><span class="small secondary">${txt[x.ampel] || ''}</span></div>
+        ${w.day_cap && Object.values(minutes()).some((m) => m > w.day_cap) ? `<p class="small" style="margin:6px 0 0">${ico('warn', 'sm')} Ein Tag liegt über ${w.day_cap} min. Das ist erlaubt, aber selten sinnvoll.</p>` : ''}${w.cap_note ? `<p class="small muted" style="margin:6px 0 0">${esc(w.cap_note)}</p>` : ''}
         ${x.deficit ? `<div class="warn" style="margin-top:8px">${ico('warn', 'sm')}<span>Es fehlen ${x.deficit} min. ${x.slip.length ? 'Diese Unterkapitel rutschen dann: ' + x.slip.map((u) => esc(u.code + ' ' + u.title)).join(', ') + '. ' : ''}${esc(x.end_note)}</span></div>` : `<p class="small secondary" style="margin:6px 0 0">${esc(x.end_note)}</p>`}`;
     };
     drawAmp(w);
@@ -758,7 +760,7 @@
       tmr = setTimeout(async () => { try { const x = await post('nw_week_check', { monday: w.monday, minutes: minutes() }); drawAmp(x); } catch (e) { /* ruhig bleiben */ } }, 400);
     };
     inputs().forEach((i) => i.addEventListener('input', check));
-    document.getElementById('pSug').onclick = () => { inputs().forEach((i) => { i.value = i.dataset.sug; }); check(); };
+    document.getElementById('pSug').onclick = () => { inputs().forEach((i) => { i.value = w.day_cap ? Math.min(Number(i.dataset.sug) || 0, w.day_cap) : i.dataset.sug; }); check(); };
     document.getElementById('pOk').onclick = async (e) => {
       const done = spin(e.currentTarget, 'Plane …');
       try { const r = await post('nw_week_accept', { monday: w.monday, minutes: minutes() }); toast(`Übernommen${r.generate && r.generate.conflicts ? ` – ${r.generate.conflicts} Hinweis(e)` : ''}`); location.hash = '#/lernen'; }

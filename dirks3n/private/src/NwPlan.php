@@ -454,7 +454,7 @@ final class NwPlan
                 'pages_per_day' => $left > 0 ? round(($pages - $done) / $left, 1) : null, 'min_per_day' => $left > 0 ? (int)round($openMin / $left) : null,
                 'subjects' => array_values(array_unique(array_map(fn($u) => $u['subject'], $mine))), 'active' => $today >= $d['from'] && $today <= $d['to']];
         }
-        return ['phases' => $out, 'exam' => $s['exam'], 'day_cap' => (int)$s['day_cap'], 'mpp' => self::mppFor(), 'mpp_by_subject' => array_map(fn($x) => $x['mpp'] ?? null, (array)((array)Settings::get('nw_mpp_cal', []))['subjects'] ?? [])];
+        return ['phases' => $out, 'exam' => $s['exam'], 'day_cap' => (int)$s['day_cap'], 'settings' => ['phase1_end' => $s['phase1_end'], 'practice_end' => $s['practice_end'], 'end' => $s['end'], 'start' => $s['start']], 'mpp' => self::mppFor(), 'mpp_by_subject' => array_map(fn($x) => $x['mpp'] ?? null, (array)((array)Settings::get('nw_mpp_cal', []))['subjects'] ?? [])];
     }
 
     /** Tageszeit fürs Lernen, gedeckelt auf day_cap (Standard 150 min) */
@@ -1384,7 +1384,21 @@ final class NwPlan
         }
         $saved = self::available() && Aggregator::hasTable('d3_nw_weeks') ? Db::one('SELECT * FROM d3_nw_weeks WHERE monday = ?', [$p['monday']]) : null;
         return $p + ['rows' => $rows, 'planned' => $planned, 'deficit' => $deficit, 'ampel' => $ampel, 'slip' => array_reverse($slip), 'end_note' => $endNote,
-            'accepted_at' => $saved['accepted_at'] ?? null, 'planned_text' => self::fmtMin($planned), 'total_text' => self::fmtMin($p['total'])];
+            'accepted_at' => $saved['accepted_at'] ?? null, 'planned_text' => self::fmtMin($planned), 'total_text' => self::fmtMin($p['total'])] + self::weekCaps($rows, (int)$p['total'], $planned);
+    }
+
+    /** Update 13 (B4): Obergrenze je Tag, Rückstand höchstens +15 % je Woche, Zähler „geplant x von y“ */
+    public static function weekCaps(array $rows, int $total, int $planned): array
+    {
+        $st = self::settings();
+        $cap = (int)($st['day_cap'] ?? 0);
+        $maxTotal = (int)round($total * (1 + (float)($st['backlog_max'] ?? 0.15)));
+        $over = [];
+        foreach ($rows as $r) if ($cap > 0 && $r['learn'] && $r['minutes'] > $cap) $over[] = $r['day'];
+        $learnDays = count(array_filter($rows, fn($r) => $r['learn']));
+        return ['day_cap' => $cap, 'over_cap_days' => $over, 'max_total' => $maxTotal, 'cap_total' => $cap > 0 ? $cap * $learnDays : null,
+            'counter_text' => 'geplant ' . self::fmtMin($planned) . ' von ' . self::fmtMin($total),
+            'cap_note' => $cap > 0 && $total > $cap * $learnDays ? 'Mehr als ' . $cap . ' min je Lerntag wären nötig. Der Rest wird höchstens bis +15 % auf spätere Wochen verteilt; darüber warnt der Plan ehrlich.' : null];
     }
 
     /** Welche Woche gerade dran ist: ab Sonntag die kommende, sonst die laufende */

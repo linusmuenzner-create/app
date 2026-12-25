@@ -88,6 +88,10 @@ final class NwTests
         }
         $exclude = $todayUnits ? ['exclude' => array_map('intval', array_column(Db::all('SELECT id FROM d3_nw_cards WHERE unit_id IN (' . implode(',', $todayUnits) . ')'), 'id'))] : [];
         $faellig = array_map(fn($c) => ['k' => 'c', 'id' => $c['id'], 'unit_id' => $c['unit_id']], NwCards::due($n * 2, $exclude, $day));
+        if (Migrate::hasColumn('d3_nw_questions', 'due')) {   // Update 13: fällige Übungsfragen gehören auch in den Topf (fällige werden nie vergessen)
+            $dq = array_map(fn($q) => ['k' => 'q', 'id' => (int)$q['id'], 'unit_id' => (int)$q['unit_id']], Db::all("SELECT id, unit_id FROM d3_nw_questions WHERE status = 'aktiv' AND due IS NOT NULL AND due <= ? ORDER BY due, COALESCE(relevance, 2) DESC, id LIMIT " . ($n * 2), [$day]));
+            $faellig = array_merge($dq, $faellig);
+        }
         $schwach = array_map(fn($c) => self::cardItem($c), Db::all("SELECT id, unit_id FROM d3_nw_cards WHERE status = 'aktiv' AND reps > 0 AND (lapses > 0 OR unsure > 0 OR last_result = 'falsch')
             ORDER BY (lapses * 2 + unsure + (last_result = 'falsch') * 2) DESC, last_at LIMIT " . ($n * 2)));
         return self::compose(['heute' => $heute, 'faellig' => $faellig, 'schwach' => $schwach], $n);
@@ -229,6 +233,7 @@ final class NwTests
         $res = (array)json_decode((string)Db::value('SELECT result_json FROM d3_nw_tests WHERE id = ?', [$testId]), true);
         $res['summary'] = $summary;
         Db::run("UPDATE d3_nw_tests SET status = 'fertig', result_json = ? WHERE id = ?", [json_encode($res, JSON_UNESCAPED_UNICODE), $testId]);
+        if ($t['type'] === 'check' && class_exists('Lern')) { try { Lern::refreshStages(); } catch (Throwable $e) { app_log('Stufen: ' . $e->getMessage()); } }
         if ($t['session_id']) {
             try { TmsPlan::complete($t['session_id'], ['used_min' => $usedMin ?? $t['minutes'], 'nw_test' => $summary]); } catch (Throwable $e) { app_log('NW-Test abschließen: ' . $e->getMessage()); }
         }

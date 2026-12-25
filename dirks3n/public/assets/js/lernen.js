@@ -9,7 +9,7 @@
 
   const NAV = [['#/lernen', 'Heute'], ['#/lernen/nw/plan', 'Plan'], ['#/lernen/woche', 'Woche'], ['#/lernen/karten', 'Karten'], ['#/lernen/statistik', 'Statistik'], ['#/lernen/ergebnis', 'Stärken'], ['#/lernen/stoff', 'Stoff'], ['#/lernen/wissen', 'Wissen'], ['#/lernen/einstellungen', 'Einstellungen']];
   D.LEARN_NAV = NAV;
-  const nav = (active) => subnav(NAV, active);
+  const nav = (active) => subnav(D.LEARN_NAV || NAV, active);
   const daysUntil = (day) => Math.max(0, Math.round((new Date(day + 'T12:00:00') - new Date(today() + 'T12:00:00')) / 86400000));
   const AMPEL = { gruen: 'grün', gelb: 'gelb', rot: 'rot' };
   const KIND_ICON = { lesen: 'book', hinweise: 'info', einleitung: 'spark', simulation: 'timer', generalprobe: 'flag', fl_ein: 'clock', fl_wieder: 'timer', karten: 'list', leicht: 'list',
@@ -23,8 +23,8 @@
     if (!r) return;
     const xp = (r.xp || []).reduce((a, x) => a + (x && x.xp ? x.xp : 0), 0);
     const g = r.game;
-    if (g && g.level_up) { D.confetti(); toast(`Level ${g.level} erreicht – stark!`, 4500); }
-    else if (g && g.new_badges && g.new_badges.length) { D.confetti(1600); toast(`Neues Abzeichen: ${g.new_badges.map((b) => b.name).join(', ')}`, 4500); }
+    if (g && g.level_up) { D.milestone && D.milestone(document.querySelector('.page-h, .card')); toast(`Level ${g.level} erreicht – stark!`, 4500); }
+    else if (g && g.new_badges && g.new_badges.length) { D.milestone && D.milestone(document.querySelector('.page-h, .card')); toast(`Neues Abzeichen: ${g.new_badges.map((b) => b.name).join(', ')}`, 4500); }
     else if (xp) toast(`+${xp} XP`);
   }
   D.celebrate = celebrate;
@@ -510,5 +510,6 @@
         : `<div class="empty">${ico('check')}<b>Keine Fehler gespeichert</b>Nach dem Einstufungstest stehen hier die falschen und geratenen Aufgaben.</div>`}</section>`;
   }
 
+  D.learnOld = renderLearn;   // Update 13: lern.js zeichnet die neuen Bereiche und gibt ältere Unterseiten hierher weiter
   D.register('lernen', renderLearn);
 })();

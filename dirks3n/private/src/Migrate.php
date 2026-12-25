@@ -321,6 +321,15 @@ final class Migrate
             self::addColumn('d3_nw_questions', 'goal_ids', "VARCHAR(200) NOT NULL DEFAULT ''");
         }
         if (Aggregator::hasTable('d3_nw_cards')) self::addColumn('d3_nw_cards', 'goal_ids', "VARCHAR(200) NOT NULL DEFAULT ''");
+        if (Aggregator::hasTable('d3_nw_questions')) {   // Wiederholungsplan auch für Übungsfragen (B7)
+            self::addColumn('d3_nw_questions', 'sr_stage', "TINYINT NOT NULL DEFAULT 0");
+            self::addColumn('d3_nw_questions', 'due', "DATE NULL");
+            self::addColumn('d3_nw_questions', 'reps', "SMALLINT NOT NULL DEFAULT 0");
+            self::addColumn('d3_nw_questions', 'lapses', "SMALLINT NOT NULL DEFAULT 0");
+            self::addColumn('d3_nw_questions', 'last_result', "VARCHAR(10) NULL");
+            self::addColumn('d3_nw_questions', 'last_at', "DATETIME NULL");
+        }
+        if (Aggregator::hasTable('d3_nw_tests')) self::addColumn('d3_nw_tests', 'unit_id', "INT UNSIGNED NULL");
         if (Aggregator::hasTable('d3_nw_goals')) {
             self::addColumn('d3_nw_goals', 'ext_id', "VARCHAR(16) NULL");
             self::addColumn('d3_nw_goals', 'import_id', "INT UNSIGNED NULL");

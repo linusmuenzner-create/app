@@ -730,25 +730,12 @@
   }
 
   // ------------------------------------------------------------------ Konfetti (Level-up, Abzeichen)
-  function confetti(ms = 2200) {
-    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const cv = document.createElement('canvas');
-    cv.className = 'confetti';
-    const dpr = window.devicePixelRatio || 1;
-    cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
-    document.body.appendChild(cv);
-    const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr);
-    const cols = [css('--c-learn'), css('--c-train'), css('--c-food'), css('--c-cal'), css('--accent-dot')].filter(Boolean);
-    const parts = Array.from({ length: 140 }, () => ({ x: innerWidth / 2 + (Math.random() - 0.5) * 80, y: innerHeight * 0.35, vx: (Math.random() - 0.5) * 9, vy: -Math.random() * 9 - 3,
-      r: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.3, w: 5 + Math.random() * 5, h: 8 + Math.random() * 6, c: cols[Math.floor(Math.random() * cols.length)] || '#a855f7' }));
-    const t0 = performance.now();
-    (function frame(t) {
-      ctx.clearRect(0, 0, innerWidth, innerHeight);
-      parts.forEach((p) => { p.vy += 0.22; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
-        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.globalAlpha = Math.max(0, 1 - (t - t0) / ms); ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); ctx.restore(); });
-      if (t - t0 < ms) requestAnimationFrame(frame); else cv.remove();
-    })(t0);
+  /** Update 13: kein Vollbild-Konfetti mehr – stattdessen der dezente Meilenstein-Effekt (Ring leuchtet, kleine Partikel) */
+  function confetti() {
+    const el = document.querySelector('#app .done-card, #app .bnum, #app .card, #app .page-h');
+    if (window.D3 && window.D3.milestone && el) window.D3.milestone(el);
   }
+
 
   window.D3 = {
     math, confetti,
