@@ -50,7 +50,7 @@
     toast._t = setTimeout(() => { $toast.hidden = true; }, ms || 3200);
   }
 
-  const APP_V = 37; // gleiche Zahl wie D3_APP_VERSION (PHP) und ?v= in index.html
+  const APP_V = 38; // gleiche Zahl wie D3_APP_VERSION (PHP) und ?v= in index.html
   async function api(action, { method = 'GET', body = null, params = {} } = {}, retried = false) {
     const qs = new URLSearchParams({ a: action, ...params }).toString();
     let res;
@@ -390,6 +390,8 @@
   function subnav(items, active) {
     return `<nav class="subnav">${items.map(([href, label]) => `<a href="${href}" class="${href === active ? 'on' : ''}">${esc(label)}</a>`).join('')}</nav>`;
   }
+  // Update 14: Körper und Statistik sind ein Bereich
+  const BODY_NAV = [['#/koerper', 'Überblick'], ['#/koerper/werte', 'Alle Werte'], ['#/statistik', 'Verlauf'], ['#/statistik/training', 'Training'], ['#/statistik/lernen', 'Lernen'], ['#/statistik/ernaehrung', 'Ernährung'], ['#/koerper/muster', 'Muster']];
   const TRAINING_NAV = [['#/training', 'Heute'], ['#/training/verein', 'Verein'], ['#/training/woche', 'Woche'], ['#/training/plan', 'Plan'], ['#/training/uebungen', 'Übungen'], ['#/training/verlauf', 'Verlauf'], ['#/yoga', 'Mobility']];
 
   // ------------------------------------------------------------------ Bildschirm anlassen (Yoga-Timer)
@@ -500,14 +502,13 @@
     { tab: 'koerper', href: '#/koerper', label: 'Körper', icon: 'heart', area: 'body' },
     { tab: 'kalender', href: '#/kalender', label: 'Kalender', icon: 'calendar', area: 'cal', more: true },
     { tab: 'coach', href: '#/coach', label: 'Coach', icon: 'chat', area: 'coach', more: true },
-    { tab: 'statistik', href: '#/statistik', label: 'Statistik', icon: 'chart', area: 'stats', more: true },
   ];
   const NAV_FOOT = [
     { tab: 'profil', href: '#/profil', label: 'Einstellungen', icon: 'settings', area: 'neutral' },
   ];
-  const TAB_OF = { koerper: 'koerper', einstellungen: 'profil', heute: 'heute', training: 'training', yoga: 'training', kalender: 'kalender', statistik: 'statistik', tag: 'statistik', gewohnheiten: 'heute', lernen: 'lernen', einstufung: 'lernen', wochenplanung: 'kalender', coach: 'coach', ernaehrung: 'heute', essen: 'heute', profil: 'profil', ziele: 'profil', styleguide: 'profil', mitteilungen: 'heute' };
-  const AREA_OF = { koerper: 'body', einstellungen: 'neutral', training: 'train', yoga: 'yoga', lernen: 'learn', einstufung: 'learn', kalender: 'cal', wochenplanung: 'cal', statistik: 'stats', tag: 'stats', essen: 'food', ernaehrung: 'food', coach: 'coach', profil: 'neutral', styleguide: 'neutral' };
-  const WIDE = { heute: 1, kalender: 1, wochenplanung: 1, statistik: 1, styleguide: 1 }; // dürfen auf großen Bildschirmen breit werden
+  const TAB_OF = { koerper: 'koerper', einstellungen: 'profil', heute: 'heute', training: 'training', yoga: 'training', kalender: 'kalender', statistik: 'koerper', tag: 'koerper', gewohnheiten: 'heute', lernen: 'lernen', einstufung: 'lernen', wochenplanung: 'kalender', coach: 'coach', ernaehrung: 'heute', essen: 'heute', profil: 'profil', ziele: 'profil', styleguide: 'profil', mitteilungen: 'heute' };
+  const AREA_OF = { koerper: 'body', einstellungen: 'neutral', training: 'train', yoga: 'yoga', lernen: 'learn', einstufung: 'learn', kalender: 'cal', wochenplanung: 'cal', statistik: 'body', tag: 'body', essen: 'food', ernaehrung: 'food', coach: 'coach', profil: 'neutral', styleguide: 'neutral' };
+  const WIDE = { heute: 1, kalender: 1, wochenplanung: 1, statistik: 1, koerper: 1, styleguide: 1 }; // dürfen auf großen Bildschirmen breit werden
   const navItem = (n, i) => `<a class="nav-i${n.more ? ' nav-more-item' : ''}" href="${n.href}" data-tab="${n.tab}" ${n.area ? `data-area="${n.area}"` : ''} title="${esc(n.label)}" ${i < 9 ? `aria-keyshortcuts="Meta+${i + 1}"` : ''}>${ico(n.icon)}<span>${esc(n.label)}</span></a>`;
   function buildNav() {
     $tabbar.innerHTML = `<a class="nav-brand" href="#/heute" aria-label="dirks3n Startseite"><b>3</b><span>dirks3n</span></a>
@@ -583,7 +584,7 @@
 
   // ------------------------------------------------------------------ Router
   // ------------------------------------------------------------------ Raus kommt man überall (3b)
-  const ROOTS = new Set(['', '#', '#/', '#/heute', '#/training', '#/lernen', '#/kalender', '#/statistik', '#/coach', '#/profil']);
+  const ROOTS = new Set(['', '#', '#/', '#/heute', '#/training', '#/lernen', '#/kalender', '#/statistik', '#/koerper', '#/coach', '#/profil']);
   function isRootRoute() { return ROOTS.has(location.hash); }
   const trail = [];   // eigene Verlaufsliste: weiß, ob „Zurück“ in der App bleibt
   function noteTrail(h) {
@@ -749,7 +750,7 @@
 
   window.D3 = {
     math, confetti,
-    subnav, TRAINING_NAV,
+    subnav, TRAINING_NAV, BODY_NAV,
     $app, $tabbar, state, esc, fmt, hm, isoDay, parseDay, addDays, today, dayLabel, signed, mmss, kg, WD, relTime, toast, api, post, spin,
     ico, KIND, TYPE_ICON, TYPE_LABEL, BLOCK_ICON, srcLabel, C, css, alpha, statusOf, destroyCharts, chartDefaults, baseOptions, chart,
     sparkline, tile, figureSvg, figureAnim, scale, scoreTxt, scoreCls, scoreBadge, poses, sheet, closeSheet, popover, confirmDlg, topLayer, topbar, goBack, keepAwake, applyTheme, setTheme, setPref, getPref, renderLogin, route, register, onLeave, boot, NAV, navBadge, setActiveNav,

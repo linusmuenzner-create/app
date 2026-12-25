@@ -1,6 +1,6 @@
 # dirks3n – Fortschritt (Update 12+13: neues Design, Garmin, Körper, Lern-Tab)
 
-Stand: Fr, 25.12.2026, Version 36 (Update 14 Design-Korrektur), Schema 16. Anleitung: `docs/UPDATE13.md`. Entscheidungen: `ENTSCHEIDUNGEN.md`. Designsystem: `docs/design-system.md`.
+Stand: Fr, 25.12.2026, Version 38 (Update 14 komplett), Schema 17. Anleitung: `docs/UPDATE13.md`. Entscheidungen: `ENTSCHEIDUNGEN.md`. Designsystem: `docs/design-system.md`.
 
 ## Update 14 Teil 0: Design-Korrektur
 | Etappe | Inhalt | Status |
@@ -9,7 +9,12 @@ Stand: Fr, 25.12.2026, Version 36 (Update 14 Design-Korrektur), Schema 16. Anlei
 | D2 | Bausteine (Ring, Kennzahl, Chip, Zeile, Zustände), Heute-Kopf, Fußball-Karte, Plan-Karte, Bereitschaft-Logik | fertig |
 | D3 | Alle Seiten in 4 Größen × Beispiel/leer/Fehler + hell geprüft, `docs/DESIGN-AUDIT.md` | fertig |
 | D4 | Vorher/Nachher, Tests (11 Suiten grün), Doku, ZIP | fertig |
-| Update 14 Teil 1–… | Garmin-Daten-Explorer, neue Startseite | wartet auf Freigabe |
+| X1 | Datenbasis: Verzeichnis, erweiterte Garmin-Zuordnung, Datenkatalog | fertig |
+| X2 | Verknüpfungen: Zeitachse, Erholung, Muster, Belastung, Befunde | fertig |
+| X3 | Drilldown, Körper + Statistik vereint, Aktivitätsseite mit GPS-Linie | fertig |
+| X4 | Startseite in 7 festen Blöcken, Heute bearbeiten | fertig |
+| X5 | Tests (explorer 73/73, Gesamtlauf 215/215), Doku, ZIP | fertig |
+| offen | Bericht „Das liefert Garmin wirklich“ | wartet auf deinen Screenshot |
 
 ## Update 13: Etappen
 | Etappe | Inhalt | Status |

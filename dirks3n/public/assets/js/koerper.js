@@ -24,7 +24,9 @@
     const vals = (k) => Object.values(d.trend[k] || {});
     const last = (k) => { const v = vals(k); return v.length ? v[v.length - 1] : null; };
     $app.innerHTML = `${topbar()}
-      <header class="page-h"><div class="eyebrow">Körper</div><h1>Wie geht es dir heute?</h1><p>${esc(r.disclaimer || 'Schätzung aus deinen Daten, keine medizinische Beratung.')}</p></header>
+      <header class="page-h"><div class="eyebrow">Körper und Statistik</div><h1>Wie geht es dir heute?</h1><p>${esc(r.disclaimer || 'Schätzung aus deinen Daten, keine medizinische Beratung.')}</p></header>
+      ${D.subnav(D.BODY_NAV, '#/koerper')}
+      ${D.explore && d.explore ? D.explore.homeExtras(d.explore) : ''}
       <div class="bento-wrap"><div class="bento cols-2">
         ${D.ui.readiness(d.readiness_card || { score: null, status: { text: 'Unvollständig', cls: 'none' }, metrics: [] }, { area: 'body', cls: 'bcard b-w lg', extra: `${(d.readiness_card || {}).recommendation ? `<p class="bsub" style="margin:0">${ico('target', 'sm')} ${esc(d.readiness_card.recommendation.text)}</p>` : ''}${r.garmin != null ? `<p class="small muted" style="margin:0">Garmin Training Readiness: ${Math.round(r.garmin)} (Wert der Uhr, eigene Berechnung von Garmin)</p>` : ''}` })}
         <section class="bcard" data-area="body"><div class="lbl"><span class="ib">${ico('bed')}</span>Schlaf</div>
@@ -45,7 +47,9 @@
           <div class="chips"><a class="pill" href="#/profil/garmin">Garmin</a><a class="pill" href="#/einstellungen/garmin-import">Datei-Import</a><a class="pill" href="#/einstellungen/kurzbefehl">Apple-Health-Kurzbefehl</a><a class="pill" href="#/einstellungen/ki-gesundheit">KI-Freigabe</a><a class="pill" href="#/statistik">Statistik</a></div></section>
       </div></div>`;
     if (d.readiness_card) D.ui.bindReadiness($app, d.readiness_card);
+    if (D.explore && d.explore) D.explore.bindExtras($app);
   }
+  D.koerperHome = renderBody;
 
   // ------------------------------------------------------------------ Datei-Import (FIT, CSV)
   async function renderImport() {

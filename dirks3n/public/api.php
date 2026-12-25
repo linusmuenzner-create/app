@@ -565,6 +565,51 @@ try {
             Http::json(Body::overview(isset($_GET['day']) && $_GET['day'] !== '' ? validDay($_GET['day']) : null));
 
         // ---------------------------------------------------------------- Update 14: Datenkatalog und Explorer (Gesundheitsdaten: nie zwischenspeichern)
+        // ------------------------------------------------------------ Update 14: Explorer (nur nach Anmeldung, nie zwischengespeichert)
+        case 'explore':
+            header('Cache-Control: private, no-store');
+            Http::json(Explore::overview(!empty($_GET['day']) ? validDay($_GET['day']) : null));
+
+        case 'explore_metric':
+            header('Cache-Control: private, no-store');
+            $key = (string)($_GET['key'] ?? '');
+            if (!Metrics::get($key)) Http::error('Unbekannte Datenart', 404);
+            Http::json(Explore::metric($key, (string)($_GET['range'] ?? 'monat'), !empty($_GET['end']) ? validDay($_GET['end']) : null, isset($_GET['cmp']) && Metrics::get((string)$_GET['cmp']) ? (string)$_GET['cmp'] : null));
+
+        case 'explore_day':
+            header('Cache-Control: private, no-store');
+            Http::json(Explore::day(validDay($_GET['day'] ?? today())));
+
+        case 'explore_raw':
+            header('Cache-Control: private, no-store');
+            $dt = isset($_GET['typ']) && isset(Garmin::CATEGORIES[(string)$_GET['typ']]) ? (string)$_GET['typ'] : null;
+            Http::json(Explore::raw(validDay($_GET['day'] ?? today()), $dt));
+
+        case 'explore_csv':
+            header('Cache-Control: private, no-store');
+            $key = (string)($_GET['key'] ?? '');
+            if (!Metrics::get($key)) Http::error('Unbekannte Datenart', 404);
+            Http::json(Explore::csv($key, (string)($_GET['range'] ?? 'monat'), !empty($_GET['end']) ? validDay($_GET['end']) : null, isset($_GET['cmp']) && Metrics::get((string)$_GET['cmp']) ? (string)$_GET['cmp'] : null));
+
+        case 'explore_patterns':
+            header('Cache-Control: private, no-store');
+            Http::json(['patterns' => Links::patterns(today()), 'load' => Links::loadControl(today())]);
+
+        case 'explore_prefs':
+            header('Cache-Control: private, no-store');
+            Http::json(Explore::prefs($_SERVER['REQUEST_METHOD'] === 'POST' ? $post() : null));
+
+        case 'insight_dismiss':
+            $b = $post();
+            Insights::dismiss((int)($b['id'] ?? 0));
+            Http::json(['ok' => true]);
+
+        case 'workout_extra':
+            header('Cache-Control: private, no-store');
+            $x = Explore::workoutExtra((int)($_GET['id'] ?? 0));
+            if (!$x) Http::error('Training nicht gefunden', 404);
+            Http::json($x);
+
         case 'catalog':
             header('Cache-Control: private, no-store');
             Http::json(Catalog::build());
@@ -1372,7 +1417,7 @@ function todayPayload(string $day): array
     }
     $hr5 = array_values(array_map(fn($x) => [$x[0], round(array_sum($x[1]) / count($x[1]), 1), $x[2], $x[3]], $hr5));
     $pushed = $dec ? Db::one('SELECT title, created_at FROM d3_lyfta_pushes WHERE day = ? AND revision = ?', [$day, $dec['revisions']]) : null;
-    return [
+    $out = [
         'day' => $day,
         'is_today' => $isToday,
         'weekday' => (int)(new DateTimeImmutable($day))->format('N'),
@@ -1416,6 +1461,11 @@ function todayPayload(string $day): array
         'ai' => Ai::info(),
         'regenerations_left' => max(0, (int)cfg('max_regenerations_per_day', 3) - (int)($dec['revisions'] ?? 0)),
     ];
+    // Update 14: Startseite in 7 festen Blöcken – alles im selben Aufruf
+    try {
+        $out['u14'] = Explore::heute($day, $out['events'], $isToday ? ($out['study']['sessions'] ?? []) : (class_exists('TmsPlan') ? TmsPlan::day($day) : []), $out['workouts'], $dec, isset($readiness['card']['score']) ? (int)$readiness['card']['score'] : null);
+    } catch (Throwable $e) { app_log('Startseite U14: ' . $e->getMessage()); $out['u14'] = null; }
+    return $out;
 }
 
 /** Mini-Verläufe (7 Tage) für die Kacheln */

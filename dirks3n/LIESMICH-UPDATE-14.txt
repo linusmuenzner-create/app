@@ -1,0 +1,50 @@
+dirks3n - Update 14 komplett, Version 38
+========================================
+
+Diese ZIP enthält alles seit Update 14 Design (Version 36).
+Auch der Zwischenstand von vorhin ist darin. Du brauchst nur diese eine ZIP.
+
+Was ist neu
+-----------
+1. Startseite "Heute" ist neu sortiert, immer in dieser Reihenfolge:
+   Kopf (Datum, Datenpunkt grün/gelb/rot) - Zustand (Bereitschaft und
+   3 Kennzahlen) - Heute dran (Termine, Lernen, Trainings nach Uhrzeit)
+   - Training heute - Lernen heute - Auffälligkeiten (nur wenn es welche
+   gibt) - Wochenüberblick.
+   Wasser, Stimmung, Gewohnheiten, Ernährung usw. findest du darunter
+   unter "Eintragen und mehr" (antippen zum Aufklappen).
+   Unten auf "Heute bearbeiten" tippen: Blöcke ausblenden, Kennzahlen wählen.
+2. "Körper" und "Statistik" sind jetzt ein Tab: Körper.
+   Oben die Unterleiste: Überblick, Alle Werte, Verlauf, Training,
+   Lernen, Ernährung, Muster.
+3. "Alle Werte": jeden Messwert antippen. Dann siehst du den Verlauf,
+   deinen Normalbereich, die Tage und die Rohdaten. Mit dem Stern heftest
+   du Werte an.
+4. Garmin-Läufe zeigen die Strecke als Linie (ohne Karte), Pulszonen,
+   Erholung danach und ähnliche Läufe.
+5. Datenkatalog: Einstellungen > Garmin > Datenkatalog.
+Alles Weitere steht in docs/UPDATE14.md (inklusive Abhakliste).
+
+Installieren (wie immer)
+------------------------
+1. Lege im KAS eine Datenbank-Sicherung an (phpMyAdmin > Exportieren).
+   Die App legt zusätzlich selbst eine Sicherung "vor-update14" an.
+2. Lade den Inhalt dieser ZIP per FTP in den Ordner hoch, in dem schon
+   "public" und "private" liegen. Vorhandene Dateien überschreibst du.
+   private/config.php ist NICHT in der ZIP und bleibt unverändert.
+3. Öffne die App auf dem iPhone und ziehe einmal nach unten zum Neuladen.
+   Die Datenbank-Änderung (neue Tabelle d3_insights) passiert beim
+   ersten Öffnen automatisch. Bestehende Daten bleiben unangetastet.
+4. Prüfe: Die Tab-Leiste zeigt kein "Statistik" mehr, und unten auf
+   der Startseite steht "Heute bearbeiten".
+
+Rückgängig machen
+-----------------
+Führe private/sql/rollback17.sql in phpMyAdmin aus und lade die alten
+Dateien wieder hoch. Bestehende Daten werden dabei nicht gelöscht.
+
+Noch offen
+----------
+Bitte schick mir den Screenshot von Einstellungen > Garmin >
+"Verbindung testen". Erst dann kann ich den Bericht
+"Das liefert Garmin wirklich" mit deinen echten Daten schreiben.

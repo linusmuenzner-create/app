@@ -114,3 +114,18 @@ leere Profilfelder und die Feiertage Baden-Württemberg als freie Tage.
 - **Statuszeile:** Sie kann nie besser sein als der schlechteste Einzelwert erlaubt. Die Zahl (Score) bleibt wie bisher, damit sich die Trainingsentscheidungen nicht ändern.
 - **„Später“ bei der Fußball-Karte:** 7 Tage Ruhe (neue Einstellung `football_later`, keine Tabellenänderung).
 - **320-px-Ausnahme:** Kalender-Wochenleiste und Statistik-Heatmap bleiben 7-spaltig. Ein anderes Layout wäre schlechter lesbar als 38 bzw. 35 px breite Tasten.
+
+
+## Update 14 – Explorer und Startseite (25.12.2026)
+- **Körper und Statistik zusammengelegt:** Beide zeigten dieselben Daten aus verschiedenen Blickwinkeln. Jetzt gibt es einen Tab „Körper“ mit Unterleiste. Die Tab-Leiste hat dadurch einen Platz weniger, und alte Links leiten weiter.
+- **Startseite:**
+  - Feste Reihenfolge statt frei sortierbarer Karten, damit das Wichtigste immer an derselben Stelle steht.
+  - Alles, was man nur einträgt (Wasser, Stimmung, Gewohnheiten …), liegt im aufklappbaren Bereich „Eintragen und mehr“. So bleibt der obere Teil ruhig.
+- **Datenpunkt:** grün bis 2 Stunden alt, gelb bis 12 Stunden, danach rot. Gewählt, weil Garmin bei dir etwa stündlich liefert.
+- **Training heute:**
+  - Die Empfehlung kommt aus der Bereitschaft (70/50 als Grenzen).
+  - Pflichteinheiten werden nie verändert, es gibt nur einen Hinweis. Das hattest du so festgelegt.
+  - Ohne Plan zeigt die App keine Empfehlung, damit „Ruhetag“ und „Noch kein Plan“ sich nicht widersprechen.
+- **Auffällig:**
+  - Auffällig ist ein Wert erst, wenn er um mehr als die Breite des Normalbereichs (mindestens 10 % des Medians) daneben liegt.
+  - Tagessummen sind ausgenommen, weil sie tagsüber noch wachsen.

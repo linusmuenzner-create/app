@@ -189,6 +189,56 @@ try {
     $q = Links::quality($dayN(20));
     $t('Datenqualität: fehlende Kernwerte werden genannt statt Nullen', $q['level'] === 'teilweise' && in_array('Schlaf', $q['missing'], true) && str_contains($q['text'], 'Unvollständig'));
     $t('Quelle je Wert: Trainingswerte „aus deinen Trainings“, Bereitschaft „in der App berechnet“', Links::sourceFor('run_km', []) === 'Aus deinen Trainings berechnet' && Links::sourceFor('readiness', []) === 'In der App berechnet' && Links::sourceFor('hrv', ['hrv' => 'Garmin Personal API']) === 'Garmin Personal API');
+
+    // ---------------------------------------------------------------- Etappe 3: Drilldown
+    $clean();
+    for ($i = 0; $i < 30; $i++) $put($dayN($i), ['resting_hr' => 50 + ($i % 3), 'hrv' => 60 + ($i % 5), 'sleep_min' => 470 + ($i % 4) * 5]);
+    $end = $dayN(29);
+    $miss = [];
+    foreach (Metrics::forClient() as $k => $m) {
+        foreach (['woche', 'monat'] as $rg) { try { $x = Explore::metric($k, $rg, $end, null); if (!isset($x['series'])) $miss[] = "$k/$rg"; } catch (Throwable $e) { $miss[] = "$k/$rg: " . $e->getMessage(); } }
+    }
+    $t('Jede Datenart der Registry hat eine Detailansicht (Woche, Monat)', !$miss, implode(', ', array_slice($miss, 0, 5)));
+    $nod = Explore::metric('spo2', 'monat', $end, null);
+    $t('Datenart ohne Werte: Reihe nur aus null, keine Nullen erfunden', count($nod['series']) > 0 && !array_filter($nod['series'], fn($p) => $p !== null), json_encode(array_slice($nod['series'], 0, 2)));
+    $h = Explore::metric('hrv', 'monat', $end, null);
+    $t('Detail: Schnitt, Min, Max und Normalbereich (ab 14 Tagen)', isset($h['stats']['avg'], $h['stats']['min'], $h['stats']['max']) && !empty($h['baseline']));
+    $t('Detail: Vergleich mit dem Zeitraum davor vorhanden', array_key_exists('prev', $h));
+    $hc = Explore::metric('hrv', '3monate', $end, 'sleep_min');
+    $t('Vergleich zweier Werte: zweite Reihe vorhanden', !empty($hc['compare']['series']));
+    $csv = Explore::csv('hrv', 'monat', $end);
+    $t('CSV: Semikolon, BOM, Dateiname mit Zeitraum', str_starts_with($csv['csv'], "\xEF\xBB\xBF") && str_contains($csv['csv'], 'Datum;') && str_contains($csv['filename'], '-bis-'));
+    $dv = Explore::day($end);
+    $t('Tagesansicht: Zeitachse, Gruppen, Vor/Zurück', isset($dv['timeline'], $dv['groups']) && $dv['prev'] === $dayN(28));
+    $t('Auffällig: Werte im Normalbereich sind nicht auffällig', Explore::unusual(62.0, ['value' => 62, 'low' => 60, 'high' => 64, 'n' => 28]) === null && Explore::unusual(90.0, ['value' => 62, 'low' => 60, 'high' => 64, 'n' => 28]) !== null);
+    $t('Auffällig: Tagessummen von heute werden nie als auffällig markiert', !Explore::canBeUnusual('steps'));
+    Explore::prefs(['favs' => ['hrv', 'gibtsnicht', 'sleep_min']]);
+    $t('Favoriten: unbekannte Datenarten werden verworfen', Explore::prefs()['favs'] === ['hrv', 'sleep_min']);
+    Explore::prefs(['views' => [['a' => 'hrv', 'b' => 'sleep_min', 'range' => 'quatsch', 'name' => 'Test'], ['a' => 'x', 'b' => 'y']]]);
+    $v = Explore::prefs()['views'];
+    $t('Gespeicherte Ansicht: ungültige verworfen, Zeitraum auf Monat korrigiert', count($v) === 1 && $v[0]['range'] === 'monat');
+
+    // ---------------------------------------------------------------- Etappe 4: Startseite
+    $L = Explore::cleanLayout(['hidden' => ['woche', 'zustand', 'kopf'], 'mini' => ['hrv', 'quatsch'], 'week' => 'gibtsnicht']);
+    $t('Heute bearbeiten: Blöcke 1–4 lassen sich nicht ausblenden', $L['hidden'] === ['woche']);
+    $t('Heute bearbeiten: immer genau 3 Mini-Kennzahlen, Woche fällt auf Schlaf zurück', count($L['mini']) === 3 && $L['mini'][0] === 'hrv' && $L['week'] === 'sleep_min');
+    $t('Sync-Punkt: grün bis 2 h, gelb bis 12 h, rot danach, grau ohne Daten',
+        Explore::syncState('2031-01-01 10:00:00', '2031-01-01 11:00:00')['level'] === 'gruen' && Explore::syncState('2031-01-01 10:00:00', '2031-01-01 15:00:00')['level'] === 'gelb'
+        && Explore::syncState('2031-01-01 10:00:00', '2031-01-02 10:00:00')['level'] === 'rot' && Explore::syncState(null)['level'] === 'grau');
+    $ag = Explore::agenda([
+        ['all_day' => false, 'start' => '18:00', 'end' => '19:30', 'title' => 'Fußball', 'category' => 'football_training', 'location' => ''],
+        ['all_day' => true, 'start' => '00:00', 'end' => '23:59', 'title' => 'Geburtstag', 'category' => 'termin', 'location' => ''],
+    ], [['id' => 1, 'kind' => 'lernblock', 'kind_name' => 'Lernblock', 'title' => 'Biologie', 'time' => '19:00', 'minutes' => 45, 'status' => 'geplant']],
+       [['id' => 9, 'activity' => 'Laufen', 'start' => '07:00', 'duration_min' => 40]]);
+    $t('Heute dran: nach Uhrzeit sortiert, Ganztägiges getrennt', array_column($ag['items'], 'start') === ['07:00', '18:00', '19:00'] && count($ag['all_day']) === 1);
+    $t('Heute dran: Überschneidung Fußball/Lernblock erkannt, Erledigtes nicht', $ag['conflicts'] === 2 && !$ag['items'][0]['conflict']);
+    $a1 = Explore::trainingAdvice(80, false, true); $a2 = Explore::trainingAdvice(60, false, true); $a3 = Explore::trainingAdvice(40, true, true);
+    $t('Training heute: Wie geplant / Reduzieren / Erholung nach Bereitschaft', $a1['key'] === 'wie_geplant' && $a2['key'] === 'reduzieren' && $a3['key'] === 'erholung');
+    $t('Training heute: Pflichteinheit bleibt, nur Hinweis', str_contains($a3['text'], 'bleibt unverändert'));
+    $t('Training heute: ohne Bereitschaft keine erfundene Empfehlung', Explore::trainingAdvice(null, false, true)['key'] === null);
+    $hh = Explore::heute($end, [], [], [], null, null);
+    $t('Startseite: ein Aufruf liefert Mini-Werte, Woche (7 Tage), Befunde (max. 3), Sync', count($hh['mini']) === 3 && count($hh['week']['days']) === 7 && count($hh['insights']) <= 3 && isset($hh['sync']['level']));
+    $t('Startseite: ohne Plan keine Trainingsempfehlung', $hh['advice'] === null);
 } finally {
     Db::rollBack();
 }

@@ -1,5 +1,31 @@
 # Änderungen
 
+## Update 14 (Version 38) – Garmin-Daten-Explorer, Körper + Statistik vereint, neue Startseite
+Anleitung, Abnahmeliste und Grenzen: `docs/UPDATE14.md`. Datenbank: Schema 17 (`d3_insights`), automatisch beim ersten Öffnen.
+- **Datenbasis:**
+  - Verzeichnis aller 81 Datenarten;
+  - erweiterte Garmin-Zuordnung (Tagesverläufe, Laufabschnitte, GPS-Linie);
+  - Datenkatalog in Einstellungen > Garmin.
+- **Verknüpfungen:**
+  - Tageszeitachse;
+  - Erholung nach dem Training;
+  - Muster (ab 14 Tagen);
+  - Belastungssteuerung;
+  - Befunde (stündlich per Cron).
+- **Körper und Statistik vereint:**
+  - Ein Tab mit den Unterseiten Überblick, Alle Werte, Verlauf, Training, Lernen, Ernährung, Muster.
+  - Neue Seiten: Detailseite je Wert, Tagesansicht, Rohdaten, erweiterte Aktivitätsseite.
+- **Startseite „Heute“:**
+  - 7 feste Blöcke in logischer Reihenfolge;
+  - „Heute bearbeiten“;
+  - Morgen- und Abendtext;
+  - Überschneidungen;
+  - Datenpunkt;
+  - alles zum Eintragen im aufklappbaren Bereich „Eintragen und mehr“.
+- **Fehler behoben:**
+  - Einstellungs-Unterseiten (z. B. Prioritäten) öffneten nicht;
+  - „Schlafschuld“ erschien ohne 14-Tage-Normalwert.
+
 ## Update 14 (Version 36) – Design-Korrektur und Komponentensystem
 Anleitung: `docs/UPDATE14-DESIGN.md`. Liste aller Funde: `docs/DESIGN-AUDIT.md`. Keine Datenbank-Änderung.
 - **Neue Stildatei `design.css`** (gilt für alle Seiten):

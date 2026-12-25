@@ -15,12 +15,14 @@
     load: 'training', tmin: 'training', run: 'training', yoga: 'training' };
 
   async function renderStats(args) {
+    // Update 14: Statistik ist Teil von „Körper“. Die Körper-Diagramme stecken jetzt in „Alle Werte“ (je Datenart mit Detailseite).
+    if (Array.isArray(args) && args[0] === 'koerper') { location.replace('#/koerper/werte'); return; }
     if (Array.isArray(args)) state.statsTab = SECTIONS.some(([k]) => k === args[0]) ? args[0] : 'ueberblick';
     const tab = state.statsTab || 'ueberblick';
     const custom = state.range === 0 && state.customRange;
     $app.innerHTML = `${topbar()}
-      <header class="header fade-in"><div><div class="eyebrow" id="rangeLabel">&nbsp;</div><h1>Statistik<span class="accent">.</span></h1></div></header>
-      ${D.subnav(SECTIONS.map(([k, l]) => [k === 'ueberblick' ? '#/statistik' : '#/statistik/' + k, l]), tab === 'ueberblick' ? '#/statistik' : '#/statistik/' + tab)}
+      <header class="header fade-in"><div><div class="eyebrow" id="rangeLabel">&nbsp;</div><h1>${tab === 'ueberblick' ? 'Verlauf' : esc((SECTIONS.find(([k]) => k === tab) || [, 'Verlauf'])[1])}<span class="accent">.</span></h1></div></header>
+      ${D.subnav(D.BODY_NAV, tab === 'ueberblick' ? '#/statistik' : '#/statistik/' + tab)}
       <div class="segment" role="group" aria-label="Zeitraum">${RANGES.map(([n, l]) => `<button data-range="${n}" aria-pressed="${(state.range ?? 30) === n}">${l}</button>`).join('')}</div>
       <div id="statsBody"><div class="skeleton"></div><div class="skeleton"></div></div>`;
     const on = $app.querySelector('.subnav a.on'); if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' });

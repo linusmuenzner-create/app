@@ -149,12 +149,13 @@
       <div id="woManage"></div>
       ${ratingCard(w)}
       ${runSection(w.run)}
+      <div id="woExtra"></div>
       ${hr.series && hr.series.length ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('pulse', 'sm')}Puls je Minute</div><span class="tag">max ${hr.max_hr} bpm</span></div>
         <div class="chart-box"><canvas id="ch-whr" role="img" aria-label="Pulsverlauf des Trainings"></canvas></div>
         <div class="card-title" style="margin:16px 0 8px">${ico('target', 'sm')}Zeit in Pulszonen</div>
         <div class="zones">${hr.zones.map((z, i) => `<div class="zone"><span><b>${z.zone}</b> <span class="muted">ab ${z.from_bpm}</span></span><div class="bar"><i style="width:${(z.minutes / zoneTotal) * 100}%;background:${zoneCols[i]}"></i></div><span class="num" style="text-align:right">${z.minutes} min</span></div>`).join('')}</div>
         <p class="small muted" style="margin:8px 0 0">${hr.zones.map((z) => `${z.zone} ${z.label}`).join(' · ')}</p></section>`
-        : `<section class="card"><p class="small muted" style="margin:0">Für dieses Training gibt es keine Minuten-Pulswerte (Uhr nicht getragen oder noch nicht abgerufen).</p></section>`}
+        : `<section class="card" id="woNoHr"><p class="small muted" style="margin:0">Für dieses Training gibt es keine Minuten-Pulswerte (Uhr nicht getragen oder noch nicht abgerufen).</p></section>`}
 
       ${w.plan_vs_actual && w.plan_vs_actual.rows.length ? `<section class="card fade-in"><div class="card-head"><div class="card-title">${ico('target', 'sm')}Plan vs. gemacht</div><span class="tag">${esc(w.plan_vs_actual.planned_kind)}</span></div>
         <table class="data"><thead><tr><th></th><th>Plan</th><th>Gemacht</th><th></th></tr></thead><tbody>
@@ -174,6 +175,8 @@
     $app.querySelector('.backlink').addEventListener('click', () => history.back());
     bindRating(w);
     D.workoutManage(w.id, document.getElementById('woManage'), () => renderWorkout(id));
+    // Update 14: GPS-Linie (ohne Karte), Garmin-Werte, Verlauf, Abschnitte, Zonen, Erholung, ähnliche Aktivitäten
+    if (D.explore) D.explore.workoutExtra(id, document.getElementById('woExtra'));
 
     if (hr.series && hr.series.length) {
       const o = D.baseOptions();

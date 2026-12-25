@@ -84,10 +84,23 @@
     ].join('');
 
     const R = renderers(d);
-    // Update 13 (A6): höchstens 6 Karten – die ersten 6 eingeschalteten mit Inhalt (Reihenfolge unter „Karten anpassen“)
-    const MAX_CARDS = 6;
-    const allCards = cardOrder().filter((c) => c.on).map((c) => R[c.id] ? R[c.id]() : '').filter((h) => h && h.trim());
-    const cards = allCards.slice(0, MAX_CARDS).join('');
+    // Update 14: 7 feste Blöcke in logischer Reihenfolge (Kopf, Zustand, Heute dran, Training, Lernen, Auffälligkeiten, Woche).
+    // Alles zum Eintragen (Wasser, Stimmung, Gewohnheiten, Ernährung …) steht darunter im aufklappbaren Bereich.
+    const u = d.u14;
+    const hidden = new Set((u && u.layout.hidden) || []);
+    const blocks = u ? [
+      zustandBlock(d, u, R),
+      agendaBlock(d, u),
+      `<section class="hb" data-block="training">${trainingAdvice(u)}${R.training()}</section>`,
+      hidden.has('lernen') ? '' : (R.learn() ? `<section class="hb" data-block="lernen">${R.learn()}</section>` : ''),
+      hidden.has('auffaellig') || !u.insights.length ? '' : `<section class="hb card" data-block="auffaellig" data-ins-card><div class="card-title">${ico('warn', 'sm')}Auffälligkeiten</div><ul class="ins-list">${u.insights.map((x) => D.explore.insightHtml(x)).join('')}</ul></section>`,
+      hidden.has('woche') ? '' : weekBlock(d, u),
+    ].filter(Boolean).join('') : '';
+    const moreIds = ['water', 'mood', 'habits', 'nutri', 'yoga', 'line', 'next', 'learnweek', 'streak', 'goals', 'workouts'];
+    const more = moreIds.map((id) => (R[id] ? R[id]() : '')).filter((h) => h && h.trim()).join('');
+    const cards = u ? '' : cardOrder().filter((c) => c.on).map((c) => R[c.id] ? R[c.id]() : '').filter((h) => h && h.trim()).slice(0, 6).join('');
+    const sy = u ? u.sync : null;
+    const syncTxt = sy && sy.level !== 'grau' ? (sy.min < 1 ? 'gerade eben' : sy.min < 60 ? `vor ${sy.min} Min.` : sy.min < 1440 ? `vor ${Math.round(sy.min / 60)} Std.` : `vor ${Math.round(sy.min / 1440)} Tagen`) : 'noch keine Daten';
 
     $app.innerHTML = `
       <div class="aurora" aria-hidden="true"></div>
@@ -104,12 +117,14 @@
           </div>
         </div>
         <h1>${isToday ? esc(greeting()) : esc(dayLabel(d.day, { weekday: 'long' }))}</h1>
-        ${isToday ? `<div class="updated"><span>${d.last_updated ? 'Aktualisiert ' + esc(relTime(d.last_updated)) : 'Noch keine Daten'}</span><button id="refreshBtn" type="button">${ico('refresh', 'sm')}Jetzt aktualisieren</button></div>` : ''}
+        ${isToday ? `<div class="updated"><span class="syncdot ${sy ? sy.level : ''}" role="img" aria-label="Datenstand ${sy ? sy.level : ''}"></span><span>${u ? 'Daten ' + esc(syncTxt) : (d.last_updated ? 'Aktualisiert ' + esc(relTime(d.last_updated)) : 'Noch keine Daten')}</span><button id="refreshBtn" type="button">${ico('refresh', 'sm')}Jetzt aktualisieren</button></div>` : ''}
       </header>
       ${banners ? `<div class="h-banners">${banners}</div>` : ''}
-      <div class="bento-wrap"><div class="bento stg" id="bento">${cards}</div></div>
+      ${u ? `<div class="h14" id="bento">${blocks}</div>
+      ${more ? `<details class="h-more" id="hMore"><summary>${ico('plus', 'sm')}<span class="grow">Eintragen und mehr<small>Wasser, Stimmung, Gewohnheiten, Ernährung, Termine</small></span>${ico('down', 'sm')}</summary><div class="bento-wrap"><div class="bento stg">${more}</div></div></details>` : ''}`
+        : `<div class="bento-wrap"><div class="bento stg" id="bento">${cards}</div></div>`}
       <div class="h-foot">
-        <button class="pill ghost" id="cardsEdit" type="button">${ico('sliders', 'sm')}Karten anpassen</button>${allCards.length > MAX_CARDS ? `<span class="small muted">${allCards.length - MAX_CARDS} weitere Karten ausgeblendet (höchstens ${MAX_CARDS}). Reihenfolge ändern unter „Karten anpassen“.</span>` : ''}
+        <button class="pill ghost" id="cardsEdit" type="button">${ico('sliders', 'sm')}Heute bearbeiten</button>
         <div class="footer-info">
           ${g.connected ? `<span class="dot"></span>Fitbit: ${d.sync.google ? esc(relTime(d.sync.google.received_at)) : 'noch nie'}<br>` : ''}
           ${d.lyfta && d.lyfta.configured ? `Lyfta: ${d.sync.lyfta ? esc(relTime(d.sync.lyfta)) : 'noch nie'} · ` : ''}Apple Health: ${d.sync.health ? esc(relTime(d.sync.health.received_at)) : 'noch nie'}
@@ -127,7 +142,10 @@
     };
     pick.onchange = () => { if (pick.value) { state.day = pick.value; renderToday(); } };
     if (d.readiness && d.readiness.card) D.ui.bindReadiness($app, d.readiness.card);
-    document.getElementById('cardsEdit').onclick = () => cardsSheet(d);
+    document.getElementById('cardsEdit').onclick = () => (u ? editSheet(d) : cardsSheet(d));
+    if (u) D.explore.bindInsights($app);
+    const hm = document.getElementById('hMore');
+    if (hm) { try { hm.open = localStorage.getItem('d3-hmore') === '1'; } catch (e) { /* egal */ } hm.addEventListener('toggle', () => { try { localStorage.setItem('d3-hmore', hm.open ? '1' : '0'); } catch (e) { /* egal */ } }); }
     $app.querySelectorAll('[data-href]').forEach((el) => el.addEventListener('click', () => { location.hash = el.dataset.href; }));
     const btn = document.getElementById('decideBtn');
     if (btn) btn.onclick = () => decide(d, btn);
@@ -163,6 +181,88 @@
     bindMood(d);
     bindLine(d);
     if (d.hr_intraday && d.hr_intraday.length && document.getElementById('ch-hr')) drawIntraday(d.hr_intraday);
+  }
+
+  // ------------------------------------------------------------------ Update 14: Blöcke der Startseite
+  const partOfDay = () => { const h = new Date().getHours(); return h < 11 ? 'morgen' : h >= 18 ? 'abend' : 'tag'; };
+  const nowHM = () => new Date().toTimeString().slice(0, 5);
+
+  function zustandBlock(d, u, R) {
+    const q = u.quality;
+    const noGarmin = !u.garmin.configured && q.level === 'keine';
+    const pod = d.is_today ? partOfDay() : 'tag';
+    const mini = `<div class="h-mini">${u.mini.map((m) => `<a class="h-mini-i" href="#/koerper/m/${esc(m.key)}"><span class="n">${esc(m.key === 'body_battery' && m.now ? 'Body Battery jetzt' : m.name)}</span><b>${esc(m.text || '–')}</b><span class="c ${m.cmp === 'normal' ? '' : 'off'}">${esc(m.cmp || (m.value == null ? 'keine Daten' : 'noch kein Normalwert'))}</span></a>`).join('')}</div>`;
+    const note = noGarmin ? `<div class="h-note">${ico('watch', 'sm')}<span class="grow"><b>Garmin nicht verbunden</b><br><span class="small secondary">Ohne Uhrdaten gibt es keine Bereitschaft.</span></span><a class="btn sm primary" href="#/einstellungen/garmin">Verbinden</a></div>`
+      : (q.level === 'teilweise' ? `<p class="small secondary h-part">${ico('info', 'sm')}Unvollständig: ${esc(q.missing.join(', '))} fehlt heute.</p>` : '');
+    const intro = pod === 'morgen' ? 'So startest du in den Tag' : pod === 'abend' ? 'So war dein Tag bisher' : 'Dein Zustand';
+    return `<section class="hb" data-block="zustand"><div class="hb-h">${esc(intro)}</div>${note}${noGarmin ? '' : R.readiness()}${mini}</section>`;
+  }
+
+  function agendaBlock(d, u) {
+    const ag = u.agenda; const now = nowHM(); const today = d.is_today;
+    const items = ag.items;
+    const next = today ? items.find((x) => x.end > now && x.status !== 'erledigt' && x.kind !== 'erledigt') : null;
+    const pod = today ? partOfDay() : 'tag';
+    const past = today ? items.filter((x) => x.end <= now) : [];
+    const shown = items;
+    let markerDone = !today;
+    const rows = shown.map((x) => {
+      let mk = '';
+      if (!markerDone && x.start > now) { mk = `<li class="ag-now" aria-label="Jetzt ${now}"><span>Jetzt ${now}</span></li>`; markerDone = true; }
+      return `${mk}<li class="ag-i k-${esc(x.kind)} ${x === next ? 'next' : ''} ${x.conflict ? 'conflict' : ''} ${today && x.end <= now ? 'past' : ''}"><a href="${esc(x.link)}">
+        <span class="ag-t">${esc(x.start)}<small>${esc(x.end)}</small></span><span class="grow"><b>${esc(x.title)}</b><small>${esc(x.sub || '')}${x.conflict ? ' · <span class="ag-c">überschneidet sich</span>' : ''}</small></span>${x === next ? '<span class="tag">als Nächstes</span>' : ''}</a></li>`;
+    }).join('') + (!markerDone && today ? `<li class="ag-now"><span>Jetzt ${now}</span></li>` : '');
+    const summary = today && pod === 'abend' ? `<p class="small secondary">${past.length} von ${items.length} Punkten liegen hinter dir.${d.values && d.values.steps != null ? ` ${fmt(d.values.steps)} Schritte.` : ''}</p>` : '';
+    return `<section class="hb card" data-block="agenda"><div class="card-head"><div class="card-title">${ico('calendar', 'sm')}Heute dran</div><a class="lbl-r" href="#/kalender">Kalender</a></div>
+      ${ag.all_day.length ? `<p class="small secondary">Ganztägig: ${ag.all_day.map((x) => esc(x.title)).join(', ')}</p>` : ''}
+      ${ag.conflicts ? `<p class="small ag-warn">${ico('warn', 'sm')}${ag.conflicts} Termine überschneiden sich.</p>` : ''}
+      ${items.length ? `<ul class="ag-list">${rows}</ul>${summary}` : `<p class="small secondary">Heute steht nichts mit Uhrzeit an.</p>`}
+      <div class="ag-acts"><a class="pill" href="#/kalender">${ico('calplus', 'sm')}Termin</a><a class="pill" href="#/lernen">${ico('book', 'sm')}Lernen</a><a class="pill" href="#/koerper/tag/${esc(d.day)}">${ico('clock', 'sm')}Tagesverlauf</a></div></section>`;
+  }
+
+  function trainingAdvice(u) {
+    const a = u.advice;
+    if (!a) return '';
+    return `<div class="h-adv ${a.key ? 'k-' + a.key : ''}"><span class="hb-h">Training heute</span><b>${esc(a.label)}</b><span class="small secondary">${esc(a.text)}</span></div>`;
+  }
+
+  function weekBlock(d, u) {
+    const w = u.week; const vals = w.days.map((x) => x.value);
+    const has = vals.some((v) => v != null);
+    const mx = Math.max(...vals.filter((v) => v != null), 1);
+    const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+    return `<section class="hb card" data-block="woche"><div class="card-head"><div class="card-title">${ico('chart', 'sm')}Woche: ${esc(w.name)}</div><a class="lbl-r" href="#/koerper/m/${esc(w.key)}?r=woche">Details</a></div>
+      ${has && unitNote(w.meta) ? `<p class="small muted" style="margin:0">${esc(unitNote(w.meta))}</p>` : ''}
+      ${has ? `<div class="wk7" role="img" aria-label="${esc(w.name)} der letzten 7 Tage">${w.days.map((x, i) => `<a class="wk7-d ${i === 6 ? 'today' : ''} ${x.value == null ? 'none' : ''}" href="#/koerper/tag/${x.day}" aria-label="${esc(WD[new Date(x.day + 'T12:00:00').getDay()])}: ${esc(x.text || 'keine Daten')}">
+        <span class="wk7-v">${x.value == null ? '–' : esc(short(w.meta, x.value))}</span><i><b style="height:${x.value == null ? 0 : Math.max(4, (x.value / mx) * 100).toFixed(0)}%"></b></i><span class="wk7-l">${WD[new Date(x.day + 'T12:00:00').getDay()]}</span></a>`).join('')}</div>`
+        : `<p class="small secondary">In den letzten 7 Tagen keine Werte für ${esc(w.name)}.</p>`}</section>`;
+  }
+
+  /** Kurze Zahl für schmale Balken: Minuten als Stunden, große Zahlen in Tausend */
+  const unitNote = (m) => (m.fmt === 'min' || m.u === 'min' ? 'in Stunden' : (m.u ? 'in ' + m.u : ''));
+  function short(m, v) {
+    const de = (x, dec) => Number(x).toLocaleString('de-DE', { maximumFractionDigits: dec, minimumFractionDigits: 0 });
+    if (m.fmt === 'min' || m.u === 'min') return de(v / 60, 1);
+    if (Math.abs(v) >= 10000) return de(v / 1000, 1) + 'k';
+    return de(v, Math.abs(v) < 10 ? 1 : 0);
+  }
+
+  function editSheet(d) {
+    const u = d.u14; const L = u.layout;
+    const opts = (sel) => u.metrics.map((m) => `<option value="${esc(m.key)}" ${m.key === sel ? 'selected' : ''}>${esc(m.n)}</option>`).join('');
+    sheet(`<h2>Heute bearbeiten</h2><p class="small secondary">Kopf, Zustand, Heute dran und Training stehen immer oben. Die anderen Blöcke kannst du ausblenden.</p>
+      <form id="heF">
+        ${[['lernen', 'Lernen heute'], ['auffaellig', 'Auffälligkeiten (nur wenn es welche gibt)'], ['woche', 'Wochenüberblick']].map(([k, l]) => `<label class="toggle-row"><span>${l}</span><input type="checkbox" name="show_${k}" ${L.hidden.includes(k) ? '' : 'checked'}></label>`).join('')}
+        <h3>Drei Kennzahlen unter der Bereitschaft</h3>
+        ${[0, 1, 2].map((i) => `<label class="field"><span>Kennzahl ${i + 1}</span><select name="mini${i}">${opts(L.mini[i])}</select></label>`).join('')}
+        <h3>Wochenüberblick zeigt</h3><label class="field"><span>Kennzahl</span><select name="week">${opts(L.week)}</select></label>
+        <button class="btn primary block">Speichern</button></form>`, (el) => {
+      el.querySelector('#heF').addEventListener('submit', async (e) => {
+        e.preventDefault(); const f = e.target;
+        const heute = { hidden: ['lernen', 'auffaellig', 'woche'].filter((k) => !f['show_' + k].checked), mini: [f.mini0.value, f.mini1.value, f.mini2.value], week: f.week.value };
+        try { await D.explore.savePrefs({ heute }); D.closeSheet(); toast('Gespeichert'); renderToday(); } catch (ex) { toast(ex.message); }
+      });
+    });
   }
 
   /** Die einzelnen Karten. Leerer String = Karte entfällt an diesem Tag (z. B. keine Trainings). */

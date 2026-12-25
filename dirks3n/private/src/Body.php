@@ -279,7 +279,9 @@ final class Body
         $card = Readiness::forDay($day)['card'];
         $card['recommendation'] = $card['score'] !== null ? self::recommend((int)$card['score']) : null;
         return ['day' => $day, 'readiness' => self::readiness($day), 'readiness_card' => $card, 'fitness_age' => self::fitnessAge($day), 'pattern' => self::learnSleepPattern($day),
-            'quality' => self::quality($day), 'trend' => $trend, 'garmin' => GarminSync::light(), 'ingest' => HealthImport::ingestTokenStatus()];
+            'quality' => self::quality($day), 'trend' => $trend, 'garmin' => GarminSync::light(), 'ingest' => HealthImport::ingestTokenStatus(),
+            // Update 14: Favoriten, Befunde und Belastung für die Körper-Übersicht (ein Aufruf)
+            'explore' => class_exists('Explore') ? Explore::overview($day) : null];
     }
 
     // ------------------------------------------------------------------ KI-Freigabe (aggregiert, nicht identifizierend)
