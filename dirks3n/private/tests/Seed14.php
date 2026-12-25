@@ -103,7 +103,9 @@ final class Seed14
             } else { $loadToday = 0; }
             // ---- Tagesverlauf: Puls (2 min), Stress und Body Battery (3 min), Schritte (15 min)
             $d0 = $ts("$day 00:00"); $hr = []; $stress = []; $bb = []; $epochs = [];
-            $level = min(100, 30 + $sleepMin / 6 + $gauss(5)); $stepsDay = 0; $stressSum = 0; $stressN = 0; $durs = [0, 0, 0, 0];
+            // Body Battery: um Mitternacht niedrig, lädt im Schlaf bis zu einem Morgenwert, der von der Schlafdauer abhängt
+            $level = max(5, 12 + $gauss(4)); $bbMorning = max($level + 10, min(98, 8 + $sleepMin / 6.5 + $gauss(6)));
+            $bbRate = ($bbMorning - $level) / max(1, ($wake - $d0) / 180); $stepsDay = 0; $stressSum = 0; $stressN = 0; $durs = [0, 0, 0, 0];
             for ($t = $d0; $t < $d0 + 86400; $t += 60) {
                 $inSleep = $t < $wake; $inAct = false; $actHr = 0;
                 foreach ($acts as [$a, $b, $h]) if ($t >= $a && $t < $b) { $inAct = true; $actHr = $h; }
@@ -115,7 +117,7 @@ final class Seed14
                     if ($k === $days - 3 && !$inSleep && $hour >= 10 && $hour <= 16) $sv = min(99, $sv + 25);
                     $stress[(string)($t - $d0)] = $sv;
                     if ($sv >= 0) { $stressSum += $sv; $stressN++; $durs[$sv <= 25 ? 0 : ($sv <= 50 ? 1 : ($sv <= 75 ? 2 : 3))] += 180; }
-                    $level += $inSleep ? 1.1 : ($inAct ? -1.6 : -0.12 - max(0, $sv - 25) * 0.012);
+                    $level += $inSleep ? $bbRate : ($inAct ? -1.6 : -0.12 - max(0, $sv - 25) * 0.012);
                     $level = max(5, min(100, $level));
                     $bb[(string)($t - $d0)] = (int)round($level);
                 }

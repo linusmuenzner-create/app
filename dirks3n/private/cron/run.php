@@ -90,6 +90,14 @@ function d3_run_cron(string $job): string
         try { Body::refreshDay($day); Body::refreshDay((new DateTimeImmutable($day))->modify('-1 day')->format('Y-m-d')); } catch (Throwable $e) { $log[] = 'Kennzahlen-Fehler: ' . $e->getMessage(); }
     }
 
+    // 3d) Update 14: Befunde für heute und gestern (stündlich; Regeln ohne KI, gespeichert in d3_insights)
+    if (class_exists('Insights') && Insights::available() && ($job === 'insights' || ($all && $timeLeft() > 8 && d3_due('insights', 55)))) {
+        try {
+            $n = Insights::compute((new DateTimeImmutable($day))->modify('-1 day')->format('Y-m-d')) . '/' . Insights::compute($day);
+            if ($job === 'insights') $log[] = "Befunde (gestern/heute): $n";
+        } catch (Throwable $e) { $log[] = 'Befunde-Fehler: ' . $e->getMessage(); }
+    }
+
     // 4) Kalender – stündlich
     if (Settings::calendarUrls() && ($job === 'calendar' || ($all && $timeLeft() > 10 && d3_due('calendar', 55)))) {
         try {

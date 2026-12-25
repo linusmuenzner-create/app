@@ -60,7 +60,10 @@ final class Analysis
         $p = Settings::profile();
         $age = !empty($p['birth_year']) ? (int)date('Y') - (int)$p['birth_year'] : 30;
         $byAge = 220 - $age;
-        $observed = (float)(Db::value('SELECT MAX(bpm_avg) FROM d3_heart_rate WHERE ts >= ?', [now()->modify('-180 days')->format('Y-m-d')]) ?? 0);
+        $since = now()->modify('-180 days')->format('Y-m-d');
+        $observed = (float)(Db::value('SELECT MAX(bpm_avg) FROM d3_heart_rate WHERE ts >= ?', [$since]) ?? 0);
+        // Update 14: auch Garmin-Minutenwerte berücksichtigen (Fitbit-Tabelle ist bei Garmin leer)
+        if (Aggregator::hasTable('d3_intraday')) $observed = max($observed, (float)(Db::value("SELECT MAX(value) FROM d3_intraday WHERE metric = 'hr' AND ts >= ?", [$since]) ?? 0));
         return (int)max($byAge, min(215, $observed));
     }
 
