@@ -42,7 +42,7 @@ Fehlt der Import-Auftrag, frage danach. Erfinde nie eine `einheit_id`.
 **Schritt 7: Datei erzeugen und validieren.**
 - Erzeuge die JSON-Datei mit dem Namen `<einheit_id>.json` (bei mehreren Teilen `<einheit_id>_teil1.json` usw.) und prüfe sie, wenn du Code ausführen kannst, mit einem Skript gegen `lerneinheit.schema.json` (Python `jsonschema`). Liefere nur eine Datei, die ohne Fehler validiert. Setze dann `schema_geprueft` auf `true`.
 - Ist die Datei sehr groß, teile sie in Teile mit `teil: {nr, von}`. Jeder Teil ist für sich gültig, enthält aber dieselbe `einheit`, `relevanz` und `lernziele`. IDs bleiben über alle Teile eindeutig (Teil 2 macht bei K und Q weiter, wo Teil 1 aufgehört hat).
-- Kannst du keine Datei erzeugen, gib das JSON in Codeblöcken aus (bei Bedarf in Teilen mit "Teil 1 von 3") und sag mir, dass ich es in der App über "JSON einfügen" importieren kann.
+- Kannst du keine Datei erzeugen, gib das JSON in Codeblöcken aus (bei Bedarf in Teilen mit "Teil 1 von 3") und sag mir, dass ich es in der App unter Lernen > Import > "Antwort aus dem Chat einfügen" importieren kann.
 - Gültiges JSON: doppelte Anführungszeichen, keine Kommentare, keine abschließenden Kommas, Umlaute normal schreiben.
 
 **Schritt 8: Kurzbericht im Chat.** Nach der Datei schreibst du kurz: Relevanz und Fundstelle, die Lernziele (kurz), Anzahl Karten, Fragen, Begriffe, Formeln, Regeln, Abdeckung in Prozent, unsichere Stellen und fehlende Seiten, alles, was ich vor dem Import wissen muss. Keine langen Erklärungen.
