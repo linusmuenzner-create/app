@@ -42,6 +42,7 @@ final class PipeMock
     {
         $u = parse_url($url); $path = preg_replace('~^/v1~', '', $u['path'] ?? ''); parse_str($u['query'] ?? '', $q);
         $this->calls[] = [$method, $path, $q];
+        if ($path === '/oauth/token' && array_filter($headers, fn($h) => stripos($h, 'X-API-Key') === 0)) return [400, '{"error":"unsupported"}', []];
         if ($path === '/oauth/token') { $this->tokens++; $this->token = 'tok' . $this->tokens; return [200, json_encode(['access_token' => $this->token, 'expires_in' => 86400]), []]; }
         $auth = '';
         foreach ($headers as $h) if (stripos($h, 'Authorization: Bearer ') === 0) $auth = substr($h, 22);
@@ -260,6 +261,15 @@ try {
     $s = GarminSync::state(); $s['newest_data_ts'] = time() - 4 * 3600; Settings::set('garmin_sync_state', $s);
     $b = GarminSync::bandSync();
     $t('Mehr als 3 Stunden ohne neue Daten: Hinweis „Garmin Connect öffnen“', $b['warn'] && str_contains($b['hint'], 'Garmin-Connect-App') && str_contains($b['text'], 'vor 4 Std.'), json_encode($b));
+
+    // Gemerkte Token-Art passt nicht mehr (z. B. nach Schlüsselwechsel): andere Arten werden probiert
+    $c = Garmin::config(); $c['token_style'] = 'header_api_key'; Settings::set('garmin_cfg', $c);
+    Settings::set('garmin_token_enc', null); Settings::set('garmin_token_exp', null);
+    $m->token = 'x';
+    $t('Gemerkte Token-Art passt nicht mehr: andere Arten werden probiert, Abruf klappt', GarminSync::run(60, $today, 'live')['ok']);
+    // Nicht-tägliche Datenart: fehlende Tage sind keine Lücke
+    $mx = array_column(GarminStatus::matrix($today), null, 'dtype');
+    $t('Trainings (nicht täglich): fehlende Tage zählen nicht als Lücke', $mx['activities']['gaps'] === [] && $mx['activities']['level'] === 'ja', $mx['activities']['status']);
 
     // ---------------------------------------------------------------- Diagnose-Bericht und Abweichung melden
     $diag = GarminStatus::diagnosisText()['text'];

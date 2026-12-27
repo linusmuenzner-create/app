@@ -244,7 +244,9 @@ final class Garmin
         if (!$key) throw new RuntimeException('Noch kein Garmin-API-Schlüssel gespeichert.');
         $c = self::config();
         if ($c['token_url'] === '') throw new RuntimeException('Token-Adresse fehlt. Bitte die API-Beschreibung von Garmin einlesen oder die Adresse eintragen.');
-        $styles = $c['token_style'] && isset(self::TOKEN_STYLES[$c['token_style']]) ? [$c['token_style']] : array_keys(self::TOKEN_STYLES);
+        // gemerkte Art zuerst, danach die übrigen (früher nur die gemerkte: nach Schlüsselwechsel blieb der Tausch dauerhaft hängen)
+        $styles = array_keys(self::TOKEN_STYLES);
+        if ($c['token_style'] && isset(self::TOKEN_STYLES[$c['token_style']])) $styles = array_values(array_unique(array_merge([$c['token_style']], $styles)));
         $last = '';
         foreach ($styles as $style) {
             [$h, $b] = match ($style) {
