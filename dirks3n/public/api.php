@@ -104,6 +104,15 @@ try {
             $b = $post();
             Http::json(NwQuestions::mark((int)($b['id'] ?? 0), !empty($b['on'])));
 
+        case 'zielbild':
+            header('Cache-Control: private, no-store');
+            Http::json(Zielbild::view());
+
+        case 'zielbild_save':
+            $b = $post();
+            Zielbild::save($b);
+            Http::json(Zielbild::view());
+
         case 'tt_assign':
             $b = $post();
             Http::json(TrainToday::assign(validDay($b['day'] ?? today()), (string)($b['uid'] ?? ''), (int)($b['workout_id'] ?? -1)));

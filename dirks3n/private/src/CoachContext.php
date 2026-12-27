@@ -45,6 +45,7 @@ final class CoachContext
                 'sports' => 'Kraft (Lyfta), Plyometrik, Calisthenics, Laufen, Boxen zu Hause, Yoga/Mobility; Fußballer im Verein (Training/Spiele im Kalender)',
                 'exercise_prefs' => Exercises::forPrompt() ?: null,
             ]),
+            'ziele_update16' => $safe(fn() => Zielbild::forPrompt(), null),
             'readiness_today' => array_filter(['score' => $r['score'] ?? null, 'label' => $r['label'] ?? null, 'facts' => $r['facts'] ?? null]),
             'trends' => $safe(fn() => self::trends(), []),
             'training' => $safe(fn() => self::training(), []),
