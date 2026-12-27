@@ -75,6 +75,15 @@ final class Analysis
     {
         static $cache = null;
         if ($cache) return $cache;
+        // Update 15: übernommene Lauf-Zonen (Training › Lauf-Zonen) gelten überall
+        if (class_exists('Zonen')) {
+            try {
+                $z = Zonen::current();
+                if ($z['source'] === 'übernommen' && count($z['hr']) === 5)
+                    return $cache = ['bounds' => array_column($z['hr'], 'from'), 'max' => (int)($z['basis']['hfmax'] ?? end($z['hr'])['to']), 'rest' => $z['basis']['rest'] ?? null,
+                        'method' => ($z['model'] === 'karvonen' ? 'Herzfrequenzreserve' : ($z['model'] === 'lthr' ? '% der Laktatschwelle (LTHR ' . $z['basis']['lthr'] . ')' : '% HFmax')) . ', aus Training › Lauf-Zonen'];
+            } catch (Throwable) {}
+        }
         $max = self::maxHr();
         $rest = Db::value("SELECT AVG(value) FROM d3_daily_metrics WHERE metric = 'resting_hr' AND day >= ?", [now()->modify('-21 days')->format('Y-m-d')]);
         $rest = $rest !== null ? (int)round((float)$rest) : null;

@@ -67,7 +67,7 @@ t('Neue Tabellen angelegt (' . implode(', ', $new) . ')', count(array_intersect(
 runSql($pdo, $copy, D3_PRIVATE . '/sql/rollback18.sql'); runSql($pdo, $copy, D3_PRIVATE . '/sql/rollback17.sql'); runSql($pdo, $copy, D3_PRIVATE . '/sql/rollback16.sql'); $pdo->exec("USE `$src`");
 $diff = array_keys(array_diff_assoc($sum0, sums($pdo, $copy, $before)));
 t('Rollback: alte Daten identisch', !$diff, implode(', ', $diff));
-t('Rollback: neue Tabellen entfernt, Stand 15', !array_intersect(tables($pdo, $copy), ['d3_garmin_raw', 'd3_lern_imports', 'd3_tag_kennzahlen', 'd3_insights', 'd3_garmin_fetch_log', 'd3_garmin_fields', 'd3_garmin_reports', 'd3_activity_samples']) && $pdo->query("SELECT v FROM `$copy`.d3_settings WHERE k = 'schema_version'")->fetchColumn() === '15');
+t('Rollback: neue Tabellen entfernt, Stand 15', !array_intersect(tables($pdo, $copy), ['d3_garmin_raw', 'd3_lern_imports', 'd3_tag_kennzahlen', 'd3_insights', 'd3_garmin_fetch_log', 'd3_garmin_fields', 'd3_garmin_reports', 'd3_activity_samples', 'd3_strava_activities', 'd3_run_metrics', 'd3_readiness_days', 'd3_suggestions', 'd3_exercise_map']) && $pdo->query("SELECT v FROM `$copy`.d3_settings WHERE k = 'schema_version'")->fetchColumn() === '15');
 // 4) Erneut migrieren (wiederholbar, z. B. nach einem Rollback)
 $res = migrate($copy);
 $diff = array_keys(array_diff_assoc($sum0, sums($pdo, $copy, $before)));

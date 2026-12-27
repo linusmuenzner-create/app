@@ -2,6 +2,8 @@
 DROP TABLE IF EXISTS d3_garmin_fetch_log;
 DROP TABLE IF EXISTS d3_garmin_fields;
 DROP TABLE IF EXISTS d3_garmin_reports;
+DROP TABLE IF EXISTS d3_strava_activities;
+DROP TABLE IF EXISTS d3_run_metrics;
 DROP TABLE IF EXISTS d3_activity_samples;
 DROP TABLE IF EXISTS d3_readiness_days;
 DROP TABLE IF EXISTS d3_suggestions;

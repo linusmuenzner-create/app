@@ -98,3 +98,28 @@ CREATE TABLE IF NOT EXISTS d3_exercise_map (
   updated_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Etappe 4: Strava-Aktivitäten (Rohdaten) und zwischengespeicherte Lauf-Kennzahlen
+CREATE TABLE IF NOT EXISTS d3_strava_activities (
+  strava_id VARCHAR(24) NOT NULL,
+  workout_id INT UNSIGNED NULL,
+  sport VARCHAR(40) NOT NULL DEFAULT '',
+  start_at DATETIME NOT NULL,
+  is_run TINYINT(1) NOT NULL DEFAULT 0,
+  streams TINYINT(1) NOT NULL DEFAULT 0,
+  json MEDIUMTEXT NULL,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (strava_id),
+  KEY idx_workout (workout_id),
+  KEY idx_start (start_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS d3_run_metrics (
+  workout_id INT UNSIGNED NOT NULL,
+  day DATE NOT NULL,
+  version SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+  json MEDIUMTEXT NOT NULL,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (workout_id),
+  KEY idx_day (day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -31,6 +31,8 @@ final class DayLog
             'mood' => $row && $row['mood'] !== null ? (int)$row['mood'] : null,
             'energy' => $row && $row['energy'] !== null ? (int)$row['energy'] : null,
             'line' => $row['line'] ?? null,
+            'soreness' => $row && isset($row['soreness']) && $row['soreness'] !== null ? (int)$row['soreness'] : null,
+            'sore_where' => $row['sore_where'] ?? null,
             'water_goal_ml' => self::goalMl(),
             'glass_ml' => self::GLASS_ML,
             'available' => self::available(),
@@ -53,7 +55,7 @@ final class DayLog
         if (array_key_exists('water_ml', $in)) {
             $set['water_ml'] = $in['water_ml'] === null ? null : max(0, min(10000, (int)$in['water_ml']));
         }
-        foreach (['mood', 'energy'] as $k) {
+        foreach (['mood', 'energy', 'soreness'] as $k) {
             if (array_key_exists($k, $in)) {
                 $v = $in[$k];
                 $set[$k] = ($v === null || $v === '' || (int)$v === 0) ? null : max(1, min(5, (int)$v));
@@ -62,6 +64,10 @@ final class DayLog
         if (array_key_exists('line', $in)) {
             $l = trim(preg_replace('/\s+/u', ' ', (string)$in['line']));
             $set['line'] = $l === '' ? null : mb_substr($l, 0, 280);
+        }
+        if (array_key_exists('sore_where', $in)) {
+            $w = array_values(array_intersect((array)(is_string($in['sore_where']) ? explode(',', $in['sore_where']) : $in['sore_where']), ['beine', 'ruecken', 'brust', 'schultern', 'arme', 'rumpf']));
+            $set['sore_where'] = $w ? implode(',', $w) : null;
         }
         if (!$set) return $cur;
         $cols = array_keys($set);

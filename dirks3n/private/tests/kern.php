@@ -196,6 +196,7 @@ try {
     $t('Muskelbelastung 72 h: Beine belastet, Brust frei', $fat['groups']['beine'] > 0.3 && $fat['groups']['brust'] == 0, json_encode($fat['groups']));
     $bal = Kraft::balance(['muscles' => ['brust' => 12, 'schulter_vorn' => 6, 'trizeps' => 6, 'latissimus' => 3, 'oberer_ruecken' => 3, 'bizeps' => 2] + array_fill_keys(array_keys(Kraft::MUSCLES), 0)], ['beinbeuger' => ['Fußball']]);
     $t('Balance: zu viel Druck gegenüber Zug erkannt, Ziel-Muskel Beinbeuger „zu wenig“', $bal['push_pull'] > 1.3 && str_contains(implode(' ', $bal['notes']), 'Druck') && str_contains(implode(' ', $bal['notes']), 'Beinbeuger'), json_encode($bal['notes']));
+} catch (Throwable $e) { $t('Unerwarteter Fehler', false, get_class($e) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
 } finally {
     Db::rollBack();
     Settings::flush();

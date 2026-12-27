@@ -86,6 +86,31 @@ function d3_run_cron(string $job): string
         }
     }
     // 3c) Tageskennzahlen für heute und gestern (alle 30 min, billig)
+    // 3c) Update 15: Strava (alle 30 min, wenige Abrufe), Läufe zusammenführen, Lauf-Zonen neu schätzen (nach neuem Lauf, mind. wöchentlich)
+    if (class_exists('Strava') && Strava::configured() && Strava::isConnected() && ($job === 'strava' || ($all && $timeLeft() > 15 && d3_due('strava', 30)))) {
+        try { $r = Strava::sync(6); $log[] = 'Strava: ' . $r['message']; } catch (Throwable $e) { $log[] = 'Strava-Fehler: ' . $e->getMessage(); }
+    }
+    if (class_exists('Zonen') && ($job === 'zonen' || ($all && $timeLeft() > 12 && d3_due('zonen', 180)))) {
+        try {
+            Laeufe::autoMerge(Kern::addDays($day, -30));
+            $lastRun = (string)Db::value("SELECT MAX(start_at) FROM d3_workouts WHERE category = 'cardio' AND distance_km > 0.3");
+            $zs = (array)Settings::get('run_zones', []);
+            if ($job === 'zonen' || $lastRun !== (string)Settings::get('zonen_last_run', '') || ($zs['last_est']['day'] ?? '') <= Kern::addDays($day, -7)) {
+                $u = Zonen::update($day);
+                Settings::set('zonen_last_run', $lastRun);
+                $log[] = 'Lauf-Zonen: ' . ($u['applied'] ? count($u['applied']) . ' Wert(e) übernommen' : 'unverändert') . ($u['pending'] ? ', Vorschlag offen' : '');
+            }
+        } catch (Throwable $e) { $log[] = 'Lauf-Zonen-Fehler: ' . $e->getMessage(); }
+    }
+    // 3d) Update 15: Bereitschaft festhalten (gestern endgültig, heute vorläufig), Gewichte wöchentlich lernen, Vorschlag für heute
+    if (class_exists('Bereitschaft') && ($job === 'bereitschaft' || ($all && $timeLeft() > 10 && d3_due('bereitschaft', 60)))) {
+        try {
+            Bereitschaft::forDay(Kern::addDays($day, -1)); Bereitschaft::forDay($day);
+            $l = Bereitschaft::learn($day);
+            if ($l['done']) $log[] = 'Bereitschaft: Gewichte angepasst';
+            if ($hour >= 5) Bereitschaft::suggestion($day);
+        } catch (Throwable $e) { $log[] = 'Bereitschaft-Fehler: ' . $e->getMessage(); }
+    }
     if (class_exists('Body') && ($job === 'body' || ($all && $timeLeft() > 8 && d3_due('body', 30)))) {
         try { Body::refreshDay($day); Body::refreshDay((new DateTimeImmutable($day))->modify('-1 day')->format('Y-m-d')); } catch (Throwable $e) { $log[] = 'Kennzahlen-Fehler: ' . $e->getMessage(); }
     }

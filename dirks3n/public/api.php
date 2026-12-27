@@ -705,6 +705,86 @@ try {
             $b = $post();
             Http::json(GarminStatus::report(validDay($b['day'] ?? ''), (string)($b['metric'] ?? ''), (string)($b['note'] ?? '')));
 
+        // ------------------------------------------------------------ Update 15: Bereitschaft, Muster, Kraft, Läufe, Zonen, Strava
+        case 'bereitschaft':
+            header('Cache-Control: private, no-store');
+            $day = validDay($_GET['day'] ?? today());
+            $r = Bereitschaft::forDay($day);
+            Http::json(['day' => $day, 'r' => $r, 'card' => Readiness::cardFrom($r), 'suggestion' => $day === today() ? Bereitschaft::suggestion($day, $r) : null,
+                'drafts' => Bereitschaft::drafts($day), 'history' => Bereitschaft::history($day, (int)($_GET['days'] ?? 90)), 'weights' => Bereitschaft::weightsInfo(), 'check' => DayLog::get($day)]);
+
+        case 'bereitschaft_weights':
+            $b = $post();
+            $op = (string)($b['op'] ?? '');
+            if ($op === 'reset') Bereitschaft::reset();
+            elseif ($op === 'learn') Http::json(['learn' => Bereitschaft::learn(today(), true), 'weights' => Bereitschaft::weightsInfo()]);
+            else Http::error('Unbekannte Aktion', 400);
+            Http::json(['weights' => Bereitschaft::weightsInfo()]);
+
+        case 'vorschlag':
+            $b = $post();
+            Http::json(Bereitschaft::decide((int)($b['id'] ?? 0), !empty($b['accept'])));
+
+        case 'muster':
+            header('Cache-Control: private, no-store');
+            $to = validDay($_GET['to'] ?? today());
+            Http::json(['patterns' => Kern::patterns($to, max(60, min(365, (int)($_GET['days'] ?? 180)))), 'effects' => Kern::trainingEffects($to)]);
+
+        case 'muster_hide':
+            $b = $post();
+            Http::json(Kern::hidePattern((string)($b['key'] ?? ''), ($b['hide'] ?? true) !== false));
+
+        case 'kraft':
+            header('Cache-Control: private, no-store');
+            Http::json(Kraft::overview(validDay($_GET['to'] ?? today())));
+
+        case 'kraft_map':
+            $b = $post();
+            if (($b['op'] ?? '') === 'reset') { Kraft::resetMapping((string)($b['name'] ?? '')); Http::json(['ok' => true]); }
+            Http::json(Kraft::saveMapping((string)($b['name'] ?? ''), (array)($b['primary'] ?? []), (array)($b['secondary'] ?? []), (string)($b['movement'] ?? '')));
+
+        case 'laeufe':
+            header('Cache-Control: private, no-store');
+            $days = max(28, min(730, (int)($_GET['days'] ?? 180)));
+            $fp = isset($_GET['pace']) ? (float)$_GET['pace'] : null; $fh = isset($_GET['hr']) ? (int)$_GET['hr'] : null;
+            if ($fp !== null && ($fp < 150 || $fp > 600)) Http::error('Tempo außerhalb 2:30 bis 10:00', 400);
+            if ($fh !== null && ($fh < 90 || $fh > 210)) Http::error('Puls außerhalb 90 bis 210', 400);
+            if ($fp) Settings::set('run_fix_pace_s', (int)$fp);
+            if ($fh) Settings::set('run_fix_hr', $fh);
+            Http::json(Laeufe::trends(validDay($_GET['to'] ?? today()), $days, $fp, $fh));
+
+        case 'lauf':
+            header('Cache-Control: private, no-store');
+            Http::json(Laeufe::detail((int)($_GET['id'] ?? 0)));
+
+        case 'zonen':
+            header('Cache-Control: private, no-store');
+            Http::json(Zonen::view() + ['usage' => Zonen::usage(today())]);
+
+        case 'zonen_save':
+            $b = $post();
+            $op = (string)($b['op'] ?? '');
+            Http::json(match ($op) {
+                'accept' => Zonen::accept(isset($b['field']) ? (string)$b['field'] : null),
+                'manual' => Zonen::setManual((array)($b['values'] ?? [])),
+                'reset' => Zonen::reset(),
+                'garmin' => Zonen::saveGarmin((array)($b['from'] ?? [])),
+                'recalc' => (function () { Zonen::update(today()); return Zonen::view(); })(),
+                default => Http::error('Unbekannte Aktion', 400),
+            });
+
+        case 'strava':
+            header('Cache-Control: private, no-store');
+            Http::json(Strava::status());
+
+        case 'strava_save':
+            $b = $post();
+            $op = (string)($b['op'] ?? '');
+            if ($op === 'app') Http::json(Strava::saveApp((string)($b['client_id'] ?? ''), (string)($b['client_secret'] ?? '')));
+            if ($op === 'disconnect') { Strava::disconnect(); Http::json(Strava::status()); }
+            if ($op === 'sync') { @set_time_limit(60); $r = Strava::sync(8); Http::json(['sync' => $r] + Strava::status()); }
+            Http::error('Unbekannte Aktion', 400);
+
         case 'garmin_diagnosis':
             header('Cache-Control: private, no-store');
             Http::json(GarminStatus::diagnosisText());
