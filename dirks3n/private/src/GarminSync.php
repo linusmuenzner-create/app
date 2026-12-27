@@ -173,6 +173,13 @@ final class GarminSync
         return (string)($ep['id'] ?? substr(md5($ep['path']), 0, 10));
     }
 
+    /** Abfrage neu aus den Einstellungen laden (nach Wechsel der Datums-Variante) */
+    private static function reloadEp(array $ep): array
+    {
+        foreach (Garmin::config()['endpoints'] as $e) if (self::epId($e) === self::epId($ep)) return $e;
+        return $ep;
+    }
+
     /** Größe eines Abfrage-Stücks in Tagen */
     private static function chunkDays(array $ep): int
     {
@@ -210,6 +217,7 @@ final class GarminSync
                 $r = self::fetch($ep, $f, $t, $pass, $st, $ctx);
                 if ($r === 'stop') { $cur[$id] = $f; $complete = false; break 2; }
                 if ($r === 'skip') break;
+                if ($r === 'retry') { $ep = self::reloadEp($ep); $chunk = self::chunkDays($ep); continue; }
                 if ($r === 'smaller') { $chunk = max(1, intdiv($chunk, 2)); continue; }
                 $f = (new DateTimeImmutable($t))->modify('+1 day')->format('Y-m-d');
             }
@@ -227,7 +235,7 @@ final class GarminSync
     {
         $id = self::epId($ep);
         $query = $url ? [] : Garmin::rangeQuery($ep['range'] ?? [], $from, $to);
-        $path = $url ?? Garmin::fillPath($ep['path'], $ep['range'] ?? [], $from);
+        $path = $url ?? Garmin::fillPath($ep['path'], $ep['range'] ?? [], $from, $to);
         $records = 0; $bytes = 0;
         for ($page = 0; $page < self::MAX_PAGES; $page++) {
             $t0 = microtime(true);
@@ -247,6 +255,11 @@ final class GarminSync
                 self::logFetch($id, $pass, $from, $to, $r['status'], 0, strlen($r['body']), $ms, 'Garmin überlastet oder nicht erreichbar');
                 $ctx['errors'][] = 'Garmin antwortet mit ' . ($r['status'] ?: 'keiner Verbindung') . '.'; $ctx['stop'] = 'ueberlastet'; $ctx['ep_err']++;
                 return 'stop';
+            }
+            if (in_array($r['status'], [400, 404, 422], true) && $page === 0 && !empty($ep['candidates']) && empty($ep['range_ok']) && Garmin::nextCandidate($id)) {
+                // Datums-Parameter unbekannt: nächste Schreibweise probieren (wird gemerkt, sobald eine klappt)
+                self::logFetch($id, $pass, $from, $to, $r['status'], 0, 0, $ms, 'Datums-Parameter abgelehnt, nächste Variante');
+                return 'retry';
             }
             if ($r['status'] === 400 && $from !== $to && $page === 0) {
                 // Zeitraum zu groß: kleiner probieren und merken
@@ -271,6 +284,7 @@ final class GarminSync
                 unset($st['ep'][$id]['error']);
                 return 'ok';
             }
+            if ($page === 0 && !empty($ep['candidates']) && empty($ep['range_ok'])) Garmin::confirmRange($id);
             $res = self::ingest($ep, $r['json'], $r['body'], $from, $st);
             $records += $res['records']; $bytes += strlen($r['body']);
             $ctx['saved'] += $res['saved']; array_push($ctx['days'], ...$res['days']);
@@ -320,6 +334,7 @@ final class GarminSync
                 $before = $ctx['saved'];
                 $r = self::fetch($ep, $from, $to, 'historie', $st, $ctx);
                 if ($r === 'stop') { $h['ep'][$id] = $e; $allDone = false; break 2; }
+                if ($r === 'retry') { $ep = self::reloadEp($ep); $chunk = self::chunkDays($ep); continue; }
                 if ($r === 'smaller') { $chunk = max(1, intdiv($chunk, 2)); continue; }
                 if ($r === 'skip') { $e['done'] = true; break; }
                 $e['empty'] = $ctx['saved'] > $before ? 0 : $e['empty'] + ((int)(new DateTimeImmutable($to))->diff(new DateTimeImmutable($from))->days + 1);
@@ -412,6 +427,7 @@ final class GarminSync
     private static function ingestFile(array $ep, string $bin, string $day, ?string $url): int
     {
         $recId = (string)($ep['_rec_id'] ?? substr(sha1($url ?? $bin), 0, 16));
+        $bin = self::unzipFit($bin);
         $dir = D3_PRIVATE . '/uploads/garmin-fit';
         if (!is_dir($dir)) @mkdir($dir, 0750, true);
         $file = $dir . '/' . preg_replace('/[^A-Za-z0-9_-]/', '_', $recId) . '.fit';
@@ -428,6 +444,25 @@ final class GarminSync
             [self::local((int)$start - 120), self::local((int)$start + 120), self::local((int)$start)]);
         if (!$w) return 0;
         return FitParser::storeSamples((int)$w['id'], $d['records'], (int)$start);
+    }
+
+    /** Garmin Connect liefert die Originaldatei als ZIP mit der .fit darin: auspacken (ohne ZIP-Erweiterung: unverändert) */
+    public static function unzipFit(string $bin): string
+    {
+        if (substr($bin, 0, 2) !== 'PK' || !class_exists('ZipArchive')) return $bin;
+        $tmp = tempnam(sys_get_temp_dir(), 'd3fit');
+        file_put_contents($tmp, $bin);
+        $out = $bin;
+        $z = new ZipArchive();
+        if ($z->open($tmp) === true) {
+            for ($i = 0; $i < $z->numFiles; $i++) {
+                $n = (string)$z->getNameIndex($i);
+                if (preg_match('/\.fit$/i', $n) && $z->statIndex($i)['size'] < 50 * 1024 * 1024) { $out = (string)$z->getFromIndex($i); break; }
+            }
+            $z->close();
+        }
+        @unlink($tmp);
+        return $out;
     }
 
     /** Hinweise: 3 Läufe in Folge ohne Erfolg; API-Schlüssel läuft in 14 bzw. 3 Tagen ab */
@@ -471,18 +506,20 @@ final class GarminSync
     public static function ingest(array $ep, $json, string $body, string $fallbackDay, ?array &$st = null): array
     {
         $cat = Garmin::categoryOf($ep['path'] . ' ' . ($ep['label'] ?? '')) ?? 'other';
-        $byDay = []; $recs = Garmin::recordList($json);
-        foreach ($recs as $rec) { $d = Garmin::recordDate($rec) ?? $fallbackDay; $byDay[$d][] = $rec; }
+        $byDay = []; $norm = []; $recs = Garmin::recordList($json);
+        // Update 15b: Garmin-Connect-Schreibweisen in die bekannten Feldnamen übersetzen (nur für die Auswertung, roh bleibt roh)
+        foreach ($recs as $i => $rec) { $n = self::normalize($cat, $rec); $d = Garmin::recordDate($n) ?? $fallbackDay; $byDay[$d][] = $i; $norm[$i] = $n; }
+        $byDay = array_map(fn($ix) => array_map(fn($i) => [$recs[$i], $norm[$i]], $ix), $byDay);
         $saved = 0; $fields = []; $newest = 0;
         foreach ($byDay as $d => $list) {
             $noId = [];
-            foreach ($list as $rec) {
+            foreach ($list as [$rec, $nrec]) {
                 $rid = !empty($ep['_rec_id']) ? (string)$ep['_rec_id'] : Garmin::recordId($rec);
                 if ($rid !== null) Garmin::storeRaw($ep, $d, json_encode($rec, JSON_UNESCAPED_UNICODE), $rid); else $noId[] = $rec;
             }
             if ($noId) Garmin::storeRaw($ep, $d, json_encode($noId, JSON_UNESCAPED_UNICODE));
-            foreach ($list as $rec) {
-                Garmin::fieldsOf($rec, '', $fields);
+            foreach ($list as [$raw, $rec]) {
+                Garmin::fieldsOf($raw, '', $fields);
                 $newest = max($newest, self::newestTs($rec));
                 [$samples, $workouts, $intra] = self::map($cat, $rec, $d);
                 $saved += self::storeSamples($samples) + self::storeWorkouts($workouts) + self::storeIntraday($intra);
@@ -496,6 +533,70 @@ final class GarminSync
         if ($fields) self::catalogFields($cat, $fields);
         if ($st !== null && $newest > 0 && $newest <= time() + 600) $st['newest_data_ts'] = max((int)($st['newest_data_ts'] ?? 0), $newest);
         return ['saved' => $saved, 'days' => array_keys($byDay), 'records' => count($recs)];
+    }
+
+    /**
+     * Update 15b: Die Personal API liefert Garmin-Connect-Antworten. Deren Feldnamen weichen von der Health API ab.
+     * Hier werden nur vorhandene Werte umbenannt (nichts geschätzt). Welche Felder wirklich kommen, zeigt der Felderkatalog.
+     */
+    public static function normalize(string $cat, array $r): array
+    {
+        $ts = function ($v): ?int {   // Zeitstempel: Millisekunden, Sekunden oder GMT-Text
+            if (is_numeric($v)) return (int)($v > 1e12 ? $v / 1000 : $v);
+            if (is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/', $v)) { $t = strtotime(substr(str_replace('T', ' ', $v), 0, 19) . ' UTC'); return $t ?: null; }
+            return null;
+        };
+        foreach (['dailySleepDTO', 'hrvSummary', 'generic', 'summaryDTO'] as $inner) {   // Werte stecken in einem Unterobjekt
+            if (isset($r[$inner]) && is_array($r[$inner]) && !array_is_list($r[$inner])) $r += $r[$inner];
+        }
+        if (isset($r['values']) && is_array($r['values']) && !array_is_list($r['values'])) $r += $r['values'];
+        // Schlaf
+        if (!isset($r['startTimeInSeconds']) && ($t = $ts($r['sleepStartTimestampGMT'] ?? null))) $r['startTimeInSeconds'] = $t;
+        if (!isset($r['durationInSeconds']) && is_numeric($r['sleepTimeSeconds'] ?? null) && isset($r['sleepStartTimestampGMT'])) {
+            $end = $ts($r['sleepEndTimestampGMT'] ?? null);
+            $r['durationInSeconds'] = $end && isset($r['startTimeInSeconds']) ? $end - $r['startTimeInSeconds'] : (int)$r['sleepTimeSeconds'];
+        }
+        if ($cat === 'sleep' && !isset($r['sleepLevelsMap']) && is_array($r['sleepLevels'] ?? null)) {
+            $lv = [0 => 'deep', 1 => 'light', 2 => 'rem', 3 => 'awake'];
+            foreach ($r['sleepLevels'] as $x) {
+                if (!is_array($x) || !isset($lv[(int)round((float)($x['activityLevel'] ?? -1))])) continue;
+                $a = $ts($x['startGMT'] ?? null); $b = $ts($x['endGMT'] ?? null);
+                if ($a && $b > $a) $r['sleepLevelsMap'][$lv[(int)round((float)$x['activityLevel'])]][] = ['startTimeInSeconds' => $a, 'endTimeInSeconds' => $b];
+            }
+        }
+        // Aktivitäten (Liste und Details)
+        if ($cat === 'activities') {
+            if (!isset($r['startTimeInSeconds']) && ($t = $ts($r['startTimeGMT'] ?? $r['beginTimestamp'] ?? null))) $r['startTimeInSeconds'] = $t;
+            if (!isset($r['durationInSeconds']) && is_numeric($r['duration'] ?? null)) $r['durationInSeconds'] = (int)round((float)$r['duration']);
+            if (!isset($r['distanceInMeters']) && is_numeric($r['distance'] ?? null)) $r['distanceInMeters'] = (float)$r['distance'];
+            $type = $r['activityType'] ?? $r['activityTypeDTO'] ?? null;
+            if (is_array($type) && isset($type['typeKey'])) $r['activityType'] = (string)$type['typeKey'];
+        }
+        // Tageswerte
+        if (!isset($r['moderateIntensityDurationInSeconds']) && is_numeric($r['moderateIntensityMinutes'] ?? null)) $r['moderateIntensityDurationInSeconds'] = 60 * (float)$r['moderateIntensityMinutes'];
+        if (!isset($r['vigorousIntensityDurationInSeconds']) && is_numeric($r['vigorousIntensityMinutes'] ?? null)) $r['vigorousIntensityDurationInSeconds'] = 60 * (float)$r['vigorousIntensityMinutes'];
+        // Gewicht (Gramm wie in der Health API)
+        if (isset($r['latestWeight']) && is_array($r['latestWeight'])) {
+            $w = $r['latestWeight'];
+            if (is_numeric($w['weight'] ?? null)) $r['weightInGrams'] = (float)$w['weight'];
+            if (is_numeric($w['bodyFat'] ?? null)) $r['bodyFatInPercent'] = (float)$w['bodyFat'];
+            if ($t = $ts($w['date'] ?? $w['timestampGMT'] ?? null)) $r['measurementTimeInSeconds'] = $t;
+        }
+        // Body Battery: letzter Stand des Tages aus dem Verlauf [[Zeit, Stand], ...]
+        $bbv = $r['bodyBatteryValuesArray'] ?? null;
+        if (is_array($bbv) && $bbv && !isset($r['bodyBatteryMostRecentValue'])) {
+            $start = $ts($bbv[0][0] ?? null); $off = [];
+            foreach ($bbv as $p) if (is_array($p) && is_numeric($p[0] ?? null) && is_numeric($p[1] ?? null)) { $off[$ts($p[0]) - $start] = (float)$p[1]; $last = (float)$p[1]; }
+            if (isset($last)) { $r['bodyBatteryMostRecentValue'] = $last; $r['startTimeInSeconds'] ??= $start; $r['timeOffsetBodyBatteryValues'] ??= $off; }
+        }
+        // Puls am Tag: [[Zeit, Puls], ...] → Verlauf
+        $hrv = $r['heartRateValues'] ?? null;
+        if (is_array($hrv) && $hrv && !isset($r['timeOffsetHeartRateSamples'])) {
+            $start = $ts($hrv[0][0] ?? null); $off = [];
+            foreach ($hrv as $p) if (is_array($p) && is_numeric($p[0] ?? null) && is_numeric($p[1] ?? null)) $off[$ts($p[0]) - $start] = (float)$p[1];
+            if ($start && $off) { $r['startTimeInSeconds'] ??= $start; $r['timeOffsetHeartRateSamples'] = $off; }
+        }
+        return $r;
     }
 
     /** Neuester Messzeitpunkt in einem Datensatz (Start + Dauer, größter Versatz in Verläufen) */

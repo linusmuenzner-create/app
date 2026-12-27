@@ -16,6 +16,7 @@ final class Garmin
 {
     /** Formen des Token-Tauschs, die nacheinander probiert werden (die erste, die ein access_token liefert, wird gemerkt) */
     public const TOKEN_STYLES = [
+        'apikey_header'           => 'Kopfzeile: Authorization: ApiKey Schlüssel (so steht es in der Garmin-Doku)',
         'form_client_credentials' => 'Formular: grant_type=client_credentials, Schlüssel als client_secret',
         'form_api_key'            => 'Formular: grant_type=api_key, Schlüssel als api_key',
         'json_api_key'            => 'JSON: {"apiKey": Schlüssel}',
@@ -56,10 +57,25 @@ final class Garmin
     public static $transport = null;
 
     // ------------------------------------------------------------------ Einstellungen
+    /** Eingebaute Beschreibung der Garmin Connect Personal API (aus der Garmin-Entwicklerseite abgeschrieben). In Tests abschaltbar. */
+    public const BUILTIN_SPEC = D3_PRIVATE . '/data/garmin-personal-api.json';
+    public static bool $useBuiltin = true;
+
     public static function config(): array
     {
-        return array_merge(['token_url' => '', 'base_url' => '', 'endpoints' => [], 'token_style' => '', 'spec_name' => '', 'spec_at' => null,
+        $c = array_merge(['token_url' => '', 'base_url' => '', 'endpoints' => [], 'token_style' => '', 'spec_name' => '', 'spec_at' => null,
             'interval_day_min' => 5, 'interval_night_min' => 30, 'history_days' => 730], (array)Settings::get('garmin_cfg', []));
+        // Update 15b: Ohne hochgeladene Beschreibung gilt die eingebaute. Keine Datei mehr nötig.
+        if (!$c['endpoints'] && self::$useBuiltin && is_file(self::BUILTIN_SPEC)) {
+            $p = self::parseSpec((string)file_get_contents(self::BUILTIN_SPEC));
+            $c['base_url'] = $c['base_url'] ?: $p['base'];
+            $c['token_url'] = $c['token_url'] ?: $p['token_url'];
+            $c['token_style'] = $c['token_style'] ?: $p['token_style'];
+            $c['endpoints'] = $p['endpoints'];
+            $c['spec_name'] = 'eingebaut: Garmin Connect Personal API';
+            $c['spec_at'] = date('Y-m-d', (int)filemtime(self::BUILTIN_SPEC));
+        }
+        return $c;
     }
 
     public static function saveConfig(array $in): array
@@ -131,14 +147,31 @@ final class Garmin
      */
     public static function importSpec(string $json, string $name = 'openapi.json'): array
     {
+        $p = self::parseSpec($json);
+        $c = self::config();
+        $c['base_url'] = $p['base'] !== '' ? $p['base'] : $c['base_url'];
+        $c['token_url'] = $p['token_url'] !== '' ? $p['token_url'] : $c['token_url'];
+        if ($p['token_style'] !== '') $c['token_style'] = $p['token_style'];
+        $c['endpoints'] = $p['endpoints'];
+        $c['spec_name'] = mb_substr($name, 0, 120);
+        $c['spec_at'] = now()->format('Y-m-d H:i');
+        Settings::set('garmin_cfg', $c);
+        return ['endpoints' => count($p['endpoints']), 'base_url' => $c['base_url'], 'token_url' => $c['token_url'],
+            'missing' => array_values(array_filter([$c['base_url'] === '' ? 'Basis-Adresse' : null, $c['token_url'] === '' ? 'Token-Adresse' : null]))];
+    }
+
+    /** Beschreibung lesen, ohne etwas zu speichern. @return array{base:string, token_url:string, token_style:string, endpoints:array} */
+    public static function parseSpec(string $json): array
+    {
         $s = json_decode($json, true);
         if (!is_array($s) || (!isset($s['paths']) || !is_array($s['paths']))) throw new InvalidArgumentException('Das ist keine Swagger-/OpenAPI-Beschreibung (es fehlt "paths").');
         $base = '';
         if (!empty($s['servers'][0]['url'])) $base = (string)$s['servers'][0]['url'];
         elseif (!empty($s['host'])) $base = 'https://' . $s['host'] . ($s['basePath'] ?? '');
-        $tokenUrl = '';
+        $tokenUrl = (string)($s['x-d3-token']['url'] ?? '');
+        $style = isset($s['x-d3-token']['style'], self::TOKEN_STYLES[$s['x-d3-token']['style']]) ? (string)$s['x-d3-token']['style'] : '';
         $schemes = $s['components']['securitySchemes'] ?? $s['securityDefinitions'] ?? [];
-        foreach ((array)$schemes as $sc) {
+        if ($tokenUrl === '') foreach ((array)$schemes as $sc) {
             foreach ((array)($sc['flows'] ?? []) as $flow) if (!empty($flow['tokenUrl'])) { $tokenUrl = (string)$flow['tokenUrl']; break 2; }
             if (!empty($sc['tokenUrl'])) { $tokenUrl = (string)$sc['tokenUrl']; break; }
         }
@@ -147,34 +180,75 @@ final class Garmin
             $op = $ops['get'] ?? null;
             if (!is_array($op)) continue;
             $params = array_merge((array)($ops['parameters'] ?? []), (array)($op['parameters'] ?? []));
-            $pathParams = array_filter($params, fn($p) => ($p['in'] ?? '') === 'path');
-            $dateInPath = null;
-            foreach ($pathParams as $p) if (self::isDateParam($p)) $dateInPath = $p['name'];
+            $pathParams = array_values(array_filter($params, fn($p) => ($p['in'] ?? '') === 'path'));
             preg_match_all('/\{([^}]+)\}/', (string)$path, $ph);
+            // Datum im Pfad: ein Tag ({calendarDate}) oder Zeitraum ({startDate}/{endDate}, {fromDate}/{toDate}, {fromDate}/{untilDate})
+            $dates = [];
+            foreach ($ph[1] as $n) {
+                $decl = array_values(array_filter($pathParams, fn($p) => ($p['name'] ?? '') === $n))[0] ?? ['name' => $n];
+                if (self::isDateParam($decl)) $dates[] = $n;
+            }
+            $pathRange = null;
+            if (count($dates) === 1) $pathRange = ['type' => 'path_date', 'name' => $dates[0]];
+            elseif (count($dates) === 2) $pathRange = ['type' => 'path_range', 'start' => $dates[0], 'end' => $dates[1]];
+            elseif (count($dates) > 2) continue;
             // Update 15: Abfragen mit genau einer ID im Pfad (z. B. /activities/{activityId}/fit) werden als Folge-Abfrage behalten:
             // Die App ruft sie für jede neue ID auf, die eine Listen-Abfrage geliefert hat. Früher wurden sie verworfen.
-            $ids = array_values(array_filter($ph[1], fn($n) => $n !== $dateInPath));
+            $ids = array_values(array_diff($ph[1], $dates));
             if (count($ids) > 1) continue;
             $child = $ids[0] ?? null;
             $q = array_values(array_filter($params, fn($p) => ($p['in'] ?? '') === 'query'));
-            $range = $child ? ['type' => 'none'] : self::rangeOf($q, $dateInPath);
+            $range = $child ? ['type' => 'none'] : ($pathRange ?? self::rangeOf($q, null));
+            $cands = [];
+            if (!$child && !$pathRange && is_array($op['x-d3-param-candidates'] ?? null)) {
+                foreach ($op['x-d3-param-candidates'] as $cd) {
+                    if (isset($cd['start'], $cd['end'])) $cands[] = ['type' => 'start_end', 'start' => (string)$cd['start'], 'end' => (string)$cd['end'], 'fmt' => 'date'];
+                    elseif (isset($cd['name'])) $cands[] = ['type' => 'date', 'name' => (string)$cd['name'], 'fmt' => 'date'];
+                }
+                if ($cands && ($range['type'] ?? 'none') === 'none') $range = $cands[0];
+            }
             foreach ($q as $p) if (preg_match('/^(page|pageToken|cursor|next|nextPageToken|offset|start)$/i', (string)($p['name'] ?? ''))) { $range['page'] = (string)$p['name']; break; }
             $produces = array_keys((array)($op['responses']['200']['content'] ?? [])) ?: (array)($op['produces'] ?? $s['produces'] ?? []);
             $label = trim((string)($op['summary'] ?? $op['operationId'] ?? $path));
-            $eps[] = ['id' => substr(md5($path), 0, 10), 'path' => (string)$path, 'label' => mb_substr($label, 0, 120),
+            $ep = ['id' => substr(md5($path), 0, 10), 'path' => (string)$path, 'label' => mb_substr($label, 0, 120),
                 'tag' => (string)($op['tags'][0] ?? ''), 'range' => $range, 'binary' => (bool)array_filter($produces, fn($m) => !str_contains((string)$m, 'json')),
-                'max_days' => null, 'enabled' => true, 'child' => $child];
+                'max_days' => ($range['type'] ?? '') === 'path_range' ? 7 : null, 'enabled' => ($op['x-d3-enabled'] ?? true) !== false, 'child' => $child];
+            if (count($cands) > 1) $ep['candidates'] = $cands;
+            $eps[] = $ep;
         }
         if (!$eps) throw new InvalidArgumentException('In der Beschreibung steht keine Abfrage, die die App ohne weitere Angaben aufrufen kann.');
+        return ['base' => rtrim($base, '/'), 'token_url' => $tokenUrl, 'token_style' => $style, 'endpoints' => $eps];
+    }
+
+    /**
+     * Update 15b: Datums-Parameter, die die Beschreibung nicht nennt, werden der Reihe nach probiert.
+     * Lehnt Garmin eine Variante mit 400 ab, kommt die nächste dran; die erste, die klappt, wird gemerkt.
+     * @return bool true = es gibt eine neue Variante (nochmal versuchen)
+     */
+    public static function nextCandidate(string $epId): bool
+    {
         $c = self::config();
-        $c['base_url'] = $base !== '' ? rtrim($base, '/') : $c['base_url'];
-        $c['token_url'] = $tokenUrl !== '' ? $tokenUrl : $c['token_url'];
-        $c['endpoints'] = $eps;
-        $c['spec_name'] = mb_substr($name, 0, 120);
-        $c['spec_at'] = now()->format('Y-m-d H:i');
-        Settings::set('garmin_cfg', $c);
-        return ['endpoints' => count($eps), 'base_url' => $c['base_url'], 'token_url' => $c['token_url'],
-            'missing' => array_values(array_filter([$c['base_url'] === '' ? 'Basis-Adresse' : null, $c['token_url'] === '' ? 'Token-Adresse' : null]))];
+        foreach ($c['endpoints'] as $k => $e) {
+            if ((string)($e['id'] ?? substr(md5($e['path']), 0, 10)) !== $epId || empty($e['candidates']) || !empty($e['range_ok'])) continue;
+            $i = (int)($e['cand_i'] ?? 0) + 1;
+            if ($i >= count($e['candidates'])) return false;
+            $c['endpoints'][$k]['cand_i'] = $i;
+            $c['endpoints'][$k]['range'] = $e['candidates'][$i];
+            Settings::set('garmin_cfg', $c);
+            return true;
+        }
+        return false;
+    }
+
+    /** Die aktuelle Variante hat geklappt: merken, nicht mehr wechseln */
+    public static function confirmRange(string $epId): void
+    {
+        $c = self::config();
+        foreach ($c['endpoints'] as $k => $e) {
+            if ((string)($e['id'] ?? substr(md5($e['path']), 0, 10)) !== $epId || empty($e['candidates']) || !empty($e['range_ok'])) continue;
+            $c['endpoints'][$k]['range_ok'] = true;
+            Settings::set('garmin_cfg', $c);
+        }
     }
 
     private static function isDateParam(array $p): bool
@@ -241,6 +315,7 @@ final class Garmin
             if ($enc !== '' && $exp > time() + 120) { $t = Crypto::decrypt($enc); if ($t) return $t; }
         }
         $key = self::key();
+        $key = $key !== null ? preg_replace('/^ApiKey\s+/i', '', trim($key)) : null;
         if (!$key) throw new RuntimeException('Noch kein Garmin-API-Schlüssel gespeichert.');
         $c = self::config();
         if ($c['token_url'] === '') throw new RuntimeException('Token-Adresse fehlt. Bitte die API-Beschreibung von Garmin einlesen oder die Adresse eintragen.');
@@ -250,6 +325,7 @@ final class Garmin
         $last = '';
         foreach ($styles as $style) {
             [$h, $b] = match ($style) {
+                'apikey_header' => [['Authorization: ApiKey ' . $key, 'Content-Length: 0'], ''],
                 'form_client_credentials' => [['Content-Type: application/x-www-form-urlencoded'], http_build_query(['grant_type' => 'client_credentials', 'client_secret' => $key])],
                 'form_api_key' => [['Content-Type: application/x-www-form-urlencoded'], http_build_query(['grant_type' => 'api_key', 'api_key' => $key])],
                 'json_api_key' => [['Content-Type: application/json'], json_encode(['apiKey' => $key])],
@@ -258,12 +334,16 @@ final class Garmin
             };
             [$st, $body] = self::http('POST', $c['token_url'], $h, $b);
             $j = json_decode($body, true);
-            if ($st >= 200 && $st < 300 && !empty($j['access_token'])) {
-                $ttl = (int)($j['expires_in'] ?? 86400);
-                Settings::set('garmin_token_enc', Crypto::encrypt((string)$j['access_token']));
+            // Feldname des Tokens steht nicht in der Doku: die üblichen Schreibweisen, sonst eine reine Text-Antwort
+            $tok = is_array($j) ? ($j['access_token'] ?? $j['accessToken'] ?? $j['token'] ?? $j['personalApiToken'] ?? null) : null;
+            if ($tok === null && !is_array($j) && preg_match('/^[A-Za-z0-9._~+\/=-]{20,}$/', trim($body))) $tok = trim($body);
+            if ($st >= 200 && $st < 300 && is_string($tok) && $tok !== '') {
+                $ttl = (int)($j['expires_in'] ?? $j['expiresIn'] ?? 86400);
+                if ($ttl > 10 ** 9) $ttl = (int)($ttl > 10 ** 12 ? $ttl / 1000 : $ttl) - time(); // Ablaufzeitpunkt statt Dauer
+                Settings::set('garmin_token_enc', Crypto::encrypt($tok));
                 Settings::set('garmin_token_exp', time() + max(300, min(86400 * 2, $ttl)));
-                if ($c['token_style'] !== $style) { $c['token_style'] = $style; Settings::set('garmin_cfg', $c); }
-                return (string)$j['access_token'];
+                if ($c['token_style'] !== $style) { $c['token_style'] = $style; if (Settings::get('garmin_cfg')) Settings::set('garmin_cfg', $c); }
+                return $tok;
             }
             $last = "HTTP $st";
             if ($st === 429 || $st >= 500) break; // nicht weiter probieren, wenn Garmin überlastet ist
@@ -302,6 +382,7 @@ final class Garmin
         $t = (new DateTimeImmutable($to . ' 00:00:00', $tz))->modify('+1 day');
         $fmt = fn(DateTimeImmutable $d, string $how) => match ($how) { 'epoch' => (string)$d->getTimestamp(), 'datetime' => $d->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'), default => $d->format('Y-m-d') };
         return match ($range['type'] ?? 'none') {
+            'path_range' => [],
             'start_end' => [$range['start'] => $fmt($f, $range['fmt']), $range['end'] => ($range['fmt'] === 'date' ? $to : $fmt($t, $range['fmt']))],
             'date' => [$range['name'] => $fmt($f, $range['fmt'])],
             default => [],
@@ -347,7 +428,7 @@ final class Garmin
         $res = ['path' => $ep['path'], 'label' => $ep['label'], 'status' => null, 'fields' => [], 'records' => 0, 'oldest' => null, 'max_days' => null, 'note' => ''];
         if (!empty($ep['binary'])) { $res['note'] = 'Datei-Download (z. B. FIT) – wird erst beim Abruf einzelner Aktivitäten genutzt'; }
         $call = function (string $f, string $t) use ($ep, $range) {
-            try { return self::get(self::fillPath($ep['path'], $range, $f), self::rangeQuery($range, $f, $t)); }
+            try { return self::get(self::fillPath($ep['path'], $range, $f, $t), self::rangeQuery($range, $f, $t)); }
             catch (Throwable $e) { return ['status' => 0, 'body' => '', 'json' => null, 'error' => $e->getMessage()]; }
         };
         if (($range['type'] ?? '') === 'path_date' || ($range['type'] ?? '') === 'date') {
@@ -383,9 +464,13 @@ final class Garmin
         return self::summarize($res, $jsons, $res['max_days'] === 7 ? 'Garmin nimmt höchstens etwa 7 Tage je Abfrage' : 'Garmin nimmt nur 1 Tag je Abfrage');
     }
 
-    public static function fillPath(string $path, array $range, string $day): string
+    public static function fillPath(string $path, array $range, string $day, ?string $to = null): string
     {
-        return ($range['type'] ?? '') === 'path_date' ? str_replace('{' . $range['name'] . '}', $day, $path) : $path;
+        return match ($range['type'] ?? '') {
+            'path_date' => str_replace('{' . $range['name'] . '}', $day, $path),
+            'path_range' => str_replace(['{' . $range['start'] . '}', '{' . $range['end'] . '}'], [$day, $to ?? $day], $path),
+            default => $path,
+        };
     }
 
     private static function statusNote(int $st, string $err): string
@@ -430,7 +515,7 @@ final class Garmin
         if (array_is_list($j)) return array_values(array_filter($j, 'is_array'));
         // Update 15: Ein Objekt, das selbst ein Datensatz ist (hat Datum, ID oder „summary“), bleibt ganz.
         // Früher wurde die erste Liste darin genommen: Bei Aktivitätsdetails waren das die Messpunkte („samples“) statt der Aktivität.
-        foreach (['calendarDate', 'summaryId', 'activityId', 'startTimeInSeconds', 'summary', 'measurementTimeInSeconds', 'date'] as $k) if (array_key_exists($k, $j)) return [$j];
+        foreach (['calendarDate', 'summaryId', 'activityId', 'startTimeInSeconds', 'summary', 'measurementTimeInSeconds', 'date', 'dailySleepDTO', 'hrvSummary', 'summaryDTO'] as $k) if (array_key_exists($k, $j)) return [$j];
         // Hülle wie {"dailies": [...], "sleeps": [...], "nextPageToken": "..."}: alle Listen mit Objekten zusammen
         $out = []; $hasList = false; $other = false;
         foreach ($j as $k => $v) {

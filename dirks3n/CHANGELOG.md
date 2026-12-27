@@ -1,5 +1,13 @@
 # Änderungen
 
+## Update 15b (Version 40) – Garmin Connect Personal API fest eingebaut
+- Die Abfrageliste und die Token-Adresse kommen jetzt aus der eingebauten Beschreibung (`private/data/garmin-personal-api.json`, abgeschrieben von developer.garmin.com). Ein Datei-Upload ist nicht mehr nötig.
+- Anmeldung wie in der Garmin-Doku: `POST` mit `Authorization: ApiKey …`.
+- Zeitraum im Pfad (`{startDate}/{endDate}`) wird unterstützt.
+- Unbekannte Datums-Parameter werden der Reihe nach probiert und gemerkt.
+- Garmin-Connect-Feldnamen werden übersetzt. FIT-Dateien werden aus dem ZIP ausgepackt.
+- Test: `private/tests/garmin_personal.php` (22 Prüfungen).
+
 ## Update 15 (Version 39) – Datenpipeline, Analyse, Läufe, Lauf-Zonen, Kraft, Strava
 Anleitung, cron-job.org-Werte, Strava-Einrichtung, Abnahmeliste und Grenzen: `docs/UPDATE15.md`. Pipeline: `PIPELINE-DIAGNOSE.md`. Tests: `docs/TESTBERICHT-UPDATE15.md`.
 Datenbank: Schema 18 (9 neue Tabellen), automatisch beim ersten Öffnen nach Sicherung `vor-update15`. Rückweg: `private/sql/rollback18.sql`.

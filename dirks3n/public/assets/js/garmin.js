@@ -31,8 +31,8 @@
 
   function specCard(g) {
     return `<section class="bcard" data-area="body"><div class="lbl"><span class="ib">${ico('note')}</span>API-Beschreibung von Garmin</div>
-      <p class="bsub">Damit die App weiß, welche Daten Garmin anbietet, liest sie die offizielle Beschreibung ein: Auf developer.garmin.com bei der Personal API die Swagger-/OpenAPI-Datei (JSON) herunterladen und hier auswählen.</p>
-      ${g.spec ? `<dl class="kv"><dt>Eingelesen</dt><dd>${esc(g.spec.name)} · ${esc(g.spec.at)}</dd><dt>Abfragen</dt><dd>${fmt(g.spec.endpoints)}</dd></dl>` : ''}
+      <p class="bsub">${g.spec && /^eingebaut/.test(g.spec.name) ? 'Die Abfragen der Garmin Connect Personal API sind fest eingebaut. Du musst keine Datei hochladen. Nur falls Garmin die Schnittstelle ändert, kannst du hier eine neue Beschreibung (JSON) einlesen.' : 'Damit die App weiß, welche Daten Garmin anbietet, liest sie die offizielle Beschreibung ein: Auf developer.garmin.com bei der Personal API die Swagger-/OpenAPI-Datei (JSON) herunterladen und hier auswählen.'}</p>
+      ${g.spec ? `<dl class="kv"><dt>Quelle</dt><dd>${esc(g.spec.name)} · ${esc(g.spec.at)}</dd><dt>Abfragen</dt><dd>${fmt(g.spec.endpoints)}</dd></dl>` : ''}
       <label class="btn block file-btn">${ico('upload', 'sm')}${g.spec ? 'Neue Datei einlesen' : 'Datei auswählen'}<input type="file" id="gSpecFile" accept=".json,application/json" hidden></label>
       <details class="ev-more"><summary>Adressen von Hand eintragen</summary>
         <form id="gCfg" class="evform2">
@@ -58,7 +58,7 @@
           <ul class="list2 ep-list">${d.endpoints.map((e) => `<li><div class="grow"><div class="t">${esc(e.label)} <span class="mono small muted">${esc(e.path)}</span></div>
             <div class="s">${esc(statusTxt(e.status))} · ${fmt(e.records)} Datensätze${e.oldest ? ` · ältester ${esc(e.oldest)}` : ''}${e.max_days ? ` · bis ${e.max_days} Tage je Abfrage` : ''}${e.note ? ` · ${esc(e.note)}` : ''}</div>
             ${Object.keys(e.fields || {}).length ? `<div class="s mono fieldlist">${Object.entries(e.fields).slice(0, 40).map(([f, t]) => `${esc(f)} <i>${esc(t)}</i>`).join(' · ')}</div>` : ''}</div></li>`).join('')}</ul></details>`
-        : `<p class="bsub">${ready ? 'Noch nicht getestet.' : 'Erst Schlüssel speichern und die API-Beschreibung einlesen.'}</p>`}
+        : `<p class="bsub">${ready ? 'Noch nicht getestet.' : (g.spec ? 'Erst den Schlüssel speichern.' : 'Erst Schlüssel speichern und die API-Beschreibung einlesen.')}</p>`}
       <button class="btn primary block" id="gTest" ${ready ? '' : 'disabled'}>${ico('refresh', 'sm')}Verbindung testen</button>
       <button class="btn block" id="gSync" style="margin-top:8px" ${ready ? '' : 'disabled'}>${ico('upload', 'sm')}Jetzt abrufen</button>
       <p class="small muted" style="margin:8px 0 0">Der Test ruft jede Abfrage einmal für die letzten 30 Tage auf (dauert bis zu 2 Minuten). Gespeichert werden Feldnamen und Anzahl, im Protokoll stehen keine Messwerte.</p>

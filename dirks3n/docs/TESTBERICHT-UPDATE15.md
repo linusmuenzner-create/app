@@ -1,10 +1,11 @@
-# Testbericht Update 15 (Version 39, Schema 18)
+# Testbericht Update 15 (Version 40, Schema 18)
 
 Lokal getestet mit PHP 8, MariaDB, nachgebautem Garmin- und Strava-Server und Chromium (Playwright).
 
 | Kategorie | Testdatei | Ergebnis |
 |---|---|---|
 | 1. Pipeline (Abruf, Staffel, Rohdaten, Felder, FIT, Lücken) | `pipeline.php`, `garmin.php` | 51/51, 32/32 |
+| 1b. Garmin Connect Personal API (eingebaute Beschreibung, ApiKey-Token, Zeitraum im Pfad, Parameter-Suche, Feldnamen, ZIP) | `garmin_personal.php` | 22/22 |
 | 2. Rechenkern (Korrelationen, Zeitversatz, Bereitschaft, Vorschläge, Kraft) | `kern.php`, `bereitschaft.php` | 57/57, 16/16 |
 | 3. Läufe, Strava, Zonen (GAP, EF, Entkopplung, Zusammenführung, OAuth-Mock, Stabilitätsregel) | `laeufe.php` | 52/52 |
 | 4. Bestehende Funktionen (Plan, Lernen, Kalender, Körper) | `run.php` (festes Datum 17.12.2026), `body.php`, `explorer.php` | 215/215, 50/50, 73/73 |

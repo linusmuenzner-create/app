@@ -1,4 +1,4 @@
-# Update 15 – Datenpipeline und Analyse (Version 39)
+# Update 15 – Datenpipeline und Analyse (Version 40)
 
 Datenbank: Schema 18. Die App legt die neuen Tabellen beim ersten Öffnen selbst an. Vorher erstellt sie automatisch eine Sicherung mit dem Namen `vor-update15` in `private/backups/`.
 Rückweg: `private/sql/rollback18.sql`. Das Skript löscht nur die neuen Tabellen. Alle alten Daten bleiben.
@@ -22,6 +22,24 @@ Zu Etappe 1 (Pipeline) gibt es ein eigenes Dokument: `PIPELINE-DIAGNOSE.md` im H
 
 Jede Zahl mit einem kleinen (i) daneben lässt sich antippen. Dann siehst du, wie sie berechnet wird, woher sie kommt und wie sicher sie ist.
 Was Garmin nicht liefert, steht als „nicht geliefert“ da. Es wird nichts geschätzt, ohne dass es dabei steht.
+
+---
+
+## 1b. Garmin ohne Datei-Upload (Version 40)
+
+Die Abfragen der **Garmin Connect Personal API** sind jetzt fest eingebaut. Ich habe sie von der Garmin-Entwicklerseite abgeschrieben, die du als PDF geschickt hast. Du musst keine Datei mehr hochladen.
+
+- **Server:** `https://personal.connectapi.garmin.com`
+- **Anmeldung (laut Garmin-Doku):** Die App schickt deinen Schlüssel einmal per `POST` an die Token-Adresse, mit der Kopfzeile `Authorization: ApiKey …`. Zurück kommt ein Zugriffstoken, mit dem sie die Daten abfragt. Schlüssel und Token liegen nur verschlüsselt auf dem Server.
+- **Abfragen:** Aktivitäten (Liste, Details, Originaldatei), Schlaf, HRV, Schritte, Stress, Body Battery, Puls am Tag, Gewicht, VO2max, Fitness-Alter, Pulszonen, Trinkmenge, Ernährung, SpO2 und Profil. Abgeschaltet sind nur Aktivitätsarten, Workout und Gewichtsziel, weil die App sie nicht braucht.
+- **Was die Garmin-Seite nicht verrät:** Bei 7 Abfragen steht das Datum nicht in der Adresse, und der Name des Datums-Parameters fehlt in der Doku. Die App probiert die üblichen Namen der Reihe nach, zum Beispiel `date` und `calendarDate`. Den ersten, den Garmin annimmt, merkt sie sich.
+- **Feldnamen:** Die Antworten von Garmin Connect benennen ihre Felder anders als die alte Schnittstelle. Die App übersetzt die üblichen Namen, zum Beispiel `dailySleepDTO`, `sleepLevels`, `hrvSummary` und `latestWeight`. Werte, die sie noch nicht kennt, landen unter Einstellungen > Garmin > Vollständigkeit bei „Neue Felder“. Erfunden wird nichts.
+
+**So richtest du es ein:**
+1. In Garmin Connect (Einstellungen > Persönlicher API-Schlüssel) den alten Schlüssel **löschen** und einen **neuen erstellen**. Der Schlüssel wird nur einmal angezeigt, also gleich kopieren.
+2. In dirks3n unter Einstellungen > Garmin den neuen Schlüssel einfügen, das Ablaufdatum eintragen und **Speichern** tippen.
+3. **Verbindung testen** tippen. Danach zeigt die Liste, welche Daten Garmin für dein Gerät liefert.
+4. Ab dann holt der Cronjob alles automatisch.
 
 ---
 
@@ -111,7 +129,7 @@ Trennen: Einstellungen > Strava > **Trennen**. Die Zugangsdaten werden dabei gel
 
 ## 6. Ehrliche Grenzen
 
-- **Garmin selbst**: Ich konnte nicht mit deinem echten Garmin-Konto testen. Alles lief gegen einen nachgebauten Garmin-Server. Welche Datenarten dein Konto wirklich liefert, zeigt erst die Diagnose auf deinem Server.
+- **Garmin selbst**: Ich konnte nicht mit deinem echten Garmin-Konto testen. Alles lief gegen einen nachgebauten Garmin-Server. Die Adressen und die Anmeldung stammen von der Garmin-Seite. Die Namen der Datums-Parameter und die Feldnamen der Antworten standen dort aber nicht. Die App probiert sie aus und zeigt im Diagnose-Bericht, was ankommt. Wenn nach „Verbindung testen“ etwas rot bleibt, schick mir einen Screenshot vom Diagnose-Bericht (ohne Schlüssel).
 - **Strava**: Ebenfalls nur gegen eine Nachbildung getestet. Strava begrenzt die Abfragen (etwa 100 pro 15 Minuten, 1000 pro Tag). Der Verlauf von 2 Jahren kann deshalb einige Tage brauchen.
 - **Garmin-Zonen**: Garmin liefert die in der Uhr eingestellten Zonen nicht über die Schnittstelle. Zum Vergleich musst du sie abtippen.
 - **Lauf-Zonen**: Die Schätzung braucht harte Läufe. Mit nur lockeren Läufen ist die HFmax zu niedrig geschätzt. Die App begrenzt das und schreibt „Konfidenz niedrig“ dazu. Ein eigener Wert aus einem Test ist immer besser.

@@ -1,0 +1,704 @@
+{
+ "openapi": "3.0.1",
+ "info": {
+  "title": "Garmin Connect Personal API (aus der Garmin-Entwicklerseite abgeschrieben)",
+  "version": "1.0.0",
+  "x-d3-note": "Pfade und Token-Adresse stehen so auf developer.garmin.com (Garmin Connect Personal API, Stand Dez. 2026). Die Namen der Datums-Parameter bei Abfragen ohne Datum im Pfad standen dort nicht: x-d3-param-candidates wird der Reihe nach probiert, die erste Variante, die Garmin annimmt, wird gemerkt."
+ },
+ "servers": [
+  {
+   "url": "https://personal.connectapi.garmin.com"
+  }
+ ],
+ "x-d3-token": {
+  "url": "https://personal.connectapi.garmin.com/personalapitoken-service/personal-api/personal-api-key/token",
+  "style": "apikey_header"
+ },
+ "paths": {
+  "/activity-service/activity/activityTypes/simple": {
+   "get": {
+    "tags": [
+     "Activity"
+    ],
+    "summary": "Aktivitätsarten",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    },
+    "x-d3-enabled": false
+   }
+  },
+  "/activity-service/activity/{activityId}": {
+   "get": {
+    "tags": [
+     "Activity"
+    ],
+    "summary": "Aktivität (Details)",
+    "parameters": [
+     {
+      "name": "activityId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    }
+   }
+  },
+  "/activity-service/activity/{activityId}/workouts": {
+   "get": {
+    "tags": [
+     "Activity"
+    ],
+    "summary": "Aktivität (Workout)",
+    "parameters": [
+     {
+      "name": "activityId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    },
+    "x-d3-enabled": false
+   }
+  },
+  "/activitylist-service/activities/search/activities": {
+   "get": {
+    "tags": [
+     "Activity"
+    ],
+    "summary": "Aktivitäten (Liste)",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    },
+    "x-d3-param-candidates": [
+     {
+      "start": "startDate",
+      "end": "endDate"
+     }
+    ]
+   }
+  },
+  "/download-service/files/activity/{activityId}": {
+   "get": {
+    "tags": [
+     "Activity"
+    ],
+    "summary": "Aktivität als FIT-Datei",
+    "parameters": [
+     {
+      "name": "activityId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/octet-stream": {}
+      }
+     }
+    }
+   }
+  },
+  "/wellnessactivity-service/activity/summary/range/{fromDate}/{untilDate}": {
+   "get": {
+    "tags": [
+     "Activity"
+    ],
+    "summary": "Aktivitäten (Tagesübersicht)",
+    "parameters": [
+     {
+      "name": "fromDate",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "untilDate",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    }
+   }
+  },
+  "/biometric-service/heartRateZones/v2": {
+   "get": {
+    "tags": [
+     "Health"
+    ],
+    "summary": "Pulszonen",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    }
+   }
+  },
+  "/fitnessage-service/fitnessage/v2/{calendarDate}": {
+   "get": {
+    "tags": [
+     "Health"
+    ],
+    "summary": "Fitness-Alter",
+    "parameters": [
+     {
+      "name": "calendarDate",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    }
+   }
+  },
+  "/goal-service/goal/user/effective/weightgoal/{startDate}/{endDate}": {
+   "get": {
+    "tags": [
+     "Health"
+    ],
+    "summary": "Gewichtsziel",
+    "parameters": [
+     {
+      "name": "startDate",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "endDate",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    },
+    "x-d3-enabled": false
+   }
+  },
+  "/hrv-service/hrv/{calendarDate}": {
+   "get": {
+    "tags": [
+     "Health"
+    ],
+    "summary": "HRV (Tag)",
+    "parameters": [
+     {
+      "name": "calendarDate",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    }
+   }
+  },
+  "/hrv-service/hrv/daily/{fromDate}/{toDate}": {
+   "get": {
+    "tags": [
+     "Health"
+    ],
+    "summary": "HRV (Zeitraum)",
+    "parameters": [
+     {
+      "name": "fromDate",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "toDate",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    }
+   }
+  },
+  "/metrics-service/metrics/maxmet/daily/{startDate}/{endDate}": {
+   "get": {
+    "tags": [
+     "Health"
+    ],
+    "summary": "VO2max",
+    "parameters": [
+     {
+      "name": "startDate",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "endDate",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    }
+   }
+  },
+  "/nutrition-service/food/logs/{date}": {
+   "get": {
+    "tags": [
+     "Health"
+    ],
+    "summary": "Ernährung",
+    "parameters": [
+     {
+      "name": "date",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    }
+   }
+  },
+  "/sleep-service/sleep/dailySleep": {
+   "get": {
+    "tags": [
+     "Health"
+    ],
+    "summary": "Schlaf (Tag)",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    },
+    "x-d3-param-candidates": [
+     {
+      "name": "date"
+     },
+     {
+      "name": "calendarDate"
+     }
+    ]
+   }
+  },
+  "/sleep-service/sleep/dailySleepSummariesByDate": {
+   "get": {
+    "tags": [
+     "Health"
+    ],
+    "summary": "Schlaf (Zeitraum)",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    },
+    "x-d3-param-candidates": [
+     {
+      "start": "startDate",
+      "end": "endDate"
+     },
+     {
+      "start": "fromDate",
+      "end": "toDate"
+     }
+    ]
+   }
+  },
+  "/usersummary-service/stats/hydration/daily/{startDate}/{endDate}": {
+   "get": {
+    "tags": [
+     "Health"
+    ],
+    "summary": "Trinkmenge",
+    "parameters": [
+     {
+      "name": "startDate",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "endDate",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    }
+   }
+  },
+  "/usersummary-service/stats/steps/daily/{startDate}/{endDate}": {
+   "get": {
+    "tags": [
+     "Health"
+    ],
+    "summary": "Schritte",
+    "parameters": [
+     {
+      "name": "startDate",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "endDate",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    }
+   }
+  },
+  "/usersummary-service/stats/stress/daily/{startDate}/{endDate}": {
+   "get": {
+    "tags": [
+     "Health"
+    ],
+    "summary": "Stress",
+    "parameters": [
+     {
+      "name": "startDate",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "endDate",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    }
+   }
+  },
+  "/usersummary-service/usersummary/daily": {
+   "get": {
+    "tags": [
+     "Health"
+    ],
+    "summary": "Tageszusammenfassung",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    },
+    "x-d3-param-candidates": [
+     {
+      "name": "calendarDate"
+     },
+     {
+      "name": "date"
+     }
+    ]
+   }
+  },
+  "/usersummary-service/v2/dailysummaries": {
+   "get": {
+    "tags": [
+     "Health"
+    ],
+    "summary": "Tageszusammenfassungen (Zeitraum)",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    },
+    "x-d3-param-candidates": [
+     {
+      "start": "startDate",
+      "end": "endDate"
+     },
+     {
+      "start": "fromDate",
+      "end": "toDate"
+     },
+     {
+      "name": "calendarDate"
+     }
+    ]
+   }
+  },
+  "/weight-service/weight/range/{startDate}/{endDate}": {
+   "get": {
+    "tags": [
+     "Health"
+    ],
+    "summary": "Gewicht",
+    "parameters": [
+     {
+      "name": "startDate",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "endDate",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    }
+   }
+  },
+  "/wellness-service/wellness/bodyBattery/reports/daily": {
+   "get": {
+    "tags": [
+     "Health"
+    ],
+    "summary": "Body Battery",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    },
+    "x-d3-param-candidates": [
+     {
+      "start": "startDate",
+      "end": "endDate"
+     },
+     {
+      "start": "fromDate",
+      "end": "toDate"
+     }
+    ]
+   }
+  },
+  "/wellness-service/wellness/daily/spo2acclimation/{calendarDate}": {
+   "get": {
+    "tags": [
+     "Health"
+    ],
+    "summary": "SpO2",
+    "parameters": [
+     {
+      "name": "calendarDate",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    }
+   }
+  },
+  "/wellness-service/wellness/dailyHeartRate": {
+   "get": {
+    "tags": [
+     "Health"
+    ],
+    "summary": "Puls am Tag",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    },
+    "x-d3-param-candidates": [
+     {
+      "name": "date"
+     },
+     {
+      "name": "calendarDate"
+     }
+    ]
+   }
+  },
+  "/userprofile-service/userprofile/settings": {
+   "get": {
+    "tags": [
+     "User Profile"
+    ],
+    "summary": "Profil-Einstellungen",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {}
+      }
+     }
+    }
+   }
+  }
+ }
+}
