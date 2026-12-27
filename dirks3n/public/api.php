@@ -66,6 +66,28 @@ try {
             if ($day === today()) Habits::autoComplete($day);
             Http::json(Home::get($day));
 
+        case 'laeufe16':
+            header('Cache-Control: private, no-store');
+            $ty = (string)($_GET['type'] ?? '');
+            Http::json(RunStats::view((string)($_GET['p'] ?? '3m'), validDay($_GET['to'] ?? today()), isset($_GET['from']) ? validDay($_GET['from']) : null, $ty !== '' && isset(RunStats::TYPES[$ty]) ? $ty : null));
+
+        case 'run_type':
+            $b = $post(); Http::json(RunStats::setType((int)($b['id'] ?? 0), (string)($b['type'] ?? '')));
+
+        case 'train_load':
+            Http::json(TrainStats::load(validDay($_GET['to'] ?? today())));
+
+        case 'train_weeks':
+            Http::json(TrainStats::weeks(validDay($_GET['to'] ?? today()), max(1, min(26, (int)($_GET['n'] ?? 8)))));
+
+        case 'train_ring':
+            Http::json(TrainStats::weekRing(validDay($_GET['day'] ?? today())) + ['today' => TrainToday::forDay(validDay($_GET['day'] ?? today()))]);
+
+        case 'train_plan':
+            $f = validDay($_GET['from'] ?? today()); $t = validDay($_GET['to'] ?? $f);
+            if ($t < $f || (strtotime($t) - strtotime($f)) > 45 * 86400) Http::error('Zeitraum höchstens 6 Wochen', 400);
+            Http::json(TrainStats::planRange($f, $t));
+
         case 'tt_assign':
             $b = $post();
             Http::json(TrainToday::assign(validDay($b['day'] ?? today()), (string)($b['uid'] ?? ''), (int)($b['workout_id'] ?? -1)));
@@ -765,11 +787,13 @@ try {
 
         case 'lauf':
             header('Cache-Control: private, no-store');
-            Http::json(Laeufe::detail((int)($_GET['id'] ?? 0)));
+            $la = Laeufe::detail((int)($_GET['id'] ?? 0));
+            $la['rtype'] = RunStats::typeOf($la, $la['zones_used']); $la['rtypes'] = RunStats::TYPES;
+            Http::json($la);
 
         case 'zonen':
             header('Cache-Control: private, no-store');
-            Http::json(Zonen::view() + ['usage' => Zonen::usage(today())]);
+            Http::json(Zonen::view() + ['usage' => Zonen::usage(today()), 'share28' => RunStats::zoneShare(today(), 28)]);
 
         case 'zonen_save':
             $b = $post();

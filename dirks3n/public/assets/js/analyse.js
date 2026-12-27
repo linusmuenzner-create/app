@@ -215,8 +215,10 @@
       ${r.splits && r.splits.length ? `<section class="card"><div class="card-head"><div class="card-title">${ico('list')}Kilometer</div>${csvBtn('anSplCsv')}</div>
         ${tableHtml(['km', 'Tempo', 'GAP', 'Puls', 'Höhe', 'Kadenz'], r.splits.map((s) => [s.km + (s.len && s.len < 1 ? ` <small>(${nf(s.len, 2)})</small>` : ''), esc(s.pace || '–'), esc(s.gap || '–'), s.hr || '–', s.elev != null ? (s.elev > 0 ? '+' : '') + s.elev + ' m' : '–', s.cad || '–']))}</section>` : ''}
       <section class="card"><div class="card-head"><div class="card-title">${ico('swap')}Vergleich</div></div><p class="small secondary">${esc(r.similar.text)}</p></section>
+      ${D.training16 ? D.training16.runTypeCard(r) : ''}
       ${r.strava_id ? `<p class="small muted">Auf Strava: Aktivität ${esc(r.strava_id)} (Segmente und Kudos siehst du in der Strava-App).</p>` : ''}`;
     bindInfo();
+    if (D.training16) D.training16.bindRunType(r, () => renderRun(id));
     if (r.series) {
       const s = r.series; const c = D.C(); const lab = s.t.map((t) => Math.round(t / 60));
       chart('anRunCh', { labels: lab, fullLabels: s.t.map((t, i) => `Minute ${Math.round(t / 60)} · ${nf(s.dist[i], 2)} km`), sets: [{ label: 'Puls', data: s.hr, color: c.critical || '#ff5c6c', fmt: (v) => v + ' bpm' }, { label: 'GAP', data: s.gap, color: c.s1 || '#4cb6e8', axis: 'y2', fmt: (v) => pace(v) + ' /km' }], aria: 'Puls und steigungsbereinigtes Tempo', y2Tick: (v) => pace(v) });
@@ -237,14 +239,26 @@
     const methods = (m) => Object.values(m || {}).map((x) => `<li>${esc(x.text)}: <b>${esc(String(x.value))}</b></li>`).join('');
     const runs = (arr) => (arr || []).map((x) => `<a class="pill sm" href="#/training/lauf/${x.id}">${esc(dtxt(x.day))} · ${x.v || x.hr || ''}</a>`).join(' ');
     const u = d.usage;
+    const sh = d.share28 || { pct: null, target: ['', '', '', '', ''], target_note: '' };
+    const ZP = [['Erholung, Einlaufen, Auslaufen', 'sehr leicht, Nasenatmung möglich'], ['Grundlagenausdauer, Fettstoffwechsel', 'locker, ganze Sätze sprechen'], ['Tempodauerlauf, gemischter Bereich', 'zügig, nur kurze Sätze'], ['Laktatschwelle anheben', 'hart, nur einzelne Wörter'], ['VO2max, kurze Intervalle', 'sehr hart, nicht sprechen']];
     $app.innerHTML = `${head('Lauf-Zonen', 'Training', '#/training/zonen', 'Aus deinen Läufen berechnet und vorsichtig angepasst. Die App ändert in Garmin nichts.')}
       ${d.pending ? `<section class="card an-pend"><div class="card-head"><div class="card-title">${ico('info')}Neue Schätzung</div></div>
         ${Object.entries(d.pending.fields).map(([k, p]) => `<div class="an-draft"><div class="grow"><b>${FN[k]}: ${fv(k, p.from)} → ${fv(k, p.to)}</b> <span class="small">(${p.pct > 0 ? '+' : ''}${nf(p.pct, 1)} %)</span><div class="small secondary">Nicht automatisch übernommen: ${esc(p.why)}.</div></div><button class="pill sm solid" type="button" data-acc="${k}">Übernehmen</button></div>`).join('')}</section>` : ''}
-      <section class="card"><div class="card-head"><div class="card-title">${ico('heart')}Pulszonen</div><span>${chip(cur.source)} ${conf(d.confidence)}</span></div>
+      <section class="card"><div class="card-head"><div class="card-title">${ico('gauge')}Basiswerte</div><span>${chip(cur.source)} ${conf(d.confidence)}</span></div>
+        <div class="ktiles">${Object.keys(FN).map((k) => `<div class="ktile"><span class="eyebrow">${esc(FN[k])}${d.manual.includes(k) ? ' (von dir)' : ''}</span><div class="h-num">${b[k] == null ? '<span class="muted">keine Daten</span>' : (k === 'tp' ? pace(b[k]) + '<small>/km</small>' : b[k] + '<small>bpm</small>')}</div></div>`).join('')}</div></section>
+      <section class="card"><div class="card-head"><div class="card-title">${ico('list')}Deine Zonen</div>${info('Zonentabelle', 'Puls und Tempo zuerst. Prozent bezogen auf deine Laktatschwelle (LTHR) und deine maximale Herzfrequenz (HFmax). Anteil: Laufzeit der letzten 28 Tage je Zone (' + (sh.runs || 0) + ' Läufe mit Puls). ' + sh.target_note)}</div>
+        <div class="tbl-wrap"><table class="tbl16 ztbl"><thead><tr><th>Zone</th><th>Puls bpm</th><th>Tempo min/km</th><th>% LTHR · % HFmax</th><th>Anteil 28 T · Ziel</th><th>Zweck</th><th>Garmin</th><th>Gefühl</th></tr></thead><tbody>
+        ${cur.hr.map((z, i) => { const pz = cur.pace[i]; const to = z.to || (b.hfmax || z.from); const pct = (base) => (base ? `${Math.round(z.from / base * 100)}–${Math.round(to / base * 100)}` : '–');
+          return `<tr><td><b>Z${z.z}</b> ${esc(z.name)}</td><td class="num"><b>${esc(z.range)}</b></td><td class="num">${pz ? esc(pz.range) : '–'}</td><td class="num">${pct(b.lthr)} · ${pct(b.hfmax)}</td>
+            <td class="num">${sh.pct ? `<b>${sh.pct[i]} %</b>` : '–'} · ${esc(sh.target[i])} %</td><td>${esc(ZP[i][0])}</td><td class="num">${d.garmin.have ? esc(String(d.garmin.rows[i].garmin)) : 'nicht geliefert'}</td><td>${esc(ZP[i][1])}</td></tr>`; }).join('')}</tbody></table></div>
+        <p class="small muted">Tempo steigungsbereinigt. Garmin-Zonen nur, wenn du sie unten eingetragen hast.</p></section>
+      <section class="card"><div class="card-head"><div class="card-title">${ico('heart')}Pulszonen grafisch</div><span>${chip(cur.source)} ${conf(d.confidence)}</span></div>
         <div class="an-zones">${cur.hr.map((z) => `<div class="an-zrow"><span class="an-zl"><i class="zdot z${z.z}"></i>Z${z.z} ${esc(z.name)}</span><span class="an-zb"><span class="z${z.z}" style="margin-left:${((z.from - minHr) / Math.max(1, maxHr - minHr) * 100).toFixed(1)}%;width:${(((z.to || maxHr) - z.from + 1) / Math.max(1, maxHr - minHr) * 100).toFixed(1)}%"></span></span><b class="num">${esc(z.range)}</b></div>`).join('')}</div>
         ${cur.pace.length ? `<p class="small secondary" style="margin-top:12px">Tempozonen (min/km, steigungsbereinigt)</p>${tableHtml(['Zone', 'Tempo'], cur.pace.map((z) => [`<i class="zdot z${z.z}"></i>Z${z.z} ${esc(z.name)}`, esc(z.range)]))}` : '<p class="small muted">Tempozonen: Schwellentempo fehlt noch.</p>'}
         <p class="small muted">Modell: ${cur.model === 'karvonen' ? 'Herzfrequenzreserve (Karvonen)' : cur.model === 'lthr' ? 'Prozent der Laktatschwelle (LTHR)' : 'Prozent der HFmax (LTHR fehlt noch)'} · aus ${d.runs} Läufen der letzten 90 Tage</p></section>
-      ${D.ui.secHead('Basis')}
+      ${D.ui.secHead('Änderungsprotokoll')}
+      <section class="card">${d.log.length ? d.log.slice(0, 30).map((l) => `<div class="an-log"><p class="small"><b>${esc(l.at)}</b> · ${esc(l.kind)}${(l.changes || []).length ? ': ' + l.changes.map((c) => `${esc(FN[c.field] || c.field)} ${fv(c.field, c.from)} → ${fv(c.field, c.to)}`).join(', ') : ''}</p>${(l.zones || []).map((z) => `<p class="small secondary" style="margin:0">${esc(z)}</p>`).join('')}<p class="small muted" style="margin:0">${esc(l.reason || '')}</p></div>`).join('') : '<p class="small secondary">Noch keine Änderungen.</p>'}</section>
+      ${D.ui.secHead('Belege und neue Schätzung')}
       <section class="card">${tableHtml(['Wert', 'Gilt', 'Neue Schätzung', ''], Object.keys(FN).map((k) => [esc(FN[k]) + (d.manual.includes(k) ? ' <small>(von dir)</small>' : ''), `<b>${fv(k, b[k])}</b>`, est ? fv(k, est.basis[k]) : '–', det && det[k] ? info(FN[k], (det[k].how || '') + (det[k].note ? '\n\n' + det[k].note : '') + (det[k].method ? '\n\nMethode: ' + det[k].method : '')) : '']))}
         ${det ? `<details class="an-det"><summary>Belege</summary>
           <p class="small"><b>HFmax</b>: ${esc(det.hfmax.method)}${det.hfmax.measured && det.hfmax.measured !== det.hfmax.value ? ' (gemessen ' + det.hfmax.measured + ')' : ''}. Altersgrenzen: ${det.hfmax.age.tanaka} (Tanaka), ${det.hfmax.age.fox} (220 minus Alter).</p><p>${runs(det.hfmax.from)}</p>${det.hfmax.note ? `<p class="small lv-warn">${esc(det.hfmax.note)}</p>` : ''}
@@ -253,7 +267,7 @@
           <p class="small"><b>Schwellentempo</b></p><ul class="small">${methods(det.tp.methods) || '<li>' + esc(det.tp.how) + '</li>'}</ul>
           ${det.tp.cs ? `<p class="small muted">Kritische Geschwindigkeit ${pace(1000 / det.tp.cs.cs)} /km, D′ ${det.tp.cs.d_prime} m.</p>` : ''}</details>` : ''}
         ${(d.history || []).length > 1 ? `<div id="anZHist"></div>` : ''}</section>
-      ${D.ui.secHead('Einstellungen')}
+      ${D.ui.secHead('Eigene Werte und Zurücksetzen')}
       <section class="card"><form id="anZForm" class="an-form">
         <label>Modell <select name="model"><option value="lthr" ${d.model === 'lthr' ? 'selected' : ''}>Prozent der Laktatschwelle (Standard)</option><option value="karvonen" ${d.model === 'karvonen' ? 'selected' : ''}>Herzfrequenzreserve (Karvonen)</option></select></label>
         <div class="an-grid"><label>HFmax <input name="hfmax" inputmode="numeric" placeholder="${b.hfmax || ''}"></label><label>LTHR <input name="lthr" inputmode="numeric" placeholder="${b.lthr || ''}"></label>
@@ -271,8 +285,7 @@
         ${u.weeks.length ? u.weeks.slice(-6).reverse().map((w) => `<p class="small" style="margin:8px 0 0"><b>${esc(String(w.key).replace(/^\d{4}-W0?/, 'KW '))}</b> ${w.pct ? `${w.pct.locker} % locker · ${w.pct.mittel} % mittel · ${w.pct.hart} % hart` : ''}</p>${w.zones_min ? zbar(w.zones_min.map((m) => m * 60)) : ''}<p class="small muted" style="margin:0">${esc(w.text)}</p>`).join('') : '<p class="small secondary">Noch keine Läufe mit Pulsverlauf.</p>'}</section>
       <section class="card"><div class="card-head"><div class="card-title">${ico('run')}Tempo in Zone 2</div>${info('Zone-2-Tempo', u.zone2_pace.how)}</div>
         ${u.zone2_pace.trend ? `<p class="small">Trend: <span class="${u.zone2_pace.trend.verdict === 'besser' ? 'lv-good' : u.zone2_pace.trend.verdict === 'schlechter' ? 'lv-warn' : ''}">${pace(u.zone2_pace.trend.from)} → ${pace(u.zone2_pace.trend.to)} /km (${esc(u.zone2_pace.trend.verdict)})</span></p>` : '<p class="small secondary">Zu wenige Läufe mit mindestens 3 Minuten in Zone 2.</p>'}<div id="anZ2"></div></section>
-      ${D.ui.secHead('Änderungsprotokoll')}
-      <section class="card">${d.log.length ? d.log.slice(0, 30).map((l) => `<div class="an-log"><p class="small"><b>${esc(l.at)}</b> · ${esc(l.kind)}${(l.changes || []).length ? ': ' + l.changes.map((c) => `${esc(FN[c.field] || c.field)} ${fv(c.field, c.from)} → ${fv(c.field, c.to)}`).join(', ') : ''}</p>${(l.zones || []).map((z) => `<p class="small secondary" style="margin:0">${esc(z)}</p>`).join('')}<p class="small muted" style="margin:0">${esc(l.reason || '')}</p></div>`).join('') : '<p class="small secondary">Noch keine Änderungen.</p>'}</section>`;
+`;
     bindInfo();
     $app.querySelectorAll('[data-acc]').forEach((x) => x.addEventListener('click', async () => { try { await post('zonen_save', { op: 'accept', field: x.dataset.acc }); toast('Übernommen'); renderZones(); } catch (e) { toast(e.message); } }));
     document.getElementById('anZForm').addEventListener('submit', async (e) => {
@@ -289,33 +302,46 @@
   }
 
   // ================================================================== Kraft
-  async function renderStrength() {
-    $app.innerHTML = head('Kraft', 'Training', '#/training/kraft') + D.ui.skeleton([200, 260, 200]);
-    let d; try { d = await api('kraft'); } catch (e) { return errBox(e, renderStrength); }
+  const kraftSeg = (v) => `<div class="seg16" role="tablist">${[['', 'Überblick'], ['uebungen', 'Übungen'], ['muskeln', 'Muskelgruppen'], ['rekorde', 'Rekorde']].map(([k, l]) => `<a role="tab" href="#/training/kraft${k ? '/' + k : ''}" aria-selected="${v === k}">${l}</a>`).join('')}</div>`;
+  async function renderStrength(view = '') {
+    $app.innerHTML = head('Kraft', 'Training', '#/training/kraft') + kraftSeg(view) + D.ui.skeleton([200, 260, 200]);
+    let d; try { d = await api('kraft'); } catch (e) { return errBox(e, () => renderStrength(view)); }
+    const V = (k) => view === k;
+    const recs = d.exercises.flatMap((x) => (x.records || []).map((r) => ({ name: x.name, day: r.day, what: r.what }))).sort((a, b) => (a.day < b.day ? 1 : -1));
+    const best = d.exercises.filter((x) => x.best_e1rm).sort((a, b) => b.best_e1rm - a.best_e1rm);
     const rep = d.report; const bal = d.balance;
     const heat = (m) => { const r = Math.min(1, m.sets / m.target_max); return `<div class="an-heat ${m.status === 'zu wenig' ? 'lo' : m.status === 'zu viel' ? 'hi' : m.status === 'knapp' ? 'mid' : 'ok'}" style="--h:${r.toFixed(2)}"><b>${esc(m.name)}</b><span class="num">${nf(m.sets, 1)}</span><span class="small">${esc(m.status)}${m.focus.length ? ' · ' + esc(m.focus.join(', ')) : ''}</span></div>`; };
     const muscleOpts = (sel) => d.muscles.map((m) => `<option value="${esc(m.key)}" ${sel.includes(m.key) ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
-    $app.innerHTML = `${head('Kraft', 'Training', '#/training/kraft', 'Aus deinen Lyfta-Sätzen. Harte Sätze je Muskel sind der wichtigste Wert für Muskelaufbau.')}
+    $app.innerHTML = `${head('Kraft', 'Training', '#/training/kraft', 'Aus deinen Lyfta-Sätzen. Harte Sätze je Muskel sind der wichtigste Wert für Muskelaufbau.')}${kraftSeg(view)}
+      ${V('rekorde') && d.has_data ? `${D.ui.secHead('Bester geschätzter 1RM je Übung')}
+      <section class="card"><div class="tbl-wrap"><table class="tbl16"><thead><tr><th>Übung</th><th>1RM</th><th>zuletzt</th></tr></thead><tbody>${best.map((x) => `<tr><td>${esc(x.name)}</td><td><b>${nf(x.best_e1rm, 1)}</b> kg</td><td>${esc(dtxt(x.last))}</td></tr>`).join('')}</tbody></table></div>
+        <p class="small muted">Geschätzt aus Gewicht und Wiederholungen (Brzycki oder Epley), kein echter Maximalversuch.</p></section>
+      ${D.ui.secHead('Rekorde (neueste zuerst)')}
+      <section class="card">${recs.length ? recs.slice(0, 40).map((r) => `<div class="zrow"><span class="grow"><span class="t">${esc(r.name)}</span><br><span class="s">${esc(dtxt(r.day, { day: 'numeric', month: 'short', year: 'numeric' }))} · ${esc((r.what || []).join(', '))}</span></span></div>`).join('') : '<p class="secondary">Noch keine Rekorde.</p>'}</section>` : ''}
       ${!d.has_data ? empty('Noch keine Kraftdaten', 'Sobald Lyfta Trainings liefert, siehst du hier Sätze je Muskel, 1RM, Rekorde, Plateaus und Balance.') : ''}
-      ${d.unknown.length ? `<section class="card an-pend"><div class="card-head"><div class="card-title">${ico('info')}Unbekannte Übungen (${d.unknown.length})</div></div>
+      ${V('') && d.unknown.length ? `<section class="card an-pend"><div class="card-head"><div class="card-title">${ico('info')}Unbekannte Übungen (${d.unknown.length})</div></div>
         <p class="small secondary">Diese Übungen zählen erst, wenn du die Muskeln bestätigst. Der Vorschlag kommt aus den Angaben von Lyfta, geraten wird nichts.</p>
         ${d.unknown.map((u, i) => `<form class="an-map" data-map="${i}"><b>${esc(u.name)}</b> <span class="small muted">${u.sets} Sätze</span>
           <div class="an-grid"><label class="small">Hauptmuskeln <select name="primary" multiple size="4">${muscleOpts(u.suggest.primary || [])}</select></label><label class="small">Mitbeteiligt <select name="secondary" multiple size="4">${muscleOpts(u.suggest.secondary || [])}</select></label></div>
           <label class="small">Bewegung <select name="movement"><option value="">–</option>${Object.entries(d.movements).map(([k, v]) => `<option value="${k}" ${u.suggest.movement === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
           <button class="pill sm solid">Bestätigen</button></form>`).join('')}</section>` : ''}
-      ${d.has_data ? `
+      ${d.has_data && V('') ? `
       <section class="card"><div class="card-head"><div class="card-title">${ico('calendar')}Diese Woche</div></div><p>${esc(rep.text)}</p>
         ${rep.records.length ? `<p class="small"><b>Rekorde:</b> ${rep.records.map(esc).join(' · ')}</p>` : ''}
         <p class="small"><b>Nächste Woche:</b></p><ul class="small">${rep.next.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>
+      ${D.ui.secHead('Wochen')}
+      <section class="card"><p class="small secondary" style="margin-top:0">Harte Sätze je Woche</p><div id="anKW"></div><p class="small secondary">Volumen (kg × Wiederholungen)</p><div id="anKV"></div><div class="row" style="justify-content:flex-end">${csvBtn('anKWCsv')}</div></section>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn" href="#/training/kraft/muskeln">Muskelgruppen</a><a class="btn" href="#/training/kraft/rekorde">Rekorde</a><a class="btn ghost" href="#/training/kraft/uebungen">Übungen</a></div>` : ''}
+      ${d.has_data && V('muskeln') ? `
       ${D.ui.secHead('Muskeln (harte Sätze diese Woche)')}
       <section class="card"><div class="an-heatgrid">${bal.muscles.map(heat).join('')}</div>
         <p class="small muted">${esc(bal.rule)} ${info('Harte Sätze', 'Ein Satz ist hart, wenn du höchstens 4 Wiederholungen vor dem Muskelversagen aufhörst (RIR aus Lyfta), oder, falls RIR fehlt, mit mindestens 60 % deines besten 1RM trainierst. Hauptmuskel zählt 1, mitbeteiligte Muskeln 0,5. Ziel: 8 bis 20 harte Sätze pro Muskel und Woche.')}</p></section>
       <section class="card"><div class="card-head"><div class="card-title">${ico('swap')}Balance</div></div>
         <p>Druck zu Zug: <b>${bal.push_pull != null ? nf(bal.push_pull, 2) : '–'}</b> (${nf(bal.push, 1)} zu ${nf(bal.pull, 1)} Sätze) · Oberkörper zu Beine: <b>${bal.upper_lower != null ? nf(bal.upper_lower, 2) : '–'}</b></p>
         ${bal.notes.map((n) => `<p class="small lv-warn">${esc(n)}</p>`).join('')}<p class="small muted">${esc(bal.left_right)}</p></section>
-      ${D.ui.secHead('Wochen')}
-      <section class="card"><p class="small secondary" style="margin-top:0">Harte Sätze je Woche</p><div id="anKW"></div><p class="small secondary">Volumen (kg × Wiederholungen)</p><div id="anKV"></div><div class="row" style="justify-content:flex-end">${csvBtn('anKWCsv')}</div></section>
-      ${D.ui.secHead('Übungen')}
+      ` : ''}
+      ${d.has_data && V('') ? `
+      ${D.ui.secHead('Übungen: Empfehlung und Plateau')}
       <section class="card xp-list">${d.exercises.slice(0, 40).map((x) => `<details class="an-ex"><summary><span class="grow"><b>${esc(x.name)}</b><br><span class="small secondary">${x.n} Einheiten · zuletzt ${esc(dtxt(x.last))}${x.best_e1rm ? ' · 1RM ≈ ' + nf(x.best_e1rm, 1) + ' kg' : ''}</span></span>${x.plateau.is ? chip('Plateau', 'warn') : ''}${x.records.length ? chip(x.records.length + ' PR', 'good') : ''}</summary>
           <p class="small"><b>${esc(x.advice.text)}</b></p><p class="small muted">Regel: ${esc(x.advice.rule)}</p><p class="small secondary">${esc(x.plateau.text)}</p>
           ${tableHtml(['Tag', 'Sätze', 'Top', '1RM', 'Volumen'], x.sessions.slice(-8).reverse().map((s) => [esc(dtxt(s.day)), s.sets + ' (' + s.hard + ' hart)', nf(s.top_weight, 1) + ' × ' + s.reps_at_top, s.e1rm ? nf(s.e1rm, 1) + ' <small>' + esc(s.method) + '</small>' : '–', nf(s.volume)]))}
@@ -325,9 +351,9 @@
     $app.querySelectorAll('[data-map]').forEach((f) => f.addEventListener('submit', async (e) => {
       e.preventDefault(); const u = d.unknown[Number(f.dataset.map)]; const sel = (n) => [...f[n].selectedOptions].map((o) => o.value);
       if (!sel('primary').length) return toast('Bitte mindestens einen Hauptmuskel wählen');
-      try { await post('kraft_map', { name: u.name, primary: sel('primary'), secondary: sel('secondary'), movement: f.movement.value }); toast('Gespeichert, zählt jetzt mit'); renderStrength(); } catch (ex) { toast(ex.message); }
+      try { await post('kraft_map', { name: u.name, primary: sel('primary'), secondary: sel('secondary'), movement: f.movement.value }); toast('Gespeichert, zählt jetzt mit'); renderStrength(view); } catch (ex) { toast(ex.message); }
     }));
-    if (d.has_data) {
+    if (d.has_data && V('')) {
       const c = D.C();
       chart('anKW', { labels: d.weeks.map((w) => dtxt(w.from)), fullLabels: d.weeks.map((w) => 'Woche ab ' + dtxt(w.from, { day: 'numeric', month: 'long' })), sets: [{ label: 'Harte Sätze', data: d.weeks.map((w) => w.hard), color: c.s1 || '#4cb6e8', type: 'bar' }], aria: 'Harte Sätze je Woche' });
       chart('anKV', { labels: d.weeks.map((w) => dtxt(w.from)), fullLabels: d.weeks.map((w) => 'Woche ab ' + dtxt(w.from, { day: 'numeric', month: 'long' })), sets: [{ label: 'Volumen', data: d.weeks.map((w) => w.volume), color: c.s2 || '#ffb020', fmt: (v) => nf(v) + ' kg' }], aria: 'Volumen je Woche' });
@@ -363,5 +389,5 @@
   }
 
   D.settingsPages = Object.assign(D.settingsPages || {}, { strava: renderStrava });
-  D.analyse = { renderReadiness, renderPatterns, renderRuns, renderRun, renderZones, renderStrength, partialHtml, suggestionHtml, bindDrafts };
+  D.analyse = { kraftSeg, renderReadiness, renderPatterns, renderRuns, renderRun, renderZones, renderStrength, partialHtml, suggestionHtml, bindDrafts };
 })();

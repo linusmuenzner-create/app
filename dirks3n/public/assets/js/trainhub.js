@@ -76,7 +76,7 @@
     state.onRefresh = renderHub;
   }
 
-  function targetsSheet(t) {
+  function targetsSheet(t, after) {
     sheet(`<h2>Wochenziele</h2><p class="small secondary" style="margin-top:-4px">Gelten nur, wenn für die Woche nichts geplant ist – sonst ist der Plan das Ziel.</p>
       <form id="tgf" class="evform"><div class="group">
         <div class="cell"><span class="grow">Einheiten pro Woche</span><input name="sessions" type="number" min="1" max="14" value="${t.sessions}" style="width:90px"></div>
@@ -85,7 +85,7 @@
       </div><button class="btn primary block">Speichern</button></form>`, (el) => {
       el.querySelector('#tgf').addEventListener('submit', async (e) => {
         e.preventDefault(); const f = e.target;
-        try { await post('train_targets', { sessions: f.sessions.value, minutes: f.minutes.value, mobility: f.mobility.value }); closeSheet(); toast('Gespeichert'); renderHub(); } catch (ex) { toast(ex.message, 5000); }
+        try { await post('train_targets', { sessions: f.sessions.value, minutes: f.minutes.value, mobility: f.mobility.value }); closeSheet(); toast('Gespeichert'); (after || renderHub)(); } catch (ex) { toast(ex.message, 5000); }
       });
     });
   }
@@ -122,7 +122,7 @@
     skel();
     const d = await api('training_hub', { params: { view: 'plan' } });
     const SRC = { lyfta: 'Lyfta', history: 'aus Verlauf', csv: 'CSV' };
-    $app.innerHTML = `${head('Plan', 'Die nächsten 14 Tage', '#/training/plan')}
+    $app.innerHTML = `${head('Plan', 'Vorlagen und die nächsten 14 Tage', '#/training/plan')}${D.training16.planSeg('vorlagen')}
       <section class="card fade-in" style="padding:6px 0">${d.days.map((x) => `<div class="wday ${x.day === today() ? 'is-today' : ''}">
         <div class="wday-d"><span>${esc(dayLabel(x.day, { weekday: 'short' }))}</span><b>${parseDay(x.day).getDate()}</b></div>
         <div class="grow">${x.sessions.filter((s) => s.train).map((s) => `<div class="small"><b>${esc(s.kind)}</b>${s.focus ? ' · ' + esc(s.focus) : ''}<div class="muted">${s.time ? esc(s.time) + ' Uhr · ' : ''}${fmt(s.duration_min)} min · ${esc(s.intensity)}${s.exercises ? ' · ' + s.exercises + ' Übungen' : ''}</div></div>`).join('') || '<span class="small muted">frei</span>'}</div>
@@ -200,7 +200,7 @@
         try { await post('exercise_pref', { id: Number(b.dataset.pref), preference: v }); const e = d.list.find((x) => x.id === Number(b.dataset.pref)); e.preference = v; draw(); toast(v ? 'Gemerkt – der Coach richtet sich danach' : 'Zurückgesetzt'); } catch (ex) { toast(ex.message); }
       }));
     };
-    $app.innerHTML = `${head('Übungen', `${d.list.length} aus deinen Trainings`, '#/training/uebungen')}
+    $app.innerHTML = `${head('Kraft', `${d.list.length} Übungen aus deinen Trainings`, '#/training/kraft')}${D.analyse.kraftSeg ? D.analyse.kraftSeg('uebungen') : ''}
       <div class="searchbox">${ico('search', 'sm')}<input id="exQ" type="search" placeholder="Übung suchen" value="${esc(f.q)}"></div>
       <div class="chipsrow" style="margin-top:8px"><button data-part="" aria-pressed="${!f.part}">Alle</button>${d.parts.slice(0, 12).map((p) => `<button data-part="${esc(p)}" aria-pressed="${f.part === p}">${esc(p)}</button>`).join('')}</div>
       <div id="exList"></div>
@@ -221,15 +221,21 @@
     if (a === 'uebung' && b) return D.trainExercise(Number(b));
     if (a === 'verein') return D.trainVerein(args.slice(1));
     if (a === 'woche') return renderWeek();
-    if (a === 'plan') return renderPlan();
+    if (a === 'plan') return D.training16.renderPlan(args.slice(1));
     if (a === 'uebungen') return renderExercises();
+    if (a === 'mobility') { location.replace('#/yoga'); return undefined; }
+    if (a === 'last') return D.training16.renderLoad();
+    if (a === 'berichte') return D.training16.renderReports();
     if (a === 'verlauf') return D.trainHistory();
     if (a === 'bereitschaft') return D.analyse.renderReadiness();
-    if (a === 'laeufe') return D.analyse.renderRuns();
+    if (a === 'laeufe') return D.training16.renderRuns();
     if (a === 'lauf' && b) return D.analyse.renderRun(Number(b));
     if (a === 'zonen') return D.analyse.renderZones();
-    if (a === 'kraft') return D.analyse.renderStrength();
-    return renderHub();
+    if (a === 'kraft') return b === 'uebungen' ? renderExercises() : D.analyse.renderStrength(b || '');
+    if (a === 'alt') return renderHub();
+    return D.training16.renderToday();
   }
+  D.trainTargetsSheet = targetsSheet;
+  D.trainPlanTemplates = renderPlan;
   D.register('training', route);
 })();

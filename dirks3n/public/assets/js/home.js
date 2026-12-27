@@ -173,19 +173,20 @@
   }
 
   /** Zuordnung korrigieren: anderes Training, keins, oder wieder automatisch */
-  function fixSheet(d, uid) {
-    const u = d.training.units.find((x) => x.uid === uid);
+  function fixUnit(train, day, uid, onDone) {
+    const u = train.units.find((x) => x.uid === uid);
     if (!u) return;
-    const opts = [...d.training.choices.map((c) => [c.id, c.text]), [0, 'Nicht erledigt (keinem Training zuordnen)'], [-1, 'Automatisch erkennen lassen']];
+    const opts = [...train.choices.map((c) => [c.id, c.text]), [0, 'Nicht erledigt (keinem Training zuordnen)'], [-1, 'Automatisch erkennen lassen']];
     sheet(`<h3>${esc(u.title)}</h3><p class="small secondary">Welches Training gehört zu dieser Einheit? Jedes Training zählt nur für eine Einheit.</p>
       <div class="opts">${opts.map(([id, t]) => `<button type="button" class="opt" data-w="${id}" aria-pressed="${(u.workout_id || (u.how === 'gelöst' ? 0 : null)) === id}"><span>${esc(t)}</span></button>`).join('')}</div>`,
     (el) => el.querySelectorAll('[data-w]').forEach((b) => b.addEventListener('click', async () => {
       b.disabled = true;
-      try { const t = await post('tt_assign', { day: d.day, uid, workout_id: Number(b.dataset.w) }); d.training = t; closeSheet(); draw(d); toast('Zuordnung gespeichert'); }
+      try { const t = await post('tt_assign', { day, uid, workout_id: Number(b.dataset.w) }); closeSheet(); onDone(t); toast('Zuordnung gespeichert'); }
       catch (e) { toast(e.message); b.disabled = false; }
     })));
   }
+  function fixSheet(d, uid) { fixUnit(d.training, d.day, uid, (t) => { d.training = t; draw(d); }); }
 
   D.register('heute', render);
-  D.home = { render };
+  D.home = { render, unitHtml, fixUnit, bars };
 })();

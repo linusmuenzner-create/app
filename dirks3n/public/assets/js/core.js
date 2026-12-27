@@ -392,7 +392,7 @@
   }
   // Update 14: Körper und Statistik sind ein Bereich
   const BODY_NAV = [['#/koerper', 'Überblick'], ['#/koerper/werte', 'Alle Werte'], ['#/statistik', 'Verlauf'], ['#/statistik/training', 'Training'], ['#/statistik/lernen', 'Lernen'], ['#/statistik/ernaehrung', 'Ernährung'], ['#/koerper/zusammenhaenge', 'Zusammenhänge'], ['#/koerper/muster', 'Muster']];
-  const TRAINING_NAV = [['#/training', 'Heute'], ['#/training/bereitschaft', 'Bereitschaft'], ['#/training/plan', 'Plan'], ['#/training/woche', 'Woche'], ['#/training/laeufe', 'Läufe'], ['#/training/zonen', 'Lauf-Zonen'], ['#/training/kraft', 'Kraft'], ['#/training/uebungen', 'Übungen'], ['#/training/verlauf', 'Verlauf'], ['#/training/verein', 'Verein'], ['#/yoga', 'Mobility']];
+  const TRAINING_NAV = [['#/training', 'Heute'], ['#/yoga', 'Mobility'], ['#/training/plan', 'Plan'], ['#/training/laeufe', 'Läufe'], ['#/training/zonen', 'Lauf-Zonen'], ['#/training/kraft', 'Kraft'], ['#/training/last', 'Belastung & Erholung'], ['#/training/berichte', 'Wochenberichte']];
 
   // ------------------------------------------------------------------ Bildschirm anlassen (Yoga-Timer)
   let wakeLock = null;

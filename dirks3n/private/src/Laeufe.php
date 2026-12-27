@@ -10,7 +10,7 @@ declare(strict_types=1);
  */
 final class Laeufe
 {
-    public const VERSION = 3;          // Rechenweg-Version: höher = Kennzahlen neu berechnen
+    public const VERSION = 4;          // Rechenweg-Version: höher = Kennzahlen neu berechnen
 
     // ================================================================== Zusammenführen
     /** Strava-Läufe, die zeitlich mit einem Garmin-Training übereinstimmen, zusammenführen (Garmin bleibt) */
@@ -176,6 +176,30 @@ final class Laeufe
                 : ($pct <= 8 ? 'Leichte Drift (5 bis 8 %): Die Dauer liegt an der Grenze deiner aktuellen Grundlage.' : 'Deutliche Drift (über 8 %): Puls steigt bei gleichem Tempo spürbar, z. B. durch Wärme, Müdigkeit, zu wenig Trinken oder zu schnellen Beginn.'))];
     }
 
+    /**
+     * Schnellste Abschnitte über 1, 5 und 10 km innerhalb eines Laufs (Sekunden), aus der Zeitreihe.
+     * Zwei-Zeiger-Verfahren über die Distanz; nur wenn der Lauf lang genug ist. Ohne Zeitreihe: leer (nichts geschätzt).
+     */
+    public static function bestEfforts(array $p): array
+    {
+        $out = [];
+        $n = count($p);
+        if ($n < 10) return $out;
+        foreach ([1000 => '1k', 5000 => '5k', 10000 => '10k'] as $m => $key) {
+            if (end($p)['dist'] < $m) continue;
+            $best = null; $j = 0;
+            for ($i = 0; $i < $n; $i++) {
+                while ($j < $n && $p[$j]['dist'] - $p[$i]['dist'] < $m) $j++;
+                if ($j >= $n) break;
+                $d = $p[$j]['dist'] - $p[$i]['dist'];
+                $sec = ($p[$j]['t'] - $p[$i]['t']) * $m / max(1.0, $d);
+                if ($sec > 0 && ($best === null || $sec < $best)) $best = $sec;
+            }
+            if ($best !== null && $best >= $m / 8) $out[$key] = (int)round($best);   // schneller als 8 m/s = Messfehler
+        }
+        return $out;
+    }
+
     /** Kilometer-Splits aus der Zeitreihe */
     public static function splits(array $p): array
     {
@@ -286,12 +310,13 @@ final class Laeufe
                 'zones' => self::zoneTimes($p, $zones),
                 'splits' => self::splits($p),
                 'series' => self::series($p),
+                'best' => self::bestEfforts($p),
             ];
         } else {
             $out += ['moving_min' => null, 'pace_s' => $km > 0 ? (int)round($min * 60 / $km) : null, 'gap_s' => null, 'avg_hr' => $w['avg_hr'] !== null ? (int)round((float)$w['avg_hr']) : null,
                 'max_hr' => $det['max_hr'] ?? null, 'ef' => $km > 0 && $w['avg_hr'] ? round($km * 1000 / max(1, $min) / (float)$w['avg_hr'], 3) : null, 'elev_up' => $det['elev_m'] ?? null, 'elev_down' => $det['elev_loss_m'] ?? null,
                 'cadence' => $det['cadence'] ?? null, 'stride_cm' => $det['stride_cm'] ?? null, 'temp' => $det['strava']['avg_temp'] ?? null, 'decoupling' => null, 'zones' => null,
-                'splits' => array_map(fn($s) => ['km' => $s['km'] ?? null, 'pace_s' => $s['pace_s'] ?? null, 'pace' => self::paceStr($s['pace_s'] ?? null), 'hr' => $s['hr'] ?? null], (array)($det['splits'] ?? [])), 'series' => null];
+                'splits' => array_map(fn($s) => ['km' => $s['km'] ?? null, 'pace_s' => $s['pace_s'] ?? null, 'pace' => self::paceStr($s['pace_s'] ?? null), 'hr' => $s['hr'] ?? null], (array)($det['splits'] ?? [])), 'series' => null, 'best' => []];
         }
         $out['pace'] = self::paceStr($out['pace_s']); $out['gap'] = self::paceStr($out['gap_s']);
         $out['te_aerobic'] = $det['te_aerobic'] ?? null; $out['te_anaerobic'] = $det['te_anaerobic'] ?? null; $out['recovery_h'] = $det['recovery_h'] ?? null;
