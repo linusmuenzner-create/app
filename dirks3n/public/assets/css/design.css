@@ -13,17 +13,17 @@
   --space-5: 20px;  /* große Karten */
   --space-6: 24px;  /* Abschnitte */
 
-  --radius-card: 20px;
-  --radius-tile: 12px;
-  --radius-btn: 14px;
+  --radius-card: 24px;
+  --radius-tile: 16px;
+  --radius-btn: 999px;
   --radius-pill: 999px;
 
   /* alte Namen zeigen auf die neuen Werte, damit alle Seiten gleich aussehen */
   --r-lg: var(--radius-card);
-  --r-md: var(--radius-btn);
+  --r-md: var(--radius-tile);
   --r-sm: var(--radius-tile);
   --radius-lg: var(--radius-card);
-  --radius: var(--radius-btn);
+  --radius: var(--radius-tile);
   --radius-sm: var(--radius-tile);
   --gap: var(--space-3);
   --pad-card: var(--space-4);
@@ -36,7 +36,7 @@
   --t-meta: 400 0.8125rem/1.125rem var(--font-text);     /* 13/18 */
   --t-label: 500 0.75rem/1rem var(--font-mono);          /* 12 Mono Großbuchstaben */
   --fs-label: 0.75rem;
-  --ls-label: 0.12em;
+  --ls-label: 0.08em;
   --fs-2xl: 1.75rem;
   --lh-text: 1.4667;
   --fs-big: clamp(2.75rem, 11vw, 3.5rem);                /* große Zahl 44 bis 56 */
@@ -44,18 +44,6 @@
   --tabbar-h: 64px;
   --content-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--space-4));
 }
-/* Nebentext heller (mindestens 4,5:1, auf Karten etwa 70 % Weiß) */
-:root, .th-dark {
-  --c-text-2: #BEC3D2;
-  --c-text-3: #A4AABD;
-  --c-glass: #10131C;
-}
-:root[data-theme="light"], .th-light {
-  --c-text-2: #444B61;
-  --c-text-3: #565D74;
-  --c-glass: #F6F7FA;
-}
-
 /* ============================================================ 2. Grundlayout, Hintergrund, Tab-Leiste */
 body { font: var(--t-body); font-variant-numeric: tabular-nums; }
 .app { padding-left: max(var(--space-4), env(safe-area-inset-left)); padding-right: max(var(--space-4), env(safe-area-inset-right)); padding-bottom: var(--content-bottom); }
@@ -63,9 +51,9 @@ body { font: var(--t-body); font-variant-numeric: tabular-nums; }
 body:has(> #tabbar[hidden]) .app { padding-bottom: calc(env(safe-area-inset-bottom) + var(--space-6)); }
 
 /* Hintergrundleuchten: ein ruhiger, großer Verlauf hinter dem Inhalt – keine unscharfen Flecken */
-.aurora { z-index: 0; contain: none; background: radial-gradient(140% 55% at 50% -8%, color-mix(in srgb, var(--a-learn) 16%, transparent), transparent 72%); }
+.aurora { display: none; }
 .aurora i { display: none; }
-body::before { z-index: 0; height: 360px; background: radial-gradient(140% 100% at 50% -10%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 72%); }
+body::before { display: none; }
 #app { position: relative; z-index: 1; }
 
 /* kein Weichzeichner hinter Text: Leisten und Eingabefelder bekommen eine feste Fläche */

@@ -116,7 +116,7 @@
             <input type="date" id="dayPick" tabindex="-1" aria-hidden="true" value="${esc(d.day)}" max="${esc(new Date().toLocaleDateString('sv-SE'))}">
           </div>
         </div>
-        <h1>${isToday ? esc(greeting()) : esc(dayLabel(d.day, { weekday: 'long' }))}</h1>
+        <div class="eyebrow">Tagesprotokoll</div><h1>${isToday ? esc(greeting()) : esc(dayLabel(d.day, { weekday: 'long' }))}</h1>
         ${isToday ? `<div class="updated"><span class="syncdot ${sy ? sy.level : ''}" role="img" aria-label="Datenstand ${sy ? sy.level : ''}"></span><span>${u ? 'Daten ' + esc(syncTxt) : (d.last_updated ? 'Aktualisiert ' + esc(relTime(d.last_updated)) : 'Noch keine Daten')}</span><button id="refreshBtn" type="button">${ico('refresh', 'sm')}Jetzt aktualisieren</button></div>` : ''}
         ${isToday && u && u.garmin && u.garmin.band && u.garmin.band.warn ? `<a class="h-bandwarn" href="#/einstellungen/garmin/vollstaendigkeit">${esc(u.garmin.band.text)} ${esc(u.garmin.band.hint)}</a>` : ''}
       </header>
@@ -569,7 +569,7 @@
       el.addEventListener('change', (e) => { const s = e.target.closest('[data-on]'); if (!s) return; list[Number(s.dataset.on)].on = s.checked; save(); });
       el.querySelector('#cardsReset').onclick = () => { list = CARDS.map((c) => ({ ...c })); paint(el); save(); };
       el.querySelector('#cardsDone').onclick = () => D.closeSheet();
-    }, { onClose: () => { if (location.hash.startsWith('#/heute') || location.hash === '' || location.hash === '#/') draw(d); } });
+    }, { onClose: () => { if (location.hash.startsWith('#/tagebuch')) draw(d); } });
   }
 
   async function refresh(btn) {
@@ -800,6 +800,7 @@
     });
   }
 
-  D.register('heute', renderToday);
+  // Update 16: alte Startseite bleibt vollständig als „Tagesprotokoll“ (Mehr) erhalten
+  D.register('tagebuch', renderToday);
   Object.assign(D, { footballSheet, focusName, FOCUS });
 })();

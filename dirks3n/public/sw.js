@@ -22,8 +22,9 @@ const SHELL = [
   'assets/vendor/katex/katex.min.css?v=0.16.11',
   'assets/vendor/katex/auto-render.min.js?v=0.16.11',
   'assets/icons/icon-192.png',
-  'assets/icons/apple-touch-icon.png',
-  'assets/icons/favicon.svg',
+  'assets/icons/apple-touch-icon-180.png',
+  'assets/icons/icon-512.png',
+  'assets/icons/favicon-32.png',
 ];
 
 self.addEventListener('install', (e) => {

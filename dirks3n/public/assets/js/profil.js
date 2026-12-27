@@ -76,9 +76,8 @@
     const seg = (key, opts) => `<div class="segment" style="margin:0" data-pref="${key}">${opts.map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${D.getPref(key) === k}">${l}</button>`).join('')}</div>`;
     const sub = (t) => `<div class="eyebrow" style="margin:16px 0 8px">${t}</div>`;
     return `<section class="card" data-area="neutral"><div class="card-head"><div class="card-title">${ico('sun', 'sm')}Darstellung</div><a class="small" href="#/styleguide">Styleguide</a></div>
-      ${sub('Hell oder dunkel')}${seg('theme', [['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'System']])}
-      ${sub('Farbstil')}${seg('palette', [['bunt', 'Bunt'], ['ruhig', 'Ruhig']])}
-      <p class="small muted" style="margin:6px 0 0">Bunt: jeder Bereich hat seine Farbe. Ruhig: nur eine Akzentfarbe.</p>
+      ${sub('Hell oder dunkel')}${seg('theme', [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']])}
+      <p class="small muted" style="margin:6px 0 0">Automatisch folgt deinem iPhone (Einstellungen > Anzeige & Helligkeit).</p>
       ${sub('Animationen')}${seg('motion', [['voll', 'Voll'], ['reduziert', 'Reduziert'], ['aus', 'Aus']])}
       <p class="small muted" style="margin:6px 0 0">„Bewegung reduzieren“ am iPhone schaltet automatisch auf Reduziert.</p>
       ${sub('Dichte')}${seg('density', [['luftig', 'Luftig'], ['kompakt', 'Kompakt']])}

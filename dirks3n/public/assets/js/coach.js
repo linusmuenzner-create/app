@@ -138,5 +138,5 @@
   }
 
   D.register('coach', renderCoach);
-  D.register('ziele', renderGoals);
+  D.register('ziele', (args = []) => (args[0] === 'chat' || !D.zielbild ? renderGoals(args.slice(1)) : D.zielbild(args)));
 })();

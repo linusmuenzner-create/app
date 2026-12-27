@@ -381,7 +381,7 @@
   // ------------------------------------------------------------------ Kopfzeile mit Glocke, Coach, Profil
   function topbar() {
     const back = isRootRoute() ? '' : `<button class="topbtn tb-back" type="button" aria-label="Zurück">${ico('prev')}</button>`;
-    return `<div class="topbar">${back}<div class="brand">dirks<span>3</span>n</div><div class="acts">
+    return `<div class="topbar">${back}<a class="brand" href="#/heute" aria-label="dirks3n Startseite"><img src="assets/icons/icon-192.png" alt="" width="36" height="36">dirks3n</a><div class="acts">
       <a class="topbtn" href="#/mitteilungen" aria-label="Mitteilungen">${ico('bell')}${state.unread ? `<span class="badge">${state.unread}</span>` : ''}</a>
       <a class="topbtn" href="#/profil" aria-label="Profil">${ico('user')}</a></div></div>`;
   }
@@ -405,18 +405,20 @@
 
   // ------------------------------------------------------------------ Hell / Dunkel
   // Darstellung: Theme (dark/light/auto), Farbstil (bunt/ruhig), Animationen (voll/reduziert/aus), Dichte (luftig/kompakt)
-  const PREFS = { theme: ['d3-theme', 'dark'], palette: ['d3-palette', 'bunt'], motion: ['d3-motion', 'voll'], density: ['d3-density', 'luftig'] };
+  const PREFS = { theme: ['d3-theme16', 'auto'], motion: ['d3-motion', 'voll'], density: ['d3-density', 'luftig'] };
   const getPref = (k) => { try { return localStorage.getItem(PREFS[k][0]) || PREFS[k][1]; } catch (e) { return PREFS[k][1]; } };
   function applyTheme() {
     const t = getPref('theme');
     const eff = t === 'auto' ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : t;
     const r = document.documentElement;
     r.setAttribute('data-theme', eff);
-    r.setAttribute('data-palette', getPref('palette'));
     r.setAttribute('data-motion', getPref('motion'));
     r.setAttribute('data-density', getPref('density'));
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', css('--c-bg') || '#0B0D14');
+    // Statusleiste und Browserleiste passend zum Theme (ein Tag ohne media, damit die Wahl in der App gilt)
+    document.querySelectorAll('meta[name="theme-color"][media]').forEach((m) => m.remove());
+    let meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) { meta = document.createElement('meta'); meta.name = 'theme-color'; document.head.appendChild(meta); }
+    meta.setAttribute('content', eff === 'light' ? '#F2F1ED' : '#0E0E10');
     return t;
   }
   /** Einstellung setzen, sofort anwenden und (still) auf dem Server sichern */
@@ -482,7 +484,7 @@
         state.csrf = r.csrf;
         const sess = await api('session');
         adoptPrefs(sess.ui);
-        if (sess.needsGoals) location.hash = '#/ziele';
+        if (sess.needsGoals) location.hash = '#/ziele/chat';
         else if (!location.hash || location.hash === '#/') location.hash = '#/heute';
         route();
       } catch (ex) {
@@ -495,27 +497,36 @@
   // ------------------------------------------------------------------ Navigation (Tab-Leiste unten / Seitenleiste ab 700 px)
   // Eine Liste für beide Formen. TEIL 2 ändert hier nur die Einträge.
   // Update 13 (A6): Heute, Lernen, Training, Körper, Kalender, Coach, Statistik. iPhone: 4 Tabs + „Mehr“ (Rest im Blatt), iPad: alles in der Seitenleiste.
+  // Update 16: fünf Haupttabs Heute, Lernen, Training, Körper, Mehr. iPad-Seitenleiste zeigt zusätzlich die wichtigsten Mehr-Einträge.
   const NAV = [
-    { tab: 'heute', href: '#/heute', label: 'Heute', icon: 'home', area: '' },
-    { tab: 'lernen', href: '#/lernen', label: 'Lernen', icon: 'book', area: 'learn' },
-    { tab: 'training', href: '#/training', label: 'Training', icon: 'dumbbell', area: 'train' },
-    { tab: 'koerper', href: '#/koerper', label: 'Körper', icon: 'heart', area: 'body' },
-    { tab: 'kalender', href: '#/kalender', label: 'Kalender', icon: 'calendar', area: 'cal', more: true },
-    { tab: 'coach', href: '#/coach', label: 'Coach', icon: 'chat', area: 'coach', more: true },
+    { tab: 'heute', href: '#/heute', label: 'Heute', icon: 'home' },
+    { tab: 'lernen', href: '#/lernen', label: 'Lernen', icon: 'book' },
+    { tab: 'training', href: '#/training', label: 'Training', icon: 'dumbbell' },
+    { tab: 'koerper', href: '#/koerper', label: 'Körper', icon: 'heart' },
+    { tab: 'mehr', href: '#/mehr', label: 'Mehr', icon: 'grid' },
+  ];
+  const NAV_SIDE = [
+    { tab: 'kalender', href: '#/kalender', label: 'Kalender', icon: 'calendar' },
+    { tab: 'coach', href: '#/coach', label: 'Coach', icon: 'chat' },
+    { tab: 'ziele', href: '#/ziele', label: 'Ziele', icon: 'target' },
+    { tab: 'gewohnheiten', href: '#/gewohnheiten', label: 'Habits', icon: 'habit' },
   ];
   const NAV_FOOT = [
-    { tab: 'profil', href: '#/profil', label: 'Einstellungen', icon: 'settings', area: 'neutral' },
+    { tab: 'profil', href: '#/profil', label: 'Einstellungen', icon: 'settings' },
   ];
-  const TAB_OF = { koerper: 'koerper', einstellungen: 'profil', heute: 'heute', training: 'training', yoga: 'training', kalender: 'kalender', statistik: 'koerper', tag: 'koerper', gewohnheiten: 'heute', lernen: 'lernen', einstufung: 'lernen', wochenplanung: 'kalender', coach: 'coach', ernaehrung: 'heute', essen: 'heute', profil: 'profil', ziele: 'profil', styleguide: 'profil', mitteilungen: 'heute' };
-  const AREA_OF = { koerper: 'body', einstellungen: 'neutral', training: 'train', yoga: 'yoga', lernen: 'learn', einstufung: 'learn', kalender: 'cal', wochenplanung: 'cal', statistik: 'body', tag: 'body', essen: 'food', ernaehrung: 'food', coach: 'coach', profil: 'neutral', styleguide: 'neutral' };
+  // Seite -> Haupttab (unten). Alles aus „Mehr“ markiert unten „Mehr“, in der Seitenleiste den eigenen Eintrag.
+  const TAB_OF = { heute: 'heute', lernen: 'lernen', einstufung: 'lernen', training: 'training', yoga: 'training', koerper: 'koerper', statistik: 'koerper', tag: 'koerper',
+    mehr: 'mehr', kalender: 'mehr', wochenplanung: 'mehr', coach: 'mehr', ziele: 'mehr', gewohnheiten: 'mehr', profil: 'mehr', einstellungen: 'mehr', mitteilungen: 'mehr', essen: 'mehr', ernaehrung: 'mehr', styleguide: 'mehr', tagebuch: 'mehr' };
+  const SIDE_OF = { kalender: 'kalender', wochenplanung: 'kalender', coach: 'coach', ziele: 'ziele', gewohnheiten: 'gewohnheiten', profil: 'profil', einstellungen: 'profil' };
+  const AREA_OF = {};
   const WIDE = { heute: 1, kalender: 1, wochenplanung: 1, statistik: 1, koerper: 1, styleguide: 1 }; // dürfen auf großen Bildschirmen breit werden
-  const navItem = (n, i) => `<a class="nav-i${n.more ? ' nav-more-item' : ''}" href="${n.href}" data-tab="${n.tab}" ${n.area ? `data-area="${n.area}"` : ''} title="${esc(n.label)}" ${i < 9 ? `aria-keyshortcuts="Meta+${i + 1}"` : ''}>${ico(n.icon)}<span>${esc(n.label)}</span></a>`;
+  const navItem = (n, i, cls = '') => `<a class="nav-i${cls}" href="${n.href}" data-tab="${n.tab}" title="${esc(n.label)}" ${i < 9 ? `aria-keyshortcuts="Meta+${i + 1}"` : ''}><i class="nav-c">${ico(n.icon)}</i><span>${esc(n.label)}</span></a>`;
   function buildNav() {
-    $tabbar.innerHTML = `<a class="nav-brand" href="#/heute" aria-label="dirks3n Startseite"><b>3</b><span>dirks3n</span></a>
-      <div class="nav-sec">Bereiche</div>
-      <div class="nav-items"><i class="nav-ind" aria-hidden="true"></i>${NAV.map(navItem).join('')}
-        <button type="button" class="nav-i nav-more" id="navMore" aria-label="Mehr Bereiche" aria-haspopup="dialog">${ico('more')}<span>Mehr</span></button></div>
-      <div class="nav-foot">${NAV_FOOT.map((n) => navItem(n, 99)).join('')}
+    $tabbar.innerHTML = `<a class="nav-brand" href="#/heute" aria-label="dirks3n Startseite"><img src="assets/icons/icon-192.png" alt="" width="36" height="36"><span>dirks3n</span></a>
+      <div class="nav-items">${NAV.map((n, i) => navItem(n, i, n.tab === 'mehr' ? ' nav-mehr' : '')).join('')}</div>
+      <div class="nav-sec">Mehr</div>
+      <div class="nav-items nav-side">${NAV_SIDE.map((n) => navItem(n, 99, ' nav-more-item')).join('')}</div>
+      <div class="nav-foot">${NAV_FOOT.map((n) => navItem(n, 99, ' nav-more-item')).join('')}
         <button type="button" class="nav-toggle" id="navToggle" aria-label="Seitenleiste ein- oder ausklappen">${ico('sidebar')}<span>Einklappen</span></button></div>`;
     $tabbar.addEventListener('click', (e) => {
       const a = e.target.closest('a.nav-i');
@@ -524,11 +535,6 @@
       if (a.classList.contains('active')) {
         if (location.hash === a.getAttribute('href')) { e.preventDefault(); window.scrollTo({ top: 0, behavior: D3motion() ? 'smooth' : 'auto' }); }
       }
-    });
-    document.getElementById('navMore').addEventListener('click', () => {
-      const items = [...NAV.filter((n) => n.more), ...NAV_FOOT];
-      sheet(`<h3>Mehr</h3><div class="more-grid">${items.map((n) => `<a class="more-i" href="${n.href}" ${n.area ? `data-area="${n.area}"` : ''}><span class="ib">${ico(n.icon)}</span><b>${esc(n.label)}</b></a>`).join('')}</div>`,
-        (el) => el.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => closeSheet())));
     });
     document.getElementById('navToggle').addEventListener('click', () => {
       const open = document.documentElement.dataset.side !== 'open';
@@ -557,15 +563,15 @@
     else { ind.style.width = on.offsetWidth + 'px'; ind.style.transform = `translateX(${on.offsetLeft}px)`; }
   }
   window.addEventListener('resize', () => { clearTimeout(moveNavInd._t); moveNavInd._t = setTimeout(applySide, 120); });
-  function setActiveNav(tab) {
-    const mb = document.getElementById('navMore');
-    if (mb) mb.classList.toggle('active', NAV.some((n) => n.more && n.tab === tab) || tab === 'profil');
+  function setActiveNav(tab, page) {
+    const side = SIDE_OF[page] || '';
     $tabbar.querySelectorAll('a.nav-i').forEach((a) => {
-      const on = a.dataset.tab === tab;
-      a.classList.toggle('active', on);
-      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      const t = a.dataset.tab;
+      // Seitenleiste (iPad): eigener Eintrag hat Vorrang; unten (iPhone) markiert .active-m den Tab „Mehr“
+      a.classList.toggle('active', side ? t === side : t === tab);
+      a.classList.toggle('active-m', t === 'mehr' && tab === 'mehr');
+      if (a.classList.contains('active')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
-    moveNavInd();
   }
   function navBadge(tab, n) {
     const a = $tabbar.querySelector(`a.nav-i[data-tab="${tab}"]`);
@@ -584,7 +590,7 @@
 
   // ------------------------------------------------------------------ Router
   // ------------------------------------------------------------------ Raus kommt man überall (3b)
-  const ROOTS = new Set(['', '#', '#/', '#/heute', '#/training', '#/lernen', '#/kalender', '#/statistik', '#/koerper', '#/coach', '#/profil']);
+  const ROOTS = new Set(['', '#', '#/', '#/heute', '#/training', '#/lernen', '#/kalender', '#/statistik', '#/koerper', '#/coach', '#/profil', '#/mehr']);
   function isRootRoute() { return ROOTS.has(location.hash); }
   const trail = [];   // eigene Verlaufsliste: weiß, ob „Zurück“ in der App bleibt
   function noteTrail(h) {
@@ -630,7 +636,7 @@
     const swap = () => {
       document.body.dataset.area = AREA_OF[parts[0]] || '';
       $app.classList.toggle('wide', !!WIDE[parts[0]]);
-      setActiveNav(TAB_OF[parts[0]] || '');
+      setActiveNav(TAB_OF[parts[0]] || '', parts[0]);
       window.scrollTo(0, 0);
       return fn(parts.slice(1));
     };
@@ -677,7 +683,7 @@
         location.reload(); return;
       }
       if (!s.loggedIn) return renderLogin(s.hasUser);
-      if (s.needsGoals) { location.hash = '#/ziele'; route(); return; }
+      if (s.needsGoals) { location.hash = '#/ziele/chat'; route(); return; }
       if (!location.hash) location.hash = '#/heute';
       route();
     } catch (e) {

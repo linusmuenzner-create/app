@@ -129,3 +129,29 @@ leere Profilfelder und die Feiertage Baden-Württemberg als freie Tage.
 - **Auffällig:**
   - Auffällig ist ein Wert erst, wenn er um mehr als die Breite des Normalbereichs (mindestens 10 % des Medians) daneben liegt.
   - Tagessummen sind ausgenommen, weil sie tagsüber noch wachsen.
+
+## Update 16 – Neues Design, neue Struktur, Coach-Fokus (27.12.2026)
+
+Wird mit Update 15 und 15b als **ein** Paket „Update 15 komplett“ ausgeliefert (deine Wahl).
+
+**E0 Bestandsaufnahme (was ist da):**
+
+| Bereich | Seiten heute | Datei |
+|---|---|---|
+| Heute | 18 frei sortierbare Blöcke (Bereitschaft, Training, Lernen, Schlaf, Wasser, Kurz-Check, Habits, …) | heute.js |
+| Training | Heute, Bereitschaft, Plan, Woche, Läufe, Lauf-Zonen, Kraft, Übungen, Verlauf, Verein, Mobility (#/yoga) | trainhub.js, training.js, analyse.js, verein.js, yoga.js |
+| Körper | Überblick, Alle Werte, Verlauf, Training, Lernen, Ernährung, Zusammenhänge, Muster | koerper.js, explore.js, statistik.js |
+| Lernen | Heute, Plan, Karten, Tests, Wissen (Update 13) | lern.js, nw.js, karten.js, … |
+| Kalender | Woche/Tag mit Ziehen, Eingabe (Update 12) | kalender.js |
+| Coach | Chat, Zielabfrage (#/ziele) | coach.js |
+| Sonst | Gewohnheiten, Mitteilungen, Einstellungen (Garmin, Strava, Darstellung, …), Ernährung, Wochenplanung, Einstufungstest, Styleguide | diverse |
+
+**Entscheidungen:**
+1. **Stilvorbild fehlt als Bild.** Gebaut nach deiner Beschreibung (Off-White, schwarze Pillen, Koralle #E8614A, Kreise, Halbring). Kein Nachbau einer bestimmten App.
+2. **Eine Akzentfarbe.** Die alten Bereichsfarben (Violett, Blau, Pink usw.) sind weg. Alle Bereiche nutzen Koralle. Für Kategorien im Kalender und Datenreihen gibt es eine ruhige Palette (Schwarz/Weiß, Koralle, drei Grautöne, gedämpftes Grün und Blau). Der Schalter „Farbstil bunt/ruhig“ entfällt.
+3. **Schrift.** Zahlen jetzt in Inter fett und eng statt Barlow Condensed (näher an „groß, eng, fett“). Labels bleiben Monospace in Großbuchstaben, Abstand etwas kleiner.
+4. **Statusleiste iPhone.** Neu `default` statt `black-translucent`, damit die Uhr im hellen Theme lesbar ist; die Farbe kommt aus `theme-color` je Theme. Gilt erst, wenn das Icon neu zum Home-Bildschirm hinzugefügt wird (das ist wegen des neuen Icons ohnehin nötig).
+5. **Alte Startseite.** Die bisherige Startseite mit Kurz-Check, Wasser, „Eine Zeile am Tag“, Ernährung und Puls-Verlauf bleibt vollständig erhalten unter **Mehr > Tagesprotokoll** (#/tagebuch). Die neue Startseite hat nur die 5 festen Blöcke.
+6. **„Mehr“ ist eine eigene Seite** (#/mehr) statt eines Blatts, damit Zurück und Deep-Links funktionieren und das iPad dieselben Einträge zeigt.
+7. **Zielabfrage-Chat** (früher #/ziele) liegt jetzt unter #/ziele/chat. #/ziele ist die neue Ziele-Seite.
+8. **Fußball:** Rückrundenstart ist ein neues Feld in den Fußball-Einstellungen. Leer = keine Phase, keine Annahme.

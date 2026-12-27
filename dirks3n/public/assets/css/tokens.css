@@ -1,10 +1,9 @@
-/* dirks3n – Design-Tokens (Update 12, Bento-Stil, dunkel zuerst)
+/* dirks3n – Design-Tokens (Update 16: hell + dunkel, eine Akzentfarbe Koralle)
  * Alle Farben, Größen, Abstände, Schatten und Bewegungen der App kommen von hier.
  * Beschreibung und Regeln: docs/design-system.md. Kontraste geprüft (AA), siehe dort.
  *
  * Schalter am <html>-Element:
  *   data-theme   = dark | light          (Dunkel / Hell; "System" löst theme.js auf)
- *   data-palette = bunt | ruhig          (Farbstil)
  *   data-motion  = voll | reduziert | aus (Animationen)
  *   data-density = luftig | kompakt
  * Bereich (setzt die Akzentfarbe für alles darin): data-area = learn | train | cal | stats | coach | nutri | sleep | habits
@@ -22,53 +21,66 @@
 @font-face { font-family: "Barlow Condensed"; src: url("../fonts/barlow-condensed-600-ext.woff2") format("woff2"); font-weight: 600; font-display: swap;
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+2020, U+20A0-20AB, U+20AD-20C0, U+2C60-2C7F, U+A720-A7FF; }
 
+/* Update 16: neues Design. Ruhig, eine Akzentfarbe (Koralle), Schwarz/Weiß für Aktionen.
+ * Dunkel = fast schwarz neutral. Hell steht weiter unten. Kontraste: docs/design-system.md */
 :root, .th-dark {
   color-scheme: dark;
 
   /* ---------- Basis (dunkel) */
-  --c-bg: #0B0D14;
-  --c-surface: #10131C;
-  --c-card: #151926;
-  --c-card-2: #1B2030;
-  --c-card-3: #232A3D;
-  --c-border: rgba(255, 255, 255, 0.07);
-  --c-border-strong: rgba(255, 255, 255, 0.13);
-  --c-hairline: rgba(255, 255, 255, 0.06);
-  --c-scrim: rgba(5, 6, 10, 0.62);
-  --c-glass: rgba(16, 19, 28, 0.78);
+  --c-bg: #0E0E10;
+  --c-surface: #121214;
+  --c-card: #17171A;
+  --c-card-2: #1E1E22;
+  --c-card-3: #26262B;
+  --c-border: #26262B;
+  --c-border-strong: #34343A;
+  --c-hairline: #222226;
+  --c-scrim: rgba(0, 0, 0, 0.62);
+  --c-glass: rgba(14, 14, 16, 0.86);
 
-  /* ---------- Text (AA auf Karte geprüft: 15.9 / 7.9 / 5.2) */
-  --c-text: #F2F4FA;
-  --c-text-2: #A7AEC3;
-  --c-text-3: #858CA3;
-  --c-ink: #0B0D14;            /* Schrift auf gefüllten bunten Flächen */
+  /* ---------- Text (auf Karte #17171A: 16.6 / 8.4 / 5.6) */
+  --c-text: #F3F3F1;
+  --c-text-2: #B3B3B1;          /* entspricht 70 % Weiß */
+  --c-text-3: #8E8E8C;
+  --c-ink: #111111;             /* Schrift auf Koralle */
 
-  /* ---------- Bereichsfarben (je zwei Töne für den Verlauf) */
-  --a-learn: #8B7CFF;   --a-learn-2: #5B8CFF;
-  --a-train: #FF7A59;   --a-train-2: #FFB04A;
-  --a-cal: #4DA3FF;     --a-cal-2: #3FD0F0;
-  --a-stats: #2EE6C5;   --a-stats-2: #4DB8FF;
-  --a-coach: #FF5FA8;   --a-coach-2: #B07CFF;
-  --a-nutri: #B6F04A;   --a-nutri-2: #4AE38A;
-  --a-sleep: #7D8BFF;   --a-sleep-2: #A97CFF;
-  --a-habits: #FFC857;  --a-habits-2: #FF9F43;
+  /* ---------- Aktion: weißer Pillen-Button mit schwarzer Schrift */
+  --c-action: #F3F3F1;
+  --c-action-ink: #0E0E10;
+  --c-accent: #F0705A;          /* Koralle, leicht heller für Kontrast */
+  --c-accent-text: #F28A76;     /* Koralle als Schrift (6.3 auf Karte) */
 
-  /* ---------- Status (Ampel) */
-  --c-success: #3DDC97;
-  --c-warning: #FFB020;
-  --c-danger: #FF5C6C;
-  --c-success-soft: rgba(61, 220, 151, 0.14);
-  --c-warning-soft: rgba(255, 176, 32, 0.14);
-  --c-danger-soft: rgba(255, 92, 108, 0.14);
+  /* ---------- Ruhige Datenpalette */
+  --d-1: #F3F3F1; --d-g1: #9A9A98; --d-g2: #6B6B6E; --d-g3: #45454A;
+  --d-green: #7FAE8C; --d-blue: #8AA8C8;
 
-  /* ---------- Akzent (Standard = Lernen-Violett, Bereiche überschreiben) */
-  --accent: var(--a-learn);
-  --accent-2: var(--a-learn-2);
+  /* ---------- Kategorien (Kalender, Reihen): aus der Palette, kein Bunt */
+  --a-learn: var(--d-blue);    --a-learn-2: var(--d-blue);
+  --a-train: var(--c-accent);  --a-train-2: var(--c-accent);
+  --a-cal: var(--d-g1);        --a-cal-2: var(--d-g1);
+  --a-stats: var(--d-1);       --a-stats-2: var(--d-1);
+  --a-coach: var(--c-accent);  --a-coach-2: var(--c-accent);
+  --a-nutri: var(--d-green);   --a-nutri-2: var(--d-green);
+  --a-sleep: var(--d-blue);    --a-sleep-2: var(--d-blue);
+  --a-habits: var(--d-green);  --a-habits-2: var(--d-green);
+
+  /* ---------- Status (gedämpft, nur für Status) */
+  --c-success: #6FBF8B;
+  --c-warning: #E0A84A;
+  --c-danger: #F08A80;
+  --c-success-soft: rgba(111, 191, 139, 0.14);
+  --c-warning-soft: rgba(224, 168, 74, 0.14);
+  --c-danger-soft: rgba(240, 138, 128, 0.14);
+
+  /* ---------- Akzent: überall Koralle */
+  --accent: var(--c-accent);
+  --accent-2: var(--c-accent);
 
   /* ---------- Schrift */
   --font-text: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-  --font-num: "Barlow Condensed", "Inter", -apple-system, system-ui, sans-serif;
+  --font-num: "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --ls-num: -0.035em;
   /* Größen in rem, damit die iOS-Schriftgröße greift (1rem = 16px bei Standard) */
   --fs-label: 0.6875rem;  /* 11px Mono-Beschriftung in Großbuchstaben */
   --fs-xs: 0.75rem;       /* 12 */
@@ -82,13 +94,13 @@
   --fs-num-xl: 4rem;      /* 64 Heldenzahl */
   --lh-tight: 1.1;
   --lh-text: 1.5;
-  --ls-label: 0.14em;
+  --ls-label: 0.08em;
 
   /* ---------- Form */
   --r-xs: 6px;
   --r-sm: 10px;
-  --r-md: 16px;
-  --r-lg: 24px;
+  --r-md: 18px;
+  --r-lg: 26px;
   --r-pill: 999px;
 
   /* ---------- Abstände (4-Pixel-Raster) */
@@ -100,8 +112,8 @@
   --line-max: 68ch;           /* maximale Zeilenbreite für Fließtext */
 
   /* ---------- Schatten und Leuchten */
-  --shadow-1: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-2: 0 10px 30px -10px rgba(0, 0, 0, 0.6);
+  --shadow-1: none;
+  --shadow-2: 0 10px 30px -12px rgba(0, 0, 0, 0.6);
   --shadow-pop: 0 24px 60px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px var(--c-border-strong);
   --shadow-lift: 0 18px 40px -8px rgba(0, 0, 0, 0.65);
 
@@ -134,64 +146,40 @@
 /* ------------------------------------------------------------ Hell (zweitrangig, AA geprüft) */
 :root[data-theme="light"], .th-light {
   color-scheme: light;
-  --c-bg: #F4F5F9;
-  --c-surface: #EEF0F6;
-  --c-card: #FFFFFF;
-  --c-card-2: #F3F4F9;
-  --c-card-3: #E7E9F1;
-  --c-border: rgba(18, 20, 28, 0.08);
-  --c-border-strong: rgba(18, 20, 28, 0.14);
-  --c-hairline: rgba(18, 20, 28, 0.07);
-  --c-scrim: rgba(18, 20, 28, 0.38);
-  --c-glass: rgba(244, 245, 249, 0.82);
-  --c-text: #12141C;
-  --c-text-2: #4A5168;
-  --c-text-3: #666D84;
-  --c-ink: #FFFFFF;
-  --a-learn: #5B4BD6;   --a-learn-2: #3F6FE0;
-  --a-train: #B83A18;   --a-train-2: #C86A00;
-  --a-cal: #1866C2;     --a-cal-2: #0A8FB0;
-  --a-stats: #08735F;   --a-stats-2: #1A7FC0;
-  --a-coach: #C2185B;   --a-coach-2: #7B3FD0;
-  --a-nutri: #4A7A0A;   --a-nutri-2: #138A4A;
-  --a-sleep: #3F4ED0;   --a-sleep-2: #6A3FD0;
-  --a-habits: #8A6200;  --a-habits-2: #B45309;
-  --c-success: #0F7546;
+  --c-bg: #F2F1ED;              /* warmes Off-White, nicht reinweiß */
+  --c-surface: #EDECE7;
+  --c-card: #FAF9F6;
+  --c-card-2: #F0EFEA;
+  --c-card-3: #E6E5DF;
+  --c-border: rgba(20, 20, 18, 0.08);
+  --c-border-strong: rgba(20, 20, 18, 0.14);
+  --c-hairline: rgba(20, 20, 18, 0.07);
+  --c-scrim: rgba(20, 20, 18, 0.34);
+  --c-glass: rgba(242, 241, 237, 0.88);
+  --c-text: #121211;
+  --c-text-2: #57564F;          /* 7.0 auf Karte */
+  --c-text-3: #6B6A63;          /* 5.0 auf Hintergrund */
+  --c-ink: #111111;
+  --c-action: #111111;
+  --c-action-ink: #FFFFFF;
+  --c-accent: #E8614A;
+  --c-accent-text: #B4412C;     /* 5.4 auf Karte */
+  --d-1: #121211; --d-g1: #8A8984; --d-g2: #B4B3AD; --d-g3: #D6D5CF;
+  --d-green: #4F8160; --d-blue: #4E6F92;
+  --c-success: #2E7D4F;
   --c-warning: #8F5A00;
-  --c-danger: #C8283A;
-  --shadow-1: 0 1px 2px rgba(18, 20, 28, 0.06);
-  --shadow-2: 0 10px 30px -12px rgba(18, 20, 28, 0.18);
-  --shadow-pop: 0 24px 60px -16px rgba(18, 20, 28, 0.28), 0 0 0 1px var(--c-border-strong);
-  --shadow-lift: 0 18px 40px -10px rgba(18, 20, 28, 0.3);
-}
-
-/* ------------------------------------------------------------ Farbstil "Ruhig": eine Akzentfarbe (Violett-Blau) */
-:root[data-palette="ruhig"] {
-  --a-learn: #8C93FF; --a-train: #8C93FF; --a-cal: #8C93FF; --a-stats: #8C93FF;
-  --a-coach: #8C93FF; --a-nutri: #8C93FF; --a-sleep: #8C93FF; --a-habits: #8C93FF;
-  --a-learn-2: #6FA0FF; --a-train-2: #6FA0FF; --a-cal-2: #6FA0FF; --a-stats-2: #6FA0FF;
-  --a-coach-2: #6FA0FF; --a-nutri-2: #6FA0FF; --a-sleep-2: #6FA0FF; --a-habits-2: #6FA0FF;
-}
-:root[data-palette="ruhig"][data-theme="light"] {
-  --a-learn: #4D55D6; --a-train: #4D55D6; --a-cal: #4D55D6; --a-stats: #4D55D6;
-  --a-coach: #4D55D6; --a-nutri: #4D55D6; --a-sleep: #4D55D6; --a-habits: #4D55D6;
-  --a-learn-2: #2F6FD0; --a-train-2: #2F6FD0; --a-cal-2: #2F6FD0; --a-stats-2: #2F6FD0;
-  --a-coach-2: #2F6FD0; --a-nutri-2: #2F6FD0; --a-sleep-2: #2F6FD0; --a-habits-2: #2F6FD0;
+  --c-danger: #B3261E;
+  --c-success-soft: rgba(46, 125, 79, 0.12);
+  --c-warning-soft: rgba(143, 90, 0, 0.12);
+  --c-danger-soft: rgba(179, 38, 30, 0.10);
+  --shadow-1: 0 1px 2px rgba(20, 20, 18, 0.04);
+  --shadow-2: 0 10px 30px -14px rgba(20, 20, 18, 0.16);
+  --shadow-pop: 0 24px 60px -18px rgba(20, 20, 18, 0.26), 0 0 0 1px var(--c-border-strong);
+  --shadow-lift: 0 18px 40px -12px rgba(20, 20, 18, 0.26);
 }
 
 /* ------------------------------------------------------------ Bereiche setzen den Akzent */
-[data-area="learn"]  { --accent: var(--a-learn);  --accent-2: var(--a-learn-2); }
-[data-area="train"]  { --accent: var(--a-train);  --accent-2: var(--a-train-2); }
-[data-area="cal"]    { --accent: var(--a-cal);    --accent-2: var(--a-cal-2); }
-[data-area="stats"]  { --accent: var(--a-stats);  --accent-2: var(--a-stats-2); }
-[data-area="coach"]  { --accent: var(--a-coach);  --accent-2: var(--a-coach-2); }
-[data-area="nutri"]  { --accent: var(--a-nutri);  --accent-2: var(--a-nutri-2); }
-[data-area="sleep"]  { --accent: var(--a-sleep);  --accent-2: var(--a-sleep-2); }
-[data-area="habits"] { --accent: var(--a-habits); --accent-2: var(--a-habits-2); }
-[data-area="yoga"]   { --accent: var(--a-train-2); --accent-2: var(--a-train); }
-[data-area="food"]   { --accent: var(--a-nutri);  --accent-2: var(--a-nutri-2); }
-[data-area="body"]   { --accent: var(--a-sleep);  --accent-2: var(--a-sleep-2); }
-[data-area="neutral"] { --accent: var(--c-text-2); --accent-2: var(--c-text-3); }
+[data-area] { --accent: var(--c-accent); --accent-2: var(--c-accent); }
 
 /* ------------------------------------------------------------ Dichte */
 :root[data-density="kompakt"] { --gap: var(--s-2); --pad-card: var(--s-3); --fs-num: 2.375rem; --fs-num-xl: 3.25rem; }
@@ -208,9 +196,9 @@
 :root, [data-area], .th-dark, .th-light {
   --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent);
   --accent-line: color-mix(in srgb, var(--accent) 38%, transparent);
-  --accent-grad: linear-gradient(135deg, var(--accent), var(--accent-2));
+  --accent-grad: linear-gradient(var(--accent), var(--accent)); /* keine Verläufe mehr */
   --area: var(--accent); --area-soft: var(--accent-soft); --area-line: var(--accent-line);
-  --accent-glow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent), 0 8px 28px -6px color-mix(in srgb, var(--accent) 45%, transparent);
+  --accent-glow: none;
   --bg: var(--c-bg);
   --surface-1: var(--c-card);
   --surface-2: var(--c-card-2);
@@ -227,15 +215,15 @@
   --lime-ink: var(--c-ink);
   --lime-border: var(--accent);
   --lime-soft: var(--accent-soft);
-  --accent-text: var(--accent);
+  --accent-text: var(--c-accent-text);
   --accent-dot: var(--accent);
-  --series-1: var(--a-cal);
-  --series-2: var(--a-stats);
-  --series-3: var(--a-learn);
-  --series-4: var(--a-train);
-  --series-1-soft: color-mix(in srgb, var(--a-cal) 18%, transparent);
+  --series-1: var(--d-1);
+  --series-2: var(--c-accent);
+  --series-3: var(--d-blue);
+  --series-4: var(--d-green);
+  --series-1-soft: color-mix(in srgb, var(--d-1) 12%, transparent);
   --good: var(--c-success);
-  --ok: var(--a-cal);
+  --ok: var(--d-blue);
   --warning: var(--c-warning);
   --critical: var(--c-danger);
   --warn-bg: var(--c-warning-soft); --warn-border: color-mix(in srgb, var(--c-warning) 30%, transparent); --warn-text: var(--c-warning);
@@ -246,7 +234,7 @@
   --shadow-lg: var(--shadow-pop);
   --glow-a: transparent;
   --glow-b: transparent;
-  --c-train: var(--a-train); --c-learn: var(--a-learn); --c-yoga: var(--a-train-2); --c-football: var(--c-success); --c-event: var(--a-cal);
+  --c-train: var(--a-train); --c-learn: var(--a-learn); --c-yoga: var(--a-train-2); --c-football: var(--d-green); --c-event: var(--a-cal);
   --c-cal: var(--a-cal); --c-stats: var(--a-stats); --c-food: var(--a-nutri); --c-coach: var(--a-coach); --c-sleep: var(--a-sleep); --c-habits: var(--a-habits);
   --accent-ink: var(--c-ink);
   --radius-lg: var(--r-lg);
@@ -256,4 +244,14 @@
   --ease: var(--ease-out);
   --font: var(--font-text);
   --font-display: var(--font-num);
+  /* Namen aus Update 16 */
+  --surface: var(--c-card);
+  --line: var(--c-border);
+  --text: var(--c-text);
+  --text-2: var(--c-text-2);
+  --warn: var(--c-warning);
+  --bad: var(--c-danger);
+  --action: var(--c-action);
+  --action-ink: var(--c-action-ink);
+  --d-2: var(--c-accent);
 }

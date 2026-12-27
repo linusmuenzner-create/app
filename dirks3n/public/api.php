@@ -19,7 +19,7 @@ try {
         $uid = Auth::userId();
         Http::json(['loggedIn' => $uid !== null, 'csrf' => Auth::csrfToken(), 'hasUser' => Auth::hasUser(),
             'needsGoals' => $uid !== null && Goals::needsSetup(), 'v' => D3_APP_VERSION,
-            'ui' => $uid !== null ? Settings::get('ui_prefs', null) : null]);
+            'ui' => $uid !== null ? uiPrefsV16() : null]);
     }
     if ($action === 'login' && $method === 'POST') {
         $b = Http::body();
@@ -59,6 +59,16 @@ try {
             $day = validDay($_GET['day'] ?? today());
             if ($day === today()) Habits::autoComplete($day);
             Http::json(todayPayload($day));
+
+        // Update 16: neue Startseite in fünf Blöcken
+        case 'home':
+            $day = validDay($_GET['day'] ?? today());
+            if ($day === today()) Habits::autoComplete($day);
+            Http::json(Home::get($day));
+
+        case 'tt_assign':
+            $b = $post();
+            Http::json(TrainToday::assign(validDay($b['day'] ?? today()), (string)($b['uid'] ?? ''), (int)($b['workout_id'] ?? -1)));
 
         case 'refresh':
             // „Jetzt aktualisieren“ / nach unten ziehen – höchstens alle 60 Sekunden
@@ -1662,10 +1672,22 @@ function statsPayload(string $end, int $range): array
 }
 
 /** Darstellungs-Einstellungen prüfen (nur bekannte Werte, nichts Freies) */
+/** Update 16: einmalig auf „folgt dem iPhone“ zurücksetzen (neues Design), danach gilt deine Wahl */
+function uiPrefsV16(): ?array
+{
+    $ui = Settings::get('ui_prefs', null);
+    if (is_array($ui) && empty($ui['v16'])) {
+        unset($ui['theme'], $ui['palette']);
+        $ui['v16'] = 1;
+        Settings::set('ui_prefs', $ui);
+    }
+    return $ui;
+}
+
 function uiPrefs(array $in, array $old): array
 {
     $allowed = ['theme' => ['dark', 'light', 'auto'], 'palette' => ['bunt', 'ruhig'], 'motion' => ['voll', 'reduziert', 'aus'], 'density' => ['luftig', 'kompakt']];
-    $out = array_intersect_key($old, $allowed + ['cards' => 1, 'seen' => 1]);
+    $out = array_intersect_key($old, $allowed + ['cards' => 1, 'seen' => 1, 'v16' => 1]);
     foreach ($allowed as $k => $vals) {
         if (isset($in[$k]) && in_array($in[$k], $vals, true)) $out[$k] = $in[$k];
     }
