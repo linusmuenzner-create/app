@@ -506,6 +506,7 @@
     if (args[0] === 'tag') return renderDay(args[1]);
     if (args[0] === 'roh') return renderRaw(args[1] || '');
     if (args[0] === 'muster') return renderPatterns();
+    if (args[0] === 'zusammenhaenge') return D.analyse.renderPatterns();
     return (D.koerperHome || home)();
   });
   // alter Link „#/tag/DATUM“ (Statistik) zeigt jetzt die neue Tagesansicht

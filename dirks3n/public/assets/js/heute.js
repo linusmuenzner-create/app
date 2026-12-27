@@ -42,7 +42,7 @@
     { id: 'move', name: 'Bewegung', on: true },
     { id: 'water', name: 'Wasser', on: true },
     { id: 'streak', name: 'Serie', on: true },
-    { id: 'mood', name: 'Stimmung und Energie', on: true },
+    { id: 'mood', name: 'Kurz-Check (Stimmung, Energie, Muskelkater)', on: true },
     { id: 'habits', name: 'Gewohnheiten', on: true },
     { id: 'learnweek', name: 'Wochenziel Lernen', on: true },
     { id: 'next', name: 'Nächster Termin', on: true },
@@ -143,6 +143,7 @@
     };
     pick.onchange = () => { if (pick.value) { state.day = pick.value; renderToday(); } };
     if (d.readiness && d.readiness.card) D.ui.bindReadiness($app, d.readiness.card);
+    if (isToday) loadSuggestion();
     document.getElementById('cardsEdit').onclick = () => (u ? editSheet(d) : cardsSheet(d));
     if (u) D.explore.bindInsights($app);
     const hm = document.getElementById('hMore');
@@ -266,6 +267,24 @@
     });
   }
 
+  /** Update 15: Trainingsvorschlag mit Begründung und Kalender-Entwurf (annehmen oder ablehnen) in der Bereitschaftskarte */
+  async function loadSuggestion() {
+    const host = document.getElementById('rdySug');
+    if (!host) return;
+    const [b, m] = await Promise.all([api('bereitschaft', { params: { days: 7 } }).catch(() => null), api('muster').catch(() => null)]);
+    if (!document.body.contains(host)) return;
+    const s = b && b.suggestion;
+    const dr = ((b && b.drafts) || []).filter((x) => x.status === 'entwurf');
+    const top = ((m && m.patterns && m.patterns.cards) || []).slice(0, 3);
+    host.innerHTML = (s ? `<div class="rdy-sug"><p style="margin:0"><b>${esc(s.label)}.</b> ${esc(s.text)}</p>
+      ${dr.map((x) => `<div class="an-draft"><div class="grow small"><b>${esc(x.title)}</b> · ${esc(String(x.start_at).slice(11, 16))} bis ${esc(String(x.end_at).slice(11, 16))}</div><div class="row" style="gap:6px"><button class="pill sm" type="button" data-dec="${x.id}" data-acc="0">Ablehnen</button><button class="pill sm solid" type="button" data-dec="${x.id}" data-acc="1">In Kalender</button></div></div>`).join('')}</div>` : '')
+      + (top.length ? `<div class="rdy-sug"><span class="small secondary">Was deine Daten zeigen</span>${top.map((c) => `<p class="small" style="margin:0">${esc(c.text)}</p>`).join('')}<a class="small" href="#/koerper/zusammenhaenge" style="min-height:44px;display:flex;align-items:center">Alle Zusammenhänge mit Belegen</a></div>` : '');
+    host.querySelectorAll('[data-dec]').forEach((x) => x.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      try { await post('vorschlag', { id: Number(x.dataset.dec), accept: x.dataset.acc === '1' }); toast(x.dataset.acc === '1' ? 'Im Kalender eingetragen' : 'Abgelehnt'); loadSuggestion(); } catch (ex) { toast(ex.message, 5000); }
+    }));
+  }
+
   /** Die einzelnen Karten. Leerer String = Karte entfällt an diesem Tag (z. B. keine Trainings). */
   function renderers(d) {
     const c = C();
@@ -281,7 +300,7 @@
       readiness() {
         // Update 14: gemeinsamer Baustein (auch auf „Körper“), Statuszeile aus allen Kennzahlen
         const cd = r.card || { score: r.score, status: { text: r.label, cls: 'none' }, metrics: [], summary: '' };
-        const extra = d.football && d.football.phase ? `<p class="small secondary" style="margin:0">${ico('ball', 'sm')} ${esc(footballText(d.football))}</p>` : '';
+        const extra = (d.football && d.football.phase ? `<p class="small secondary" style="margin:0">${ico('ball', 'sm')} ${esc(footballText(d.football))}</p>` : '') + (isToday ? '<div id="rdySug" aria-live="polite"></div>' : '');
         return wrap('readiness', 'b-w', D.ui.readiness(cd, { extra }));
       },
       training() {
@@ -355,9 +374,10 @@
         const row = (key, label, words) => `<div class="mood-row"><div class="bsub">${label}</div><div class="seltiles" role="group" aria-label="${label}">
           ${words.map((w, i) => `<button type="button" class="seltile" data-${key}="${i + 1}" aria-pressed="${log[key] === i + 1}" aria-label="${label}: ${w}"><b>${i + 1}</b><small>${w}</small></button>`).join('')}</div></div>`;
         return `<section class="bcard b-w" data-card="mood" data-area="coach" id="moodCard">
-          ${lbl('smile', 'Stimmung und Energie', '<span class="lbl-r">nur für dich</span>')}
+          ${lbl('smile', 'Kurz-Check', '<span class="lbl-r">nur für dich</span>')}
           ${row('mood', 'Stimmung', ['mies', 'mäßig', 'okay', 'gut', 'super'])}
           ${row('energy', 'Energie', ['leer', 'müde', 'okay', 'wach', 'voll'])}
+          ${row('soreness', 'Muskelkater', ['keiner', 'leicht', 'spürbar', 'deutlich', 'stark'])}
         </section>`;
       },
       habits() {
@@ -492,8 +512,8 @@
     const card = document.getElementById('moodCard');
     if (!card) return;
     const log = d.day_log;
-    card.querySelectorAll('[data-mood],[data-energy]').forEach((b) => b.addEventListener('click', async () => {
-      const key = b.dataset.mood ? 'mood' : 'energy';
+    card.querySelectorAll('[data-mood],[data-energy],[data-soreness]').forEach((b) => b.addEventListener('click', async () => {
+      const key = b.dataset.mood ? 'mood' : b.dataset.energy ? 'energy' : 'soreness';
       const val = Number(b.dataset[key]);
       const before = log[key];
       const next = before === val ? null : val;

@@ -151,6 +151,8 @@
               <button class="rdy-more" type="button" data-explain>${ico('info', 'sm')}Erklärung</button>
             </div>
           </div>
+          ${cd.warning ? `<div class="rdy-warn" role="note">${ico('warn', 'sm')}<span><b>${esc(cd.warning.title)}</b><br><span class="small">${esc(cd.warning.text)}</span></span></div>` : ''}
+          ${(cd.partial || []).length ? `<div class="rdy-part" aria-label="Teilbereitschaft">${cd.partial.map((p) => `<span class="rdy-pt"><span class="small secondary">${esc(p.name)}</span><b class="num">${p.score}</b></span>`).join('')}</div>` : ''}
           ${(cd.metrics || []).length ? `<div class="metrics">${cd.metrics.map(ui.metric).join('')}</div>` : ''}
           ${extra}
         </div>
@@ -163,7 +165,9 @@
         <div class="rdy-explain">
           <p class="small secondary">Der Wert (0 bis 100) zeigt, wie erholt du heute im Vergleich zu deinem eigenen Normalwert bist. Er wird ohne KI aus deinen Messwerten berechnet.</p>
           ${cd.incomplete ? `<p><b>Unvollständig:</b> ${esc(cd.summary || '')}</p>` : ''}
-          ${parts.length ? `${ui.secHead('Bestandteile')}<ul>${parts.map((p) => `<li><b>${esc(p.name)}</b>: ${p.points} von 100 Punkten, zählt ${p.weight} %</li>`).join('')}</ul>` : ''}
+          ${parts.length ? `${ui.secHead('Bestandteile')}<ul>${parts.map((p) => `<li><b>${esc(p.name)}</b>: ${p.points} von 100 Punkten, zählt ${String(p.weight).replace('.', ',')} %</li>`).join('')}</ul>` : ''}
+          ${(cd.missing || []).length ? `<p class="small"><b>Fehlt:</b> ${esc(cd.missing.join(', '))}</p>` : ''}
+          <p><a href="#/training/bereitschaft" data-close>Alle Eingaben, Gewichte und Verlauf</a></p>
           ${(cd.metrics || []).length ? `${ui.secHead('Deine Werte heute')}<div class="metrics" style="grid-template-columns:1fr">${cd.metrics.map(ui.metric).join('')}</div>` : ''}
           ${ui.secHead('So entsteht die Statuszeile')}
           <ul class="small secondary">
@@ -171,11 +175,11 @@
             <li>„Gut“ nur, wenn kein Wert deutlich auffällig ist.</li>
             <li>„Mittel“, sobald ein Wert auffällig ist (gelb).</li>
             <li>„Erholung nötig“ nur, wenn mindestens ein Wert deutlich auffällig ist (rot).</li>
-            <li>Fehlen Schlaf oder HRV und Ruhepuls mit 3 Tagen Verlauf, steht „Unvollständig“ und es gibt keinen Score.</li>
+            <li>Fehlen Schlaf oder HRV und Ruhepuls, oder hat die Baseline noch keine 14 Tage, steht „Unvollständig“ und es gibt keinen Score.</li>
           </ul>
           <p class="small muted">Auf der Skala ist dein Schnitt die Mitte. Der Punkt zeigt, wo der heutige Wert liegt. Keine medizinische Diagnose.</p>
         </div>
-        <button class="btn block" type="button" id="rdyClose">Schließen</button>`, (el) => { el.querySelector('#rdyClose').onclick = () => window.D3.closeSheet(); });
+        <button class="btn block" type="button" id="rdyClose">Schließen</button>`, (el) => { el.querySelector('#rdyClose').onclick = () => window.D3.closeSheet(); el.querySelectorAll('[data-close]').forEach((a) => a.addEventListener('click', () => window.D3.closeSheet())); });
     },
     /** Karte und Erklär-Knopf verbinden */
     bindReadiness(root, cd) {

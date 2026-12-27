@@ -29,11 +29,12 @@ $r = req('POST', $api . 'login', json_encode(['username' => $user, 'password' =>
 $login = json_decode($r['body'], true); $csrf = $login['csrf'] ?? ($s['csrf'] ?? '');
 t('Login klappt', $r['code'] === 200, $r['code'] . ' ' . substr($r['body'], 0, 100));
 // 3) no-store auf Gesundheitsseiten
-foreach (['body', 'body_ai', 'garmin_status', 'ingest_token'] as $a) {
+foreach (['body', 'body_ai', 'garmin_status', 'ingest_token', 'bereitschaft', 'muster', 'kraft', 'laeufe', 'zonen', 'strava', 'garmin_diagnosis'] as $a) {
     $r = req('GET', $api . $a); t("Cache-Control no-store: $a", $r['code'] === 200 && str_contains($r['head'], 'no-store'), $r['code'] . ' ' . trim(preg_replace('/.*cache-control:([^\r\n]*).*/s', '$1', $r['head'])));
 }
+$r = req('GET', $api . 'strava'); t('Strava-Status ohne Secret/Token', !preg_match('/secret_enc|access_token|refresh_token|"secret"/i', $r['body']), substr($r['body'], 0, 80));
 // 4) CSRF: schreibende Aktionen ohne Token werden abgelehnt
-foreach (['body_ai', 'health_import', 'ingest_token', 'garmin_sync', 'lern_import_apply', 'nw_settings', 'event_save'] as $a) {
+foreach (['body_ai', 'health_import', 'ingest_token', 'garmin_sync', 'lern_import_apply', 'nw_settings', 'event_save', 'vorschlag', 'zonen_save', 'strava_save', 'kraft_map', 'bereitschaft_weights', 'muster_hide'] as $a) {
     $r = req('POST', $api . $a, '{}', ['Content-Type: application/json']); t("CSRF fehlt → 403: $a", $r['code'] === 403, (string)$r['code']);
 }
 // 5) Upload: Typ und Größe

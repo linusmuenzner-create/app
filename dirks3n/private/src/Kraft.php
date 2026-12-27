@@ -464,14 +464,15 @@ final class Kraft
         $prs = [];
         foreach ($ex as $x) foreach ($x['records'] as $r) if ($r['day'] >= $mon) $prs[] = $x['name'] . ': ' . implode(', ', $r['what']);
         $bal = self::balance($cur['sets'] ? $cur : $prev, self::goalFocus());
-        $weak = array_values(array_filter($bal['muscles'], fn($m) => $m['status'] === 'zu wenig' || $m['status'] === 'knapp'));
+        // Ohne Kraftdaten in beiden Wochen keine Schwachstellen behaupten (nichts erfinden)
+        $weak = $cur['sets'] || $prev['sets'] ? array_values(array_filter($bal['muscles'], fn($m) => $m['status'] === 'zu wenig' || $m['status'] === 'knapp')) : [];
         usort($weak, fn($a, $b) => (count($b['focus']) <=> count($a['focus'])) ?: ($a['sets'] <=> $b['sets']));
         $plateaus = array_values(array_filter($ex, fn($x) => $x['plateau']['is']));
         $next = [];
         foreach (array_slice($weak, 0, 2) as $w) $next[] = $w['name'] . ': 2 bis 4 harte Sätze mehr' . ($w['focus'] ? ' (wichtig für ' . implode(', ', array_unique($w['focus'])) . ')' : '') . '.';
         foreach (array_slice($plateaus, 0, 2) as $p) $next[] = $p['name'] . ': ' . $p['advice']['text'];
         return ['week' => $cur, 'prev' => $prev, 'records' => $prs, 'weak' => array_slice($weak, 0, 4), 'plateaus' => array_map(fn($p) => ['name' => $p['name'], 'text' => $p['plateau']['text']], $plateaus),
-            'balance' => $bal, 'next' => $next ?: ['Weiter so: Alle Muskeln im Zielbereich.'],
+            'balance' => $bal, 'next' => $next ?: [$cur['sets'] || $prev['sets'] ? 'Weiter so: Alle Muskeln im Zielbereich.' : 'Noch keine Kraftdaten aus Lyfta in den letzten zwei Wochen, deshalb keine Empfehlung.'],
             'text' => $cur['sessions'] ? $cur['sessions'] . ' Kraft-Einheiten, ' . $cur['hard'] . ' harte Sätze, ' . number_format($cur['volume'], 0, ',', '.') . ' kg Volumen' . ($prev['hard'] ? ' (Vorwoche ' . $prev['hard'] . ' harte Sätze)' : '') . '.' : 'Diese Woche noch keine Kraft-Einheit aus Lyfta.'];
     }
 

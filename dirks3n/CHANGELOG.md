@@ -1,5 +1,14 @@
 # Änderungen
 
+## Update 15 (Version 39) – Datenpipeline, Analyse, Läufe, Lauf-Zonen, Kraft, Strava
+Anleitung, cron-job.org-Werte, Strava-Einrichtung, Abnahmeliste und Grenzen: `docs/UPDATE15.md`. Pipeline: `PIPELINE-DIAGNOSE.md`. Tests: `docs/TESTBERICHT-UPDATE15.md`.
+Datenbank: Schema 18 (9 neue Tabellen), automatisch beim ersten Öffnen nach Sicherung `vor-update15`. Rückweg: `private/sql/rollback18.sql`.
+- Garmin-Abruf: jede Abfrage einzeln, gestaffelt, mit Rohdaten, Felderkatalog, FIT-Dateien und Diagnose-Seite.
+- Bereitschaft neu: mit Teilbereitschaft (Ausdauer, Kraft, Beweglichkeit), Gewichte lernen ab 8 Wochen, Vorschlag mit Kalender-Entwurf.
+- Körper > Zusammenhänge: Korrelationen mit Zeitversatz, nur stabile Muster.
+- Training > Läufe, Lauf-Detail, Lauf-Zonen, Kraft. Strava direkt angebunden (nur lesend).
+- Heute: Kurz-Check mit Muskelkater, Vorschlag und bis zu 3 Erkenntnisse in der Bereitschaftskarte.
+
 ## Update 14 (Version 38) – Garmin-Daten-Explorer, Körper + Statistik vereint, neue Startseite
 Anleitung, Abnahmeliste und Grenzen: `docs/UPDATE14.md`. Datenbank: Schema 17 (`d3_insights`), automatisch beim ersten Öffnen.
 - **Datenbasis:**

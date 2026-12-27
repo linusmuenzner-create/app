@@ -106,6 +106,7 @@ function d3_run_cron(string $job): string
     if (class_exists('Bereitschaft') && ($job === 'bereitschaft' || ($all && $timeLeft() > 10 && d3_due('bereitschaft', 60)))) {
         try {
             Bereitschaft::forDay(Kern::addDays($day, -1)); Bereitschaft::forDay($day);
+            if ($timeLeft() > 20) Bereitschaft::backfill($day, 180, 60);
             $l = Bereitschaft::learn($day);
             if ($l['done']) $log[] = 'Bereitschaft: Gewichte angepasst';
             if ($hour >= 5) Bereitschaft::suggestion($day);

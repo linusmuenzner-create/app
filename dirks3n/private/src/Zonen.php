@@ -84,6 +84,11 @@ final class Zonen
 
     private static function save(array $st): void
     {
+        $old = (array)Settings::get('run_zones', []);
+        // Zonen geändert: zwischengespeicherte Lauf-Kennzahlen (Zeit in Zonen) neu berechnen lassen
+        if (json_encode($old['basis'] ?? null) !== json_encode($st['basis'] ?? null) || ($old['model'] ?? 'lthr') !== ($st['model'] ?? 'lthr')) {
+            if (Aggregator::hasTable('d3_run_metrics')) Db::run('DELETE FROM d3_run_metrics');
+        }
         Settings::set('run_zones', $st);
     }
 
@@ -399,7 +404,7 @@ final class Zonen
 
     public static function reset(): array
     {
-        Settings::set('run_zones', ['model' => self::state()['model']]);
+        self::save(['model' => self::state()['model']]);
         self::log(['kind' => 'zurückgesetzt', 'changes' => [], 'reason' => 'Alle Werte zurückgesetzt, neue Schätzung aus deinen Läufen.', 'zones' => []]);
         self::update(today());
         return self::view();

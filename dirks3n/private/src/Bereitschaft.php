@@ -357,6 +357,20 @@ final class Bereitschaft
         return $r;
     }
 
+    /** Fehlende Tage der letzten $days Tage nachrechnen (höchstens $max pro Aufruf, für den Cronjob) */
+    public static function backfill(string $to, int $days = 180, int $max = 20): int
+    {
+        if (!Aggregator::hasTable('d3_readiness_days')) return 0;
+        $have = array_flip(array_column(Db::all('SELECT day FROM d3_readiness_days WHERE day > ? - INTERVAL ? DAY', [$to, $days]), 'day'));
+        $n = 0;
+        for ($i = 1; $i <= $days && $n < $max; $i++) {
+            $d = Kern::addDays($to, -$i);
+            if (isset($have[$d])) continue;
+            self::snapshot($d, self::compute($d)); $n++;
+        }
+        return $n;
+    }
+
     public static function history(string $to, int $days = 90): array
     {
         if (!Aggregator::hasTable('d3_readiness_days')) return [];

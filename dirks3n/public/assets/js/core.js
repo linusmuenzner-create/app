@@ -50,7 +50,7 @@
     toast._t = setTimeout(() => { $toast.hidden = true; }, ms || 3200);
   }
 
-  const APP_V = 38; // gleiche Zahl wie D3_APP_VERSION (PHP) und ?v= in index.html
+  const APP_V = 39; // gleiche Zahl wie D3_APP_VERSION (PHP) und ?v= in index.html
   async function api(action, { method = 'GET', body = null, params = {} } = {}, retried = false) {
     const qs = new URLSearchParams({ a: action, ...params }).toString();
     let res;
@@ -391,8 +391,8 @@
     return `<nav class="subnav">${items.map(([href, label]) => `<a href="${href}" class="${href === active ? 'on' : ''}">${esc(label)}</a>`).join('')}</nav>`;
   }
   // Update 14: Körper und Statistik sind ein Bereich
-  const BODY_NAV = [['#/koerper', 'Überblick'], ['#/koerper/werte', 'Alle Werte'], ['#/statistik', 'Verlauf'], ['#/statistik/training', 'Training'], ['#/statistik/lernen', 'Lernen'], ['#/statistik/ernaehrung', 'Ernährung'], ['#/koerper/muster', 'Muster']];
-  const TRAINING_NAV = [['#/training', 'Heute'], ['#/training/verein', 'Verein'], ['#/training/woche', 'Woche'], ['#/training/plan', 'Plan'], ['#/training/uebungen', 'Übungen'], ['#/training/verlauf', 'Verlauf'], ['#/yoga', 'Mobility']];
+  const BODY_NAV = [['#/koerper', 'Überblick'], ['#/koerper/werte', 'Alle Werte'], ['#/statistik', 'Verlauf'], ['#/statistik/training', 'Training'], ['#/statistik/lernen', 'Lernen'], ['#/statistik/ernaehrung', 'Ernährung'], ['#/koerper/zusammenhaenge', 'Zusammenhänge'], ['#/koerper/muster', 'Muster']];
+  const TRAINING_NAV = [['#/training', 'Heute'], ['#/training/bereitschaft', 'Bereitschaft'], ['#/training/plan', 'Plan'], ['#/training/woche', 'Woche'], ['#/training/laeufe', 'Läufe'], ['#/training/zonen', 'Lauf-Zonen'], ['#/training/kraft', 'Kraft'], ['#/training/uebungen', 'Übungen'], ['#/training/verlauf', 'Verlauf'], ['#/training/verein', 'Verein'], ['#/yoga', 'Mobility']];
 
   // ------------------------------------------------------------------ Bildschirm anlassen (Yoga-Timer)
   let wakeLock = null;

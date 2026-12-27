@@ -3,8 +3,8 @@
  * Gesundheitsdaten (api.php) werden NIE zwischengespeichert.
  * Empfängt außerdem Push-Mitteilungen (Erinnerungen, Coach, Monatsbericht).
  */
-const CACHE = 'dirks3n-shell-v38';
-const V = '?v=38';
+const CACHE = 'dirks3n-shell-v39';
+const V = '?v=39';
 const SHELL = [
   './',
   'index.html',
@@ -13,7 +13,7 @@ const SHELL = [
   'assets/css/app.css' + V,
   'assets/css/components.css' + V,
   'assets/css/design.css' + V,
-  ...['theme', 'icons', 'core', 'motion', 'ui', 'heute', 'gewohnheiten', 'training', 'trainhub', 'ernaehrung', 'yoga', 'nlparse', 'kalender', 'statistik', 'coach', 'profil', 'garmin', 'lernen', 'karten', 'lernstat', 'wissen', 'nw', 'lern', 'koerper', 'explore', 'foto', 'wochenplan', 'einstufung', 'workouts', 'verein', 'styleguide'].map((f) => `assets/js/${f}.js${V}`),
+  ...['theme', 'icons', 'core', 'motion', 'ui', 'heute', 'gewohnheiten', 'training', 'trainhub', 'ernaehrung', 'yoga', 'nlparse', 'kalender', 'statistik', 'coach', 'profil', 'garmin', 'analyse', 'lernen', 'karten', 'lernstat', 'wissen', 'nw', 'lern', 'koerper', 'explore', 'foto', 'wochenplan', 'einstufung', 'workouts', 'verein', 'styleguide'].map((f) => `assets/js/${f}.js${V}`),
   'assets/fonts/inter-latin.woff2',
   'assets/fonts/jetbrains-mono-500.woff2',
   'assets/fonts/barlow-condensed-600.woff2',

@@ -224,6 +224,11 @@
     if (a === 'plan') return renderPlan();
     if (a === 'uebungen') return renderExercises();
     if (a === 'verlauf') return D.trainHistory();
+    if (a === 'bereitschaft') return D.analyse.renderReadiness();
+    if (a === 'laeufe') return D.analyse.renderRuns();
+    if (a === 'lauf' && b) return D.analyse.renderRun(Number(b));
+    if (a === 'zonen') return D.analyse.renderZones();
+    if (a === 'kraft') return D.analyse.renderStrength();
     return renderHub();
   }
   D.register('training', route);
