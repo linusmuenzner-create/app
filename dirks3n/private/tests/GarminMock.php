@@ -119,7 +119,8 @@ final class GarminMock
             $c = Garmin::config();
             $paths = array_column($c['endpoints'], 'path');
             $ok('Swagger: Basis- und Token-Adresse erkannt', $imp['base_url'] === 'https://mock.garmin.test/personal/v1' && $imp['token_url'] === 'https://mock.garmin.test/oauth/token');
-            $ok('Swagger: nur GET ohne ID-Platzhalter (5 Abfragen)', count($paths) === 5 && !in_array('/activities/{activityId}', $paths, true) && !in_array('/upload', $paths, true), implode(', ', $paths));
+            $ok('Swagger: alle GET-Abfragen (7), Abfragen mit ID als Folge-Abfrage je Aktivität, kein POST', count($paths) === 7 && !in_array('/upload', $paths, true)
+                && (array_column($c['endpoints'], null, 'path')['/activities/{activityId}/fit']['child'] ?? '') === 'activityId' && empty(array_column($c['endpoints'], null, 'path')['/dailies']['child']), implode(', ', $paths));
             $byPath = array_column($c['endpoints'], null, 'path');
             $ok('Swagger: Datumsbereich erkannt (Datum, Sekunden, Pfad)', ($byPath['/dailies']['range']['type'] ?? '') === 'start_end' && ($byPath['/sleeps']['range']['fmt'] ?? '') === 'epoch' && ($byPath['/hrv/{calendarDate}']['range']['type'] ?? '') === 'path_date');
             try { Garmin::importSpec('{"foo":1}'); $ok('Falsche Datei wird abgelehnt', false); } catch (InvalidArgumentException $e) { $ok('Falsche Datei wird abgelehnt', true); }

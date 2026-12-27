@@ -131,6 +131,54 @@ final class FitParser
         return $out;
     }
 
+    // ------------------------------------------------------------------ Update 15: Zeitreihe, Runden, Sitzungen (umgerechnet)
+    /**
+     * Messpunkte, Runden und Sitzungen in normalen Einheiten.
+     * - Zeit: Unix-Sekunden.
+     * - Strecke: m. Tempo: m/s. Höhe: m. Kadenz: 1/min. Leistung: W. Temperatur: °C. GPS: Grad.
+     * Ungültige Werte bleiben null.
+     */
+    public static function detail(string $bin): array
+    {
+        $p = self::parse($bin);
+        $m = $p['messages'];
+        $sc = fn(array $v, int $k, float $div, float $off = 0) => isset($v[$k]) && is_numeric($v[$k]) ? round($v[$k] / $div - $off, 3) : null;
+        $semi = fn(array $v, int $k) => isset($v[$k]) && is_int($v[$k]) ? round($v[$k] * (180 / 2147483648), 6) : null;
+        $records = [];
+        foreach ($m[20] ?? [] as $v) {
+            if (!isset($v[253])) continue;
+            $records[] = ['ts' => self::toUnix((int)$v[253]), 'hr' => $v[3] ?? null, 'cad' => $v[4] ?? null, 'power' => $v[7] ?? null, 'temp' => $v[13] ?? null,
+                'dist' => $sc($v, 5, 100), 'speed' => $sc($v, 73, 1000) ?? $sc($v, 6, 1000), 'elev' => $sc($v, 78, 5, 500) ?? $sc($v, 2, 5, 500),
+                'lat' => $semi($v, 0), 'lon' => $semi($v, 1)];
+        }
+        $lap = fn(array $v, bool $sess) => array_filter(['start' => isset($v[2]) ? self::toUnix((int)$v[2]) : null, 'elapsed_s' => $sc($v, 7, 1000), 'timer_s' => $sc($v, 8, 1000),
+            'dist_m' => $sc($v, 9, 100), 'avg_hr' => $v[$sess ? 16 : 15] ?? null, 'max_hr' => $v[$sess ? 17 : 16] ?? null, 'avg_speed' => $sc($v, $sess ? 14 : 13, 1000),
+            'kcal' => $v[11] ?? null], fn($x) => $x !== null);
+        $counts = [];
+        foreach ($m as $g => $list) $counts[$g] = count($list);
+        return ['records' => $records, 'laps' => array_map(fn($v) => $lap($v, false), $m[19] ?? []), 'sessions' => array_map(fn($v) => $lap($v, true), $m[18] ?? []), 'counts' => $counts];
+    }
+
+    /** Zeitreihe einer Aktivität speichern (Sekunden ab Start, gleiche Sekunde: der letzte Wert gilt). @return int Punkte */
+    public static function storeSamples(int $workoutId, array $records, int $startTs): int
+    {
+        if (!$records || !Aggregator::hasTable('d3_activity_samples')) return 0;
+        Db::run('DELETE FROM d3_activity_samples WHERE workout_id = ?', [$workoutId]);
+        $rows = [];
+        foreach ($records as $r) {
+            $t = (int)$r['ts'] - $startTs;
+            if ($t < 0 || $t > 86400 * 2) continue;
+            $rows[$t] = [$workoutId, $t, $r['hr'] ?? null, $r['speed'] ?? null, $r['dist'] ?? null, $r['elev'] ?? null, $r['cad'] ?? null, $r['power'] ?? null, $r['temp'] ?? null, $r['lat'] ?? null, $r['lon'] ?? null];
+        }
+        foreach (array_chunk(array_values($rows), 500) as $chunk) {
+            $args = [];
+            foreach ($chunk as $r) array_push($args, ...$r);
+            Db::run('INSERT INTO d3_activity_samples (workout_id, t, hr, speed, dist, elev, cad, power, temp, lat, lon) VALUES '
+                . implode(',', array_fill(0, count($chunk), '(?,?,?,?,?,?,?,?,?,?,?)')) . ' ON DUPLICATE KEY UPDATE hr = VALUES(hr), speed = VALUES(speed), dist = VALUES(dist), elev = VALUES(elev)', $args);
+        }
+        return count($rows);
+    }
+
     // ------------------------------------------------------------------ Für Tests: kleine FIT-Datei schreiben
     public static function build(array $messages): string
     {

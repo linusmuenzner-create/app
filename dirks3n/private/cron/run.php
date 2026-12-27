@@ -76,10 +76,10 @@ function d3_run_cron(string $job): string
         }
     }
 
-    // 3b) Update 13: Garmin (offizielle API) – tagsüber alle 15 min, nachts stündlich; Sperrdatei + Pause bei Überlastung
+    // 3b) Garmin (offizielle API) – Update 15: tagsüber alle 5 min (live), stündlich 3 Tage, nachts 14 Tage, wöchentlich 90 Tage; Sperrdatei + Pause bei Überlastung
     if (class_exists('GarminSync') && GarminSync::configured() && ($job === 'garmin' || ($all && $timeLeft() > 20 && GarminSync::due()))) {
         try {
-            $r = GarminSync::run((int)max(10, min(40, $timeLeft() - 15)));
+            $r = GarminSync::run((int)max(10, min(50, $timeLeft() - 10)));
             $log[] = 'Garmin: ' . $r['message'] . " ({$r['requests']} Abrufe)";
         } catch (Throwable $e) {
             $log[] = 'Garmin-Fehler: ' . $e->getMessage();
@@ -273,6 +273,7 @@ function d3_run_cron(string $job): string
         // Minutenwerte nach 400 Tagen löschen (Tageswerte bleiben erhalten)
         Db::run('DELETE FROM d3_heart_rate WHERE ts < ?', [now()->modify('-400 days')->format('Y-m-d H:i:s')]);
         Db::run('DELETE FROM d3_intraday WHERE ts < ?', [now()->modify('-400 days')->format('Y-m-d H:i:s')]);
+        if (Aggregator::hasTable('d3_garmin_fetch_log')) Db::run('DELETE FROM d3_garmin_fetch_log WHERE at_utc < UTC_TIMESTAMP() - INTERVAL 60 DAY');
         foreach (['app.log', 'php-error.log'] as $lf) {
             $p = D3_PRIVATE . '/logs/' . $lf;
             if (is_file($p) && filesize($p) > 2 * 1024 * 1024) {

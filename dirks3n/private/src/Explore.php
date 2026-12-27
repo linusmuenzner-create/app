@@ -342,10 +342,13 @@ final class Explore
         $garminRaw = Aggregator::hasTable('d3_garmin_raw') ? Db::value('SELECT MAX(fetched_at) FROM d3_garmin_raw') : null;
         $other = Db::value("SELECT MAX(received_at) FROM d3_sync_log WHERE kind IN ('google','google_fast','health','lyfta')");
         $last = max((string)$garminRaw, (string)$other) ?: null;
+        // Update 15: Garmin-Daten zählen ab dem Zeitpunkt, an dem das Band zuletzt synchronisiert hat (nicht ab dem Abruf)
+        $band = GarminSync::configured() ? GarminSync::bandSync() : null;
+        if ($band && !empty($band['ts'])) $last = max((string)$other, (string)$band['ts']) ?: null;
         $det = $dec['details'] ?? [];
         return ['layout' => $layout, 'mini' => $mini, 'week' => ['key' => $wk, 'name' => $wm['n'], 'meta' => Metrics::forClient()[$wk], 'days' => $week],
             'insights' => array_slice(Insights::forDay($day), 0, 3), 'quality' => Links::quality($day), 'sync' => self::syncState($last),
-            'garmin' => ['configured' => GarminSync::configured(), 'light' => GarminSync::light()],
+            'garmin' => ['configured' => GarminSync::configured(), 'light' => GarminSync::light(), 'band' => $band],
             'agenda' => self::agenda($events, $sessions, $workouts),
             'advice' => $dec === null ? null : self::trainingAdvice($score, !empty($det['plan_unit']['duty']) && empty($det['plan_unit']['skipped']), (bool)($dec['train'] ?? false)),
             'metrics' => array_map(fn($m) => ['key' => $m['key'], 'n' => $m['n']], array_values(Metrics::forClient()))];

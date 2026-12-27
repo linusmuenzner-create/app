@@ -8,9 +8,9 @@ declare(strict_types=1);
  */
 final class Migrate
 {
-    public const LATEST = 17;
+    public const LATEST = 18;
     /** Name der Sicherung vor dem jeweils neuesten Umbau */
-    private const BACKUP_LABEL = [7 => 'vor-lernumbau', 8 => 'vor-lernumbau', 11 => 'vor-lernphase-nw', 12 => 'vor-nw-analyse', 13 => 'vor-wochenpensum', 14 => 'vor-stabiler-plan', 15 => 'vor-update12-design', 16 => 'vor-update13', 17 => 'vor-update14'];
+    private const BACKUP_LABEL = [7 => 'vor-lernumbau', 8 => 'vor-lernumbau', 11 => 'vor-lernphase-nw', 12 => 'vor-nw-analyse', 13 => 'vor-wochenpensum', 14 => 'vor-stabiler-plan', 15 => 'vor-update12-design', 16 => 'vor-update13', 17 => 'vor-update14', 18 => 'vor-update15'];
     private static bool $checked = false;
 
     public const SQL_NUTRITION = "CREATE TABLE IF NOT EXISTS d3_nutrition (
@@ -296,6 +296,16 @@ final class Migrate
             case 17: // Update 14: Garmin-Daten-Explorer (nur neue Tabelle d3_insights)
                 self::runCreates('update17.sql');
                 Aggregator::resetTableCache();
+                break;
+            case 18: // Update 15: Garmin-Datenpipeline (Abruf-Protokoll, Felderkatalog, Abweichungen, Aktivitäts-Zeitreihen)
+                self::runCreates('update18.sql');
+                Aggregator::resetTableCache();
+                // Takt auf 5 Min. (tagsüber) / 30 Min. (nachts), aber nur wenn noch die alten Standardwerte gespeichert sind
+                $gc = (array)Settings::get('garmin_cfg', []);
+                if ($gc && (int)($gc['interval_day_min'] ?? 15) === 15 && (int)($gc['interval_night_min'] ?? 60) === 60) {
+                    $gc['interval_day_min'] = 5; $gc['interval_night_min'] = 30;
+                    Settings::set('garmin_cfg', $gc);
+                }
                 break;
         }
     }

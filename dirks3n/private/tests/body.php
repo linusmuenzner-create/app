@@ -95,10 +95,10 @@ try {
     $s4 = GarminSync::run(10, '2027-03-11');
     flock($h, LOCK_UN); fclose($h);
     $t('Sperrdatei: zweiter gleichzeitiger Lauf wird übersprungen', str_contains($s4['message'], 'läuft bereits'));
-    $t('Zeitplan: tagsüber 15 min, nachts 60 min', (function () { $st = GarminSync::state(); $st['last_try'] = '2027-03-11 10:00:00'; Settings::set('garmin_sync_state', $st);
-        return !GarminSync::due(new DateTimeImmutable('2027-03-11 10:10:00')) && GarminSync::due(new DateTimeImmutable('2027-03-11 10:15:00')) && !GarminSync::due(new DateTimeImmutable('2027-03-12 02:00:00')) === false; })());
+    $t('Zeitplan: tagsüber alle 5 min (Update 15)', (function () { $st = GarminSync::state(); $st['last_try'] = '2027-03-11 10:00:00'; Settings::set('garmin_sync_state', $st);
+        return !GarminSync::due(new DateTimeImmutable('2027-03-11 10:04:00')) && GarminSync::due(new DateTimeImmutable('2027-03-11 10:05:00')); })());
     $st = GarminSync::state(); $st['last_try'] = '2027-03-12 01:30:00'; Settings::set('garmin_sync_state', $st);
-    $t('Nachts: nach 30 min noch nicht fällig', !GarminSync::due(new DateTimeImmutable('2027-03-12 02:00:00')) && GarminSync::due(new DateTimeImmutable('2027-03-12 02:30:00')));
+    $t('Nachts alle 30 min: nach 20 min noch nicht fällig, nach 30 min fällig', !GarminSync::due(new DateTimeImmutable('2027-03-12 01:50:00')) && GarminSync::due(new DateTimeImmutable('2027-03-12 02:00:00')));
     $map = GarminSync::map('sleep', ['calendarDate' => '2027-03-05', 'sleepLevelsMap' => ['deep' => [['startTimeInSeconds' => strtotime('2027-03-05 01:00 Europe/Berlin'), 'endTimeInSeconds' => strtotime('2027-03-05 02:00 Europe/Berlin')]], 'light' => [['startTimeInSeconds' => strtotime('2027-03-04 23:30 Europe/Berlin'), 'endTimeInSeconds' => strtotime('2027-03-05 01:00 Europe/Berlin')]]]], '2027-03-05');
     $t('Schlafphasen: Zeiten in Ortszeit, leichter Schlaf = core', $map[0][0]['start'] === '2027-03-05 01:00:00' && $map[0][1]['text'] === 'core', json_encode($map[0]));
     Garmin::$transport = null; Garmin::$sleeper = null;

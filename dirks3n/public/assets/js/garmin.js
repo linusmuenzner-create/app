@@ -77,6 +77,7 @@
     let g = await api('garmin_status');
     const draw = (fresh) => {
       $app.innerHTML = `${topbar()}<header class="page-h"><div class="eyebrow">Einstellungen · Verbindungen</div><h1>Garmin</h1></header>
+        <a class="card cat-link" href="#/einstellungen/garmin/vollstaendigkeit"><span class="tile-ico">${ico('check')}</span><span class="grow"><b>Vollständigkeit</b><span class="small secondary">Kommt alles an? Lücken, Abrufe pro Tag, neue Felder, Diagnose-Bericht</span></span>${ico('next', 'sm')}</a>
         <a class="card cat-link" href="#/einstellungen/datenkatalog"><span class="tile-ico">${ico('search')}</span><span class="grow"><b>Datenkatalog</b><span class="small secondary">Was kommt wirklich an, seit wann, aus welcher Quelle</span></span>${ico('next', 'sm')}</a>
         <div class="bento-wrap"><div class="bento cols-2">${keyCard(g)}${specCard(g)}${discoveryCard(g, fresh)}${fallbackCard()}</div></div>`;
       bind();
@@ -131,5 +132,123 @@
     draw();
   }
 
+  // ================================================================== Update 15: Einstellungen > Garmin > Vollständigkeit
+  const lvlTag = (r) => `<span class="avail ${r.level === 'ja' ? 'yes' : r.level === 'teilweise' ? 'part' : 'no'}">${esc(r.status)}</span>`;
+  const dShort = (d) => { const [, m, t] = String(d).split('-'); return `${+t}.${+m}.`; };
+  const gapTxt = (g) => {
+    if (!g.length) return '';
+    const shown = g.slice(0, 6).map(dShort).join(', ');
+    return `${g.length} ${g.length === 1 ? 'Tag fehlt' : 'Tage fehlen'}: ${shown}${g.length > 6 ? ' …' : ''}`;
+  };
+
+  function fullCards(o) {
+    const b = o.band || {};
+    const maxReq = Math.max(1, ...(o.requests_per_day || []).map((r) => +r.n));
+    const head = `<section class="bcard" data-area="body"><div class="lbl"><span class="ib">${ico('refresh')}</span>Stand</div>
+      <ul class="list2">
+        <li><span class="grow"><b>Dein Band</b><br><span class="small ${b.warn ? 'gv-warn' : 'secondary'}">${esc(b.text || 'Band zuletzt synchronisiert: noch nie')}</span>${b.warn && b.hint ? `<br><span class="small">${esc(b.hint)}</span>` : ''}</span></li>
+        <li><span class="grow"><b>Abruf durch die App</b><br><span class="small secondary">${esc(o.light ? o.light.text : '')}</span></span></li>
+        <li><span class="grow"><b>Takt</b><br><span class="small secondary">tagsüber alle ${o.interval.day} Min., nachts alle ${o.interval.night} Min.; stündlich die letzten 3 Tage, nachts 14 Tage, wöchentlich 90 Tage</span></span></li>
+        ${o.fails ? `<li><span class="grow"><b>Fehlversuche in Folge: ${o.fails}</b><br><span class="small secondary">${esc(o.last_error || '')}</span></span></li>` : o.last_error ? `<li><span class="grow"><b>Letzter Hinweis</b><br><span class="small secondary">${esc(o.last_error)}</span></span></li>` : ''}
+      </ul>
+      <div class="small muted" style="margin-top:10px">Abrufe pro Tag (heute ${o.requests_today})</div>
+      <div class="reqbars">${(o.requests_per_day || []).map((r) => `<div title="${esc(r.d)}: ${r.n} Abrufe${+r.n429 ? `, ${r.n429}× zu viele (429)` : ''}${+r.n5xx ? `, ${r.n5xx}× Server-Fehler` : ''}"><i style="height:${Math.max(4, Math.round(+r.n / maxReq * 48))}px" class="${+r.n429 || +r.n5xx ? 'bad' : ''}"></i><span>${dShort(r.d)}</span><b>${r.n}</b></div>`).join('') || '<p class="small muted">Noch keine Abrufe protokolliert.</p>'}</div>
+    </section>`;
+    const hist = o.history || {};
+    const histCard = `<section class="bcard" data-area="body"><div class="lbl"><span class="ib">${ico('calendar')}</span>Verlauf nachladen</div>
+      <div class="pbar2 ${hist.done ? 'p-ok' : ''}" style="--p:${(hist.pct || 0) / 100}"><i></i></div>
+      <p class="small secondary" style="margin:6px 0 0">${hist.done ? 'Fertig.' : `${hist.pct || 0} % – läuft nachts und in Pausen mit, damit der Live-Abruf nicht gebremst wird.`}${hist.oldest ? ` Ältester Tag mit Daten: ${esc(hist.oldest)}.` : ''}</p>
+      <ul class="list2" style="margin-top:8px">${(o.passes || []).map((p) => `<li><span class="grow"><b>${esc(p.name)}</b></span><span class="small secondary">${p.running ? 'läuft' : p.finished ? esc(relTime(p.finished)) : 'noch nie'}</span></li>`).join('')}
+      ${o.child_queue ? `<li><span class="grow"><b>Warten auf Einzelabruf</b> <span class="small secondary">(Aktivitätsdetails, FIT-Dateien)</span></span><span class="small secondary">${o.child_queue}</span></li>` : ''}</ul>
+    </section>`;
+    const matrix = `<section class="bcard span-2" data-area="body"><div class="lbl"><span class="ib">${ico('check')}</span>Was kommt an (letzte 30 Tage)</div>
+      <table class="avail-t"><thead><tr><th>Datenart</th><th>Tage</th><th>Status</th></tr></thead><tbody>
+      ${o.matrix.map((r) => `<tr><td><b>${esc(r.name)}</b>${r.gaps.length ? `<br><span class="small secondary">${esc(gapTxt(r.gaps))}</span>` : ''}${r.last_day && r.level !== 'ja' ? `<br><span class="small muted">zuletzt ${esc(r.last_day)}</span>` : ''}</td><td class="mono">${r.days}/${r.window}</td><td class="gv-st">${lvlTag(r)}</td></tr>`).join('')}
+      </tbody></table>
+      <p class="small muted" style="margin:0 0 10px">„Noch nie geliefert“ heißt: Garmin hat für dein Band bisher nichts geschickt. Die App rechnet dafür nichts aus.</p>
+      <button class="btn primary block" id="gvRepair" ${o.configured ? '' : 'disabled'}>${ico('refresh', 'sm')}Jetzt nachladen${o.gap_days.length ? ` (${o.gap_days.length} ${o.gap_days.length === 1 ? 'Tag' : 'Tage'})` : ''}</button>
+      ${o.repair_queue.length ? `<p class="small secondary" style="margin:6px 0 0">In der Warteschlange: ${o.repair_queue.length} Tage, werden in den nächsten Läufen geholt.</p>` : ''}
+    </section>`;
+    const eps = `<section class="bcard span-2" data-area="body"><div class="lbl"><span class="ib">${ico('list')}</span>Abfragen</div>
+      <ul class="list2">${o.endpoints.map((e) => `<li><span class="grow"><b>${esc(e.label)}</b> <span class="small muted">${esc(e.kind)}</span><br><span class="small secondary mono">${esc(e.path)}</span>${e.error ? `<br><span class="small gv-warn">${esc(e.error)}</span>` : ''}</span>
+        <span class="small secondary" style="text-align:right">${!e.enabled ? 'aus' : e.status == null ? 'nie' : statusTxt(e.status)}${e.at ? `<br>${esc(relTime(e.at))}` : ''}${e.records != null ? `<br>${e.records} Datensätze` : ''}</span></li>`).join('') || '<li class="small muted">Noch keine API-Beschreibung eingelesen.</li>'}</ul>
+    </section>`;
+    const fields = `<section class="bcard span-2" data-area="body"><div class="lbl"><span class="ib">${ico('search')}</span>Neue Felder entdeckt <span class="small muted">(${o.fields_new.length} von ${o.fields_total})</span></div>
+      <p class="small secondary" style="margin:0 0 8px">Garmin schickt Felder, die die App noch nicht auswertet. Sie werden trotzdem gespeichert. Zahlen kannst du als eigene Kennzahl freigeben.</p>
+      <ul class="list2">${o.fields_new.slice(0, 40).map((f) => `<li><span class="grow"><b class="mono">${esc(f.path)}</b><br><span class="small secondary">${esc(f.dtype)} · ${esc(f.ftype)} · ${f.seen}× gesehen</span></span>
+        ${/zahl/i.test(f.ftype) ? `<button class="pill" data-rel="${esc(f.dtype)}|${esc(f.path)}">Freigeben</button>` : ''}<button class="pill ghost" data-ign="${esc(f.dtype)}|${esc(f.path)}">Ausblenden</button></li>`).join('') || '<li class="small muted">Keine neuen Felder.</li>'}</ul>
+      ${o.fields_released.length ? `<div class="small muted" style="margin-top:10px">Freigegeben: ${o.fields_released.map((f) => esc(f.path)).join(', ')}</div>` : ''}
+    </section>`;
+    const cmp = `<section class="bcard span-2" data-area="body"><div class="lbl"><span class="ib">${ico('swap')}</span>Tag vergleichen</div>
+      <p class="small secondary" style="margin:0 0 8px">Wähle einen Tag und lege die Garmin-Connect-App daneben. Stimmt etwas nicht, tippe auf den Wert und melde die Abweichung.</p>
+      <form id="gvCmp" class="row" style="gap:8px"><input type="date" name="day" value="${D.addDays(D.today(), -1)}" max="${D.today()}" style="flex:1"><button class="btn" type="submit">Anzeigen</button></form>
+      <div id="gvCmpOut"></div>
+      ${o.reports.length ? `<div class="small muted" style="margin-top:10px">Gemeldet: ${o.reports.map((r) => `${esc(r.day)} ${esc(r.metric)} (App: ${esc(r.app_value)})`).join(' · ')}</div>` : ''}
+    </section>`;
+    const diag = `<section class="bcard span-2" data-area="body"><div class="lbl"><span class="ib">${ico('upload')}</span>Diagnose-Bericht</div>
+      <p class="small secondary" style="margin:0 0 8px">Fasst zusammen, was ankommt und was fehlt. Enthält keinen Schlüssel, kein Token und keine Messwerte. Du kannst ihn kopieren und an Claude schicken.</p>
+      <button class="btn block" id="gvDiag">Bericht erstellen</button><div id="gvDiagOut"></div>
+    </section>`;
+    return `<div class="bento-wrap"><div class="bento cols-2">${head}${histCard}${matrix}${eps}${fields}${cmp}${diag}</div></div>`;
+  }
+
+  async function fullPage() {
+    $app.innerHTML = topbar() + '<div class="skel" style="height:320px"></div>';
+    let o;
+    try { o = await api('garmin_full'); } catch (ex) { $app.innerHTML = topbar() + `<p class="empty">${esc(ex.message)}</p>`; return; }
+    const draw = () => {
+      $app.innerHTML = `${topbar()}<header class="page-h"><div class="eyebrow">Einstellungen · Garmin</div><h1>Vollständigkeit</h1></header>${fullCards(o)}`;
+      bind();
+    };
+    const bind = () => {
+      document.getElementById('gvRepair').onclick = async (e) => {
+        const done = spin(e.currentTarget);
+        try { const r = await post('garmin_repair', {}); o = r; toast(r.run ? r.run.message : 'Fertig', 6000); draw(); } catch (ex) { done(); toast(ex.message, 6000); }
+      };
+      $app.querySelectorAll('[data-rel]').forEach((b) => b.onclick = async () => {
+        const [dtype, path] = b.dataset.rel.split('|');
+        const name = prompt('Name der neuen Kennzahl', path.split('.').pop());
+        if (name === null) return;
+        const unit = prompt('Einheit (leer lassen, wenn keine)', '') ?? '';
+        try { o = await post('garmin_field', { dtype, path, name, unit }); toast('Freigegeben – Werte erscheinen nach dem nächsten Abruf'); draw(); } catch (ex) { toast(ex.message, 6000); }
+      });
+      $app.querySelectorAll('[data-ign]').forEach((b) => b.onclick = async () => {
+        const [dtype, path] = b.dataset.ign.split('|');
+        try { o = await post('garmin_field', { dtype, path, do: 'ignore' }); draw(); } catch (ex) { toast(ex.message, 6000); }
+      });
+      const f = document.getElementById('gvCmp');
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const out = document.getElementById('gvCmpOut');
+        out.innerHTML = '<div class="skel" style="height:120px"></div>';
+        try {
+          const c = await api('garmin_compare', { day: f.day.value });
+          out.innerHTML = Object.entries(c.groups).map(([g, rows]) => `<details class="table"${g === 'aktivitaet' || g === 'schlaf' ? ' open' : ''}><summary>${esc((c.group_names || {})[g] || g)}</summary>
+            <table class="data"><tbody>${rows.map((r) => `<tr><td>${esc(r.name)}${r.source ? `<br><span class="small muted">${esc(r.source)}</span>` : ''}</td><td>${r.value === null ? '<span class="muted">nicht vorhanden</span>' : esc(r.text)}</td><td><button class="pill ghost" data-rep="${esc(r.key)}" aria-label="Abweichung bei ${esc(r.name)} melden">Melden</button></td></tr>`).join('')}</tbody></table></details>`).join('')
+            + `<p class="small secondary">Trainings an diesem Tag: ${c.workouts.length ? c.workouts.map((w) => `${esc(w.activity)} ${esc(String(w.start_at).slice(11, 16))} (${esc(w.source)})`).join(', ') : 'keine'}. Rohdaten von Garmin: ${c.raw_types.length ? esc(c.raw_types.join(', ')) : 'keine'}.</p>`;
+          out.querySelectorAll('[data-rep]').forEach((b) => b.onclick = async () => {
+            const note = prompt('Was zeigt Garmin Connect für diesen Wert? (z. B. „9.120 Schritte“)', '');
+            if (note === null) return;
+            try { await post('garmin_report', { day: f.day.value, metric: b.dataset.rep, note }); toast('Abweichung gespeichert. Sie steht auch im Diagnose-Bericht.'); } catch (ex) { toast(ex.message, 6000); }
+          });
+        } catch (ex) { out.innerHTML = `<p class="small gv-warn">${esc(ex.message)}</p>`; }
+      });
+      document.getElementById('gvDiag').onclick = async (e) => {
+        const done = spin(e.currentTarget);
+        try {
+          const r = await api('garmin_diagnosis');
+          done();
+          const out = document.getElementById('gvDiagOut');
+          out.innerHTML = `<textarea readonly rows="12" class="mono diag-t">${esc(r.text)}</textarea><button class="btn block" id="gvCopy" style="margin-top:8px">Kopieren</button>`;
+          document.getElementById('gvCopy').onclick = async () => {
+            try { await navigator.clipboard.writeText(r.text); toast('Kopiert'); } catch { out.querySelector('textarea').select(); toast('Markiert – jetzt mit Kopieren übernehmen'); }
+          };
+        } catch (ex) { done(); toast(ex.message, 6000); }
+      };
+    };
+    draw();
+  }
+
   D.garminPage = page;
+  D.settingsPages = Object.assign(D.settingsPages || {}, { garmin: (rest = []) => (rest[0] === 'vollstaendigkeit' ? fullPage() : page()) });
 })();

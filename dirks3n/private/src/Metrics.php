@@ -31,10 +31,17 @@ final class Metrics
     /** Felder, die Garmin in einer Tageszusammenfassung als „Sekunden“ liefert, werden in Minuten umgerechnet (Faktor 1/60) */
     private const MIN = 1 / 60;
 
+    private static ?array $cache = null;
+
+    /** Nach Freigabe eines neuen Garmin-Felds neu aufbauen */
+    public static function reset(): void
+    {
+        self::$cache = null;
+    }
+
     public static function all(): array
     {
-        static $all = null;
-        if ($all !== null) return $all;
+        if (self::$cache !== null) return self::$cache;
         $all = [
             // ---------------------------------------------------------------- Erholung
             'readiness' => ['n' => 'Bereitschaft', 'u' => '', 'g' => 'erholung', 'agg' => 'derived', 'src' => 'tk:readiness', 'd' => 0, 'better' => 'up', 'chart' => 'line',
@@ -216,12 +223,18 @@ final class Metrics
             'learn_pct' => ['n' => 'Testergebnis (Lernen)', 'u' => '%', 'g' => 'sonstiges', 'agg' => 'derived', 'd' => 0, 'better' => 'up', 'chart' => 'line', 'learn' => true, 'src' => 'learn',
                 'x' => 'Anteil richtiger Antworten in Tests und Wiederholungen des Tages (ab 5 Antworten).', 'by' => ['sleep_min', 'hrv']],
         ];
+        // Update 15: von dir freigegebene neue Garmin-Felder (Einstellungen > Garmin > Vollständigkeit > Neue Felder)
+        foreach ((array)(class_exists('Settings') ? Settings::get('garmin_custom_metrics', []) : []) as $k => $c) {
+            if (!is_array($c) || empty($c['path']) || empty($c['dtype']) || isset($all[$k])) continue;
+            $all[$k] = ['n' => (string)$c['n'], 'u' => (string)($c['u'] ?? ''), 'g' => 'sonstiges', 'agg' => 'last', 'd' => 1, 'chart' => 'line', 'custom' => true,
+                'x' => 'Von dir freigegebenes Garmin-Feld „' . $c['path'] . '“. Die App zeigt den Wert so, wie Garmin ihn liefert.', 'garmin' => [(string)$c['dtype'], [(string)$c['path']]]];
+        }
         foreach ($all as $k => &$m) {
             $m += ['u' => '', 'd' => 0, 'fmt' => 'num', 'better' => null, 'chart' => 'line', 'by' => [], 'to' => [], 'src' => 'daily', 'x' => ''];
             $m['key'] = $k;
         }
         unset($m);
-        return $all;
+        return self::$cache = $all;
     }
 
     /** Bedeutung von Zahlencodes (Garmin liefert manche Werte als Wort) */

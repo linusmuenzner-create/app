@@ -670,6 +670,45 @@ try {
             if (strlen($txt) > 3 * 1024 * 1024) Http::error('Die Datei ist zu groß (höchstens 3 MB).', 413);
             Http::json(['import' => Garmin::importSpec($txt, (string)($b['name'] ?? 'openapi.json'))] + Garmin::status());
 
+        // ------------------------------------------------------------ Update 15: Vollständigkeit, Lücken, neue Felder, Abweichungen, Diagnose
+        case 'garmin_full':
+            header('Cache-Control: private, no-store');
+            Http::json(GarminStatus::overview());
+
+        case 'garmin_repair':
+            $b = $post();
+            @set_time_limit(90);
+            $q = GarminStatus::queueRepair(isset($b['days']) ? (array)$b['days'] : null);
+            $r = GarminSync::run(50, null, 'luecken');
+            Http::json(['queued' => count($q), 'run' => $r] + GarminStatus::overview());
+
+        case 'garmin_run':
+            $b = $post();
+            @set_time_limit(90);
+            $pass = (string)($b['pass'] ?? '');
+            if ($pass !== '' && !isset(GarminSync::PASS_NAMES[$pass])) Http::error('Unbekannter Durchgang');
+            $r = GarminSync::run(50, null, $pass !== '' ? $pass : null);
+            Http::json(['run' => $r] + GarminStatus::overview());
+
+        case 'garmin_field':
+            $b = $post();
+            $dt = (string)($b['dtype'] ?? ''); $path = (string)($b['path'] ?? '');
+            if (($b['do'] ?? '') === 'ignore') GarminSync::ignoreField($dt, $path);
+            else GarminSync::releaseField($dt, $path, (string)($b['name'] ?? ''), (string)($b['unit'] ?? ''));
+            Http::json(GarminStatus::overview());
+
+        case 'garmin_compare':
+            header('Cache-Control: private, no-store');
+            Http::json(GarminStatus::compareDay(validDay($_GET['day'] ?? today())));
+
+        case 'garmin_report':
+            $b = $post();
+            Http::json(GarminStatus::report(validDay($b['day'] ?? ''), (string)($b['metric'] ?? ''), (string)($b['note'] ?? '')));
+
+        case 'garmin_diagnosis':
+            header('Cache-Control: private, no-store');
+            Http::json(GarminStatus::diagnosisText());
+
         case 'garmin_test':
             $post();
             @set_time_limit(150);

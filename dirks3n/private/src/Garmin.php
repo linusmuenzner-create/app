@@ -59,7 +59,7 @@ final class Garmin
     public static function config(): array
     {
         return array_merge(['token_url' => '', 'base_url' => '', 'endpoints' => [], 'token_style' => '', 'spec_name' => '', 'spec_at' => null,
-            'interval_day_min' => 15, 'interval_night_min' => 60], (array)Settings::get('garmin_cfg', []));
+            'interval_day_min' => 5, 'interval_night_min' => 30, 'history_days' => 730], (array)Settings::get('garmin_cfg', []));
     }
 
     public static function saveConfig(array $in): array
@@ -71,7 +71,7 @@ final class Garmin
             if ($u !== '' && !preg_match('~^https://[a-z0-9.-]+(:\d+)?(/[^\s]*)?$~i', $u)) throw new InvalidArgumentException('Bitte eine vollständige https://-Adresse eintragen.');
             $c[$k] = rtrim($u, '/');
         }
-        foreach (['interval_day_min' => [15, 240], 'interval_night_min' => [30, 720]] as $k => [$lo, $hi]) {
+        foreach (['interval_day_min' => [5, 240], 'interval_night_min' => [15, 720]] as $k => [$lo, $hi]) {
             if (isset($in[$k])) $c[$k] = max($lo, min($hi, (int)$in[$k]));
         }
         Settings::set('garmin_cfg', $c);
@@ -151,14 +151,19 @@ final class Garmin
             $dateInPath = null;
             foreach ($pathParams as $p) if (self::isDateParam($p)) $dateInPath = $p['name'];
             preg_match_all('/\{([^}]+)\}/', (string)$path, $ph);
-            foreach ($ph[1] as $name) if ($name !== $dateInPath) continue 2; // braucht eine ID o. ä. – für den Entdeckungslauf ungeeignet
+            // Update 15: Abfragen mit genau einer ID im Pfad (z. B. /activities/{activityId}/fit) werden als Folge-Abfrage behalten:
+            // Die App ruft sie für jede neue ID auf, die eine Listen-Abfrage geliefert hat. Früher wurden sie verworfen.
+            $ids = array_values(array_filter($ph[1], fn($n) => $n !== $dateInPath));
+            if (count($ids) > 1) continue;
+            $child = $ids[0] ?? null;
             $q = array_values(array_filter($params, fn($p) => ($p['in'] ?? '') === 'query'));
-            $range = self::rangeOf($q, $dateInPath);
+            $range = $child ? ['type' => 'none'] : self::rangeOf($q, $dateInPath);
+            foreach ($q as $p) if (preg_match('/^(page|pageToken|cursor|next|nextPageToken|offset|start)$/i', (string)($p['name'] ?? ''))) { $range['page'] = (string)$p['name']; break; }
             $produces = array_keys((array)($op['responses']['200']['content'] ?? [])) ?: (array)($op['produces'] ?? $s['produces'] ?? []);
             $label = trim((string)($op['summary'] ?? $op['operationId'] ?? $path));
             $eps[] = ['id' => substr(md5($path), 0, 10), 'path' => (string)$path, 'label' => mb_substr($label, 0, 120),
                 'tag' => (string)($op['tags'][0] ?? ''), 'range' => $range, 'binary' => (bool)array_filter($produces, fn($m) => !str_contains((string)$m, 'json')),
-                'max_days' => null, 'enabled' => true];
+                'max_days' => null, 'enabled' => true, 'child' => $child];
         }
         if (!$eps) throw new InvalidArgumentException('In der Beschreibung steht keine Abfrage, die die App ohne weitere Angaben aufrufen kann.');
         $c = self::config();
@@ -283,7 +288,7 @@ final class Garmin
                 self::pause(min(30, $wait));
                 continue;
             }
-            return ['status' => $st, 'body' => $body, 'json' => json_decode($body, true), 'attempts' => $attempt];
+            return ['status' => $st, 'body' => $body, 'json' => json_decode($body, true), 'attempts' => $attempt, 'headers' => is_array($hdr) ? $hdr : []];
         }
     }
 
@@ -420,9 +425,41 @@ final class Garmin
     public static function recordList($j): array
     {
         if (!is_array($j) || !$j) return [];
-        if (array_is_list($j)) return $j;
-        foreach ($j as $v) if (is_array($v) && $v && array_is_list($v) && is_array($v[0])) return $v;
-        return [$j];
+        if (array_is_list($j)) return array_values(array_filter($j, 'is_array'));
+        // Update 15: Ein Objekt, das selbst ein Datensatz ist (hat Datum, ID oder „summary“), bleibt ganz.
+        // Früher wurde die erste Liste darin genommen: Bei Aktivitätsdetails waren das die Messpunkte („samples“) statt der Aktivität.
+        foreach (['calendarDate', 'summaryId', 'activityId', 'startTimeInSeconds', 'summary', 'measurementTimeInSeconds', 'date'] as $k) if (array_key_exists($k, $j)) return [$j];
+        // Hülle wie {"dailies": [...], "sleeps": [...], "nextPageToken": "..."}: alle Listen mit Objekten zusammen
+        $out = []; $hasList = false; $other = false;
+        foreach ($j as $k => $v) {
+            if (is_array($v) && array_is_list($v)) { $hasList = true; if ($v && is_array($v[0])) array_push($out, ...array_values(array_filter($v, 'is_array'))); }
+            elseif (!in_array(strtolower((string)$k), ['nextpagetoken', 'pagetoken', 'next', 'links', '_links', 'pagination', 'total', 'count', 'page', 'size', 'metadata', 'meta', 'cursor', 'nextcursor'], true)) $other = true;
+        }
+        // reine Hülle (nur Listen und Seiten-Angaben): ihre Datensätze, auch wenn das keine sind – die Hülle selbst ist kein Datensatz
+        if ($hasList && !$other) return $out;
+        return $out ?: [$j];
+    }
+
+    /** Update 15: Hinweis auf die nächste Seite einer Antwort (Feld im JSON oder Link-Kopfzeile), sonst null */
+    public static function nextPage($j, array $headers): ?array
+    {
+        if (!empty($headers['link']) && preg_match('/<([^>]+)>\s*;\s*rel="?next"?/i', (string)$headers['link'], $m)) return ['url' => $m[1]];
+        if (!is_array($j) || array_is_list($j)) return null;
+        foreach (['nextPageToken', 'pageToken', 'nextCursor', 'cursor'] as $k) if (!empty($j[$k]) && is_scalar($j[$k])) return ['token' => (string)$j[$k]];
+        foreach ([$j['next'] ?? null, $j['links']['next'] ?? null, $j['_links']['next']['href'] ?? null, $j['pagination']['next'] ?? null] as $n) {
+            if (is_string($n) && preg_match('~^https://~', $n)) return ['url' => $n];
+        }
+        if (isset($j['pagination']['nextPage']) && is_scalar($j['pagination']['nextPage'])) return ['token' => (string)$j['pagination']['nextPage']];
+        return null;
+    }
+
+    /** Update 15: eindeutige ID eines Datensatzes (für Rohdaten je Datensatz und Folge-Abfragen) */
+    public static function recordId($rec): ?string
+    {
+        if (!is_array($rec)) return null;
+        foreach (['summaryId', 'activityId', 'id', 'sleepId', 'uuid'] as $k) if (isset($rec[$k]) && is_scalar($rec[$k]) && (string)$rec[$k] !== '') return (string)$rec[$k];
+        if (isset($rec['summary']) && is_array($rec['summary'])) return self::recordId($rec['summary']);
+        return null;
     }
 
     /** Feldnamen mit Typ (keine Werte!) – verschachtelt mit Punkt */
@@ -454,12 +491,13 @@ final class Garmin
     }
 
     /** Rohantwort speichern (idempotent: gleiche Abfrage + Tag überschreibt, nachträgliche Änderungen kommen so an) */
-    public static function storeRaw(array $ep, string $day, string $body): void
+    public static function storeRaw(array $ep, string $day, string $body, ?string $recId = null): void
     {
         if ($body === '' || strlen($body) > 8 * 1024 * 1024) return;
+        $nat = $ep['path'] . '@' . ($recId !== null ? 'id:' . $recId : $day);
         Db::run('INSERT INTO d3_garmin_raw (dtype, endpoint, day, natural_id, json, hash, fetched_at) VALUES (?,?,?,?,?,?,UTC_TIMESTAMP())
             ON DUPLICATE KEY UPDATE json = IF(hash = VALUES(hash), json, VALUES(json)), fetched_at = IF(hash = VALUES(hash), fetched_at, VALUES(fetched_at)), hash = VALUES(hash)',
-            [self::categoryOf($ep['path'] . ' ' . ($ep['label'] ?? '')) ?? 'other', $ep['path'], $day, $ep['path'] . '@' . $day, $body, sha1($body)]);
+            [self::categoryOf($ep['path'] . ' ' . ($ep['label'] ?? '')) ?? 'other', $ep['path'], $day, mb_substr($nat, 0, 255), $body, sha1($body)]);
     }
 
     public static function categoryOf(string $text): ?string

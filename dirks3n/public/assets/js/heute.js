@@ -118,6 +118,7 @@
         </div>
         <h1>${isToday ? esc(greeting()) : esc(dayLabel(d.day, { weekday: 'long' }))}</h1>
         ${isToday ? `<div class="updated"><span class="syncdot ${sy ? sy.level : ''}" role="img" aria-label="Datenstand ${sy ? sy.level : ''}"></span><span>${u ? 'Daten ' + esc(syncTxt) : (d.last_updated ? 'Aktualisiert ' + esc(relTime(d.last_updated)) : 'Noch keine Daten')}</span><button id="refreshBtn" type="button">${ico('refresh', 'sm')}Jetzt aktualisieren</button></div>` : ''}
+        ${isToday && u && u.garmin && u.garmin.band && u.garmin.band.warn ? `<a class="h-bandwarn" href="#/einstellungen/garmin/vollstaendigkeit">${esc(u.garmin.band.text)} ${esc(u.garmin.band.hint)}</a>` : ''}
       </header>
       ${banners ? `<div class="h-banners">${banners}</div>` : ''}
       ${u ? `<div class="h14" id="bento">${blocks}</div>
