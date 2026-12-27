@@ -1,5 +1,15 @@
 # Änderungen
 
+## Update 16 (Version 41) – im Paket „Update 15 komplett“
+Anleitung, Alt/Neu-Tabelle, Abnahmeliste, Grenzen und offene Fragen: `docs/UPDATE15-KOMPLETT.md`. Tests: `docs/TESTBERICHT-UPDATE16.md`. Keine Datenbank-Änderung (Schema bleibt 18).
+- Design: Hell und dunkel (automatisch nach iPhone), eine Akzentfarbe, neues Logo und neue App-Icons, 5 Tabs (Heute, Lernen, Training, Körper, Mehr).
+- Heute: Wochenleiste, Bereitschaft mit Body Battery, Körperdaten, „Heute ansteht“ mit automatischer Trainings-Erkennung (Garmin, Strava, Lyfta) und Korrektur.
+- Training: Heute (Wochenring), Mobility, Plan (Woche/Monat, Verschieben, Konflikte), Läufe (Zeitraum, Vergleich, Lauftyp, Easy-Check, Bestzeiten), Lauf-Zonen (eine Tabelle), Kraft (Unterseiten), Belastung & Erholung (CTL/ATL/TSB), Wochenberichte.
+- Körper: Überblick, Training, Erholung, Lernen, Schlaf, Verlauf, Zusammenhänge & Muster, mit Zeitraum, Vergleich, Normalbereich, Tabelle, CSV und Tages-Drilldown.
+- Lernen > Fragen: TMSnat-ähnliche Übungsfragen mit Filtern, Kennzahlen und fünf Modi, dazu Melden und Markieren.
+- Mehr > Ziele: VO2max ehrlich eingeordnet mit drei Wegen, Körperzusammensetzung, Fußball-Rückrunde mit Phasen, TMSnat-Countdown, Wochenfokus, Regeln des Coaches. Der Coach bekommt die Ziele im Kontext.
+- Neue Klassen: Home, TrainToday, TrainStats, RunStats, BodyTheme, NwQuestions, Zielbild. Neue Tests: heute16, training16, fragen16, ziele16.
+
 ## Update 15b (Version 40) – Garmin Connect Personal API fest eingebaut
 - Die Abfrageliste und die Token-Adresse kommen jetzt aus der eingebauten Beschreibung (`private/data/garmin-personal-api.json`, abgeschrieben von developer.garmin.com). Ein Datei-Upload ist nicht mehr nötig.
 - Anmeldung wie in der Garmin-Doku: `POST` mit `Authorization: ApiKey …`.

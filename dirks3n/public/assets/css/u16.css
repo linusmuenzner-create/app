@@ -168,7 +168,7 @@ a.link, .card a.small, .sec-h a { color: var(--c-accent-text); }
 .tl a, .tl .tl-i { display: grid; grid-template-columns: 52px 10px minmax(0, 1fr); align-items: center; gap: var(--s-3); min-height: 48px; color: var(--c-text); }
 .tl .t { font: 500 var(--fs-sm)/1 var(--font-mono); color: var(--c-text-2); text-align: right; }
 .tl .d { width: 10px; height: 10px; border-radius: 50%; background: var(--c-card-3); }
-.tl .past { opacity: .55; }
+.tl .past b, .tl .past .t { color: var(--c-text-2); }
 .tl .next .d { background: var(--c-accent); }
 .tl .next b { color: var(--c-text); }
 .tl .now { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: var(--s-3); min-height: 16px; }
@@ -297,7 +297,7 @@ a.b16 { display: block; color: var(--c-text); font-weight: inherit; }
 .pday { display: flex; gap: var(--s-3); padding: var(--s-3) var(--s-4); border-top: 1px solid var(--c-hairline); min-height: 56px; }
 .pday:first-child { border-top: 0; }
 .pday.is-today .wday-d b { color: var(--c-accent-text); }
-.pday.past { opacity: .72; }
+.pday.past { background: var(--c-card-2); }
 .pday.drop-on { background: var(--c-card-2); outline: 2px dashed var(--c-text-3); outline-offset: -4px; }
 .pday .grow { min-width: 0; flex: 1; }
 .pu { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
@@ -397,3 +397,13 @@ a.b16 { display: block; color: var(--c-text); font-weight: inherit; }
 .zg-dl dt { color: var(--c-text-2); }
 .zg-dl dd { margin: 0; }
 .zg-rules { margin: 6px 0 12px; padding-left: 18px; line-height: 1.5; }
+
+/* Update 16: Kontrast (axe) – gewählte Zeitraum-Chips wie .chip.on, Statusfarben auf Chips kräftiger */
+.chipsrow button[aria-pressed="true"] { background: var(--c-action); color: var(--c-action-ink); border-color: transparent; }
+.an-chip.good { color: color-mix(in srgb, var(--c-success) 78%, var(--c-text)); }
+.an-chip.warn { color: color-mix(in srgb, var(--c-warning) 78%, var(--c-text)); }
+.tbl-wrap:focus-visible { outline: 2px solid var(--c-focus, var(--c-text)); outline-offset: 2px; }
+.zg-tw { overflow-x: auto; margin: 0 -2px; }
+.zg-tw .ztbl { font-size: .875rem; }
+.zg-tw .ztbl td, .zg-tw .ztbl th { padding-left: 4px; padding-right: 4px; }
+.an-det > summary { color: var(--c-accent-text, var(--c-text)); }

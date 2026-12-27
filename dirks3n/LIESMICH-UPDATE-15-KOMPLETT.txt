@@ -1,0 +1,17 @@
+dirks3n – Update 15 komplett (Version 41)
+=========================================
+
+Dieses Paket enthält Update 15, 15b (Garmin) und 16 (neues Design, Fragen, Ziele).
+
+Ausführliche Anleitung: docs/UPDATE15-KOMPLETT.md
+
+Kurz:
+1. Datenbank im KAS sichern (phpMyAdmin > Exportieren).
+2. public/ ins Webverzeichnis, private/ in den privaten Ordner hochladen (überschreiben).
+   NICHT überschreiben: private/config.php, private/backups/, private/uploads/, private/keys/
+3. App öffnen, einloggen. Schema 18 wird bei Bedarf automatisch angelegt (mit Sicherung).
+4. Altes Icon vom Home-Bildschirm entfernen, in Safari neu "Zum Home-Bildschirm" hinzufügen.
+5. Mehr > Ziele > Fußball: Rückrundenstart, Trainingstage und Spieltag eintragen.
+
+Screenshots: screenshots/update16/
+Tests: docs/TESTBERICHT-UPDATE16.md

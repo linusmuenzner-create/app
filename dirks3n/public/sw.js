@@ -3,8 +3,8 @@
  * Gesundheitsdaten (api.php) werden NIE zwischengespeichert.
  * Empfängt außerdem Push-Mitteilungen (Erinnerungen, Coach, Monatsbericht).
  */
-const CACHE = 'dirks3n-shell-v40';
-const V = '?v=40';
+const CACHE = 'dirks3n-shell-v41';
+const V = '?v=41';
 const SHELL = [
   './',
   'index.html',
@@ -13,10 +13,10 @@ const SHELL = [
   'assets/css/app.css' + V,
   'assets/css/components.css' + V,
   'assets/css/design.css' + V,
-  ...['theme', 'icons', 'core', 'motion', 'ui', 'heute', 'gewohnheiten', 'training', 'trainhub', 'ernaehrung', 'yoga', 'nlparse', 'kalender', 'statistik', 'coach', 'profil', 'garmin', 'analyse', 'lernen', 'karten', 'lernstat', 'wissen', 'nw', 'lern', 'koerper', 'explore', 'foto', 'wochenplan', 'einstufung', 'workouts', 'verein', 'styleguide'].map((f) => `assets/js/${f}.js${V}`),
+  'assets/css/u16.css' + V,
+  ...['theme', 'icons', 'core', 'motion', 'ui', 'heute', 'home', 'gewohnheiten', 'training', 'trainhub', 'ernaehrung', 'yoga', 'nlparse', 'kalender', 'statistik', 'coach', 'ziele16', 'profil', 'garmin', 'analyse', 'training16', 'lernen', 'karten', 'lernstat', 'wissen', 'nw', 'fragen16', 'lern', 'koerper', 'mehr', 'body16', 'explore', 'foto', 'wochenplan', 'einstufung', 'workouts', 'verein', 'styleguide'].map((f) => `assets/js/${f}.js${V}`),
   'assets/fonts/inter-latin.woff2',
   'assets/fonts/jetbrains-mono-500.woff2',
-  'assets/fonts/barlow-condensed-600.woff2',
   'assets/vendor/chart.umd.min.js?v=4.4.7',
   'assets/vendor/katex/katex.min.js?v=0.16.11',
   'assets/vendor/katex/katex.min.css?v=0.16.11',

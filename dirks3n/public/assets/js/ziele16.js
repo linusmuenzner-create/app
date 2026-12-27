@@ -26,8 +26,8 @@
         ${bar(vo2.now, vo2.target, 35)}
         ${vo2.target >= 65 ? `<div class="zg-warn"><b>Ehrlich gesagt:</b> ${esc(vo2.honest)}</div>` : `<p class="small secondary">${esc(vo2.honest)}</p>`}
         <p>${esc(vo2.text)}</p>
-        ${vo2.paths.length ? `<table class="ztbl zg-paths"><caption class="sr-only">Wege für VO2max</caption><thead><tr><th>Weg</th><th>pro Jahr</th><th>in 12 Monaten</th></tr></thead><tbody>
-          ${vo2.paths.map((p) => `<tr${p.name === 'wahrscheinlich' ? ' class="on"' : ''}><td>${PATH[p.name]}</td><td>+${p.pct_year} %</td><td><b>${n1(p.in_12m)}</b></td></tr>`).join('')}</tbody></table>
+        ${vo2.paths.length ? `<div class="zg-tw" tabindex="0" role="region" aria-label="Wege"><table class="ztbl zg-paths"><caption class="sr-only">Wege für VO2max</caption><thead><tr><th>Weg</th><th>pro Jahr</th><th>in 12 Monaten</th></tr></thead><tbody>
+          ${vo2.paths.map((p) => `<tr${p.name === 'wahrscheinlich' ? ' class="on"' : ''}><td>${PATH[p.name]}</td><td>+${p.pct_year} %</td><td><b>${n1(p.in_12m)}</b></td></tr>`).join('')}</tbody></table></div>
           <p class="small muted">Annahme: Steigerung pro Jahr bei regelmäßigem Ausdauertraining. Der Coach plant mit „wahrscheinlich“.${vo2.trend ? ` Dein Trend der letzten 90 Tage: ${vo2.trend.pct > 0 ? '+' : ''}${vo2.trend.pct} %.` : ''}</p>` : ''}</section>
 
       <section class="card in16"><div class="card-head"><div class="card-title">${ico('scale', 'sm')}Gewicht und Körperfett</div><button class="btn sm ghost" type="button" data-edit="body">Ziel ändern</button></div>
@@ -35,9 +35,9 @@
           <div><span class="eyebrow">Ziel</span><div class="h-num">${n1(b.target_weight)}<small>kg</small></div></div></div>
         <div class="zg-row"><div><span class="eyebrow">Körperfett</span><div class="h-num">${b.body_fat == null ? '<span class="muted">keine Daten</span>' : n1(b.body_fat) + '<small>%</small>'}</div></div>
           <div><span class="eyebrow">Ziel</span><div class="h-num">${n1(b.target_bf)}<small>%</small></div></div></div>
-        ${b.lean != null ? `<table class="ztbl"><caption class="sr-only">Zusammensetzung jetzt und Ziel</caption><thead><tr><th></th><th>Jetzt</th><th>Ziel</th><th>Unterschied</th></tr></thead><tbody>
+        ${b.lean != null ? `<div class="zg-tw" tabindex="0" role="region" aria-label="Zusammensetzung"><table class="ztbl"><caption class="sr-only">Zusammensetzung jetzt und Ziel</caption><thead><tr><th></th><th>Jetzt</th><th>Ziel</th><th>Differenz</th></tr></thead><tbody>
           <tr><td>Fettfreie Masse</td><td>${n1(b.lean)} kg</td><td>${n1(b.target_lean)} kg</td><td><b>${b.lean_needed > 0 ? '+' : ''}${n1(b.lean_needed)} kg</b></td></tr>
-          <tr><td>Fett</td><td>${n1(b.fat_now)} kg</td><td>${n1(b.target_fat)} kg</td><td>${b.fat_change > 0 ? '+' : ''}${n1(b.fat_change)} kg</td></tr></tbody></table>
+          <tr><td>Fett</td><td>${n1(b.fat_now)} kg</td><td>${n1(b.target_fat)} kg</td><td>${b.fat_change > 0 ? '+' : ''}${n1(b.fat_change)} kg</td></tr></tbody></table></div>
           <p><b>Einordnung:</b> ${esc(b.realism)}.${b.paths.length && b.lean_needed > 0 ? ' Bei ' + b.paths.map((p) => `${n1(p.kg_month)} kg Muskelzuwachs pro Monat etwa ${p.months} Monate`).join(', ') + '.' : ''}</p>` : `<p>${esc(b.text)}</p>`}
         <div class="zg-warn"><b>Messung:</b> ${esc(b.warning)}</div></section>
 
