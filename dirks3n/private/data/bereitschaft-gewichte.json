@@ -1,0 +1,21 @@
+{
+  "_info": "Gewichte der Bereitschaft (Update 15). Die App liest diese Datei als Startwerte. Ab 8 Wochen Daten passt sie die Gewichte vorsichtig an (höchstens 0,02 je Schritt, höchstens ein Schritt pro Woche) und protokolliert jede Änderung. Zurücksetzen stellt diese Werte wieder her.",
+  "step_max": 0.02,
+  "min_weight": 0.01,
+  "learn_after_days": 56,
+  "learn_min_sessions": 12,
+  "weights": {
+    "hrv_night": 0.18,
+    "hrv_trend": 0.07,
+    "rhr": 0.13,
+    "sleep_dur": 0.12,
+    "sleep_quality": 0.08,
+    "bb_morning": 0.07,
+    "stress_prev": 0.05,
+    "load": 0.10,
+    "hard": 0.06,
+    "muscle": 0.04,
+    "illness": 0.05,
+    "check": 0.05
+  }
+}

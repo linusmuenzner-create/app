@@ -58,3 +58,43 @@ CREATE TABLE IF NOT EXISTS d3_activity_samples (
   lon DOUBLE NULL,
   PRIMARY KEY (workout_id, t)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Etappe 2: Bereitschaft je Tag (für Verlauf und lernende Gewichte)
+CREATE TABLE IF NOT EXISTS d3_readiness_days (
+  day         DATE         NOT NULL,
+  score       TINYINT UNSIGNED NULL,
+  comp_json   TEXT         NULL,
+  weights_ver INT          NOT NULL DEFAULT 0,
+  updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Etappe 2: Trainingsvorschläge als Entwurf im Kalender (annehmen oder ablehnen)
+CREATE TABLE IF NOT EXISTS d3_suggestions (
+  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  day        DATE         NOT NULL,
+  kind       VARCHAR(20)  NOT NULL,
+  mode       VARCHAR(20)  NOT NULL DEFAULT '',
+  title      VARCHAR(160) NOT NULL,
+  start_at   DATETIME     NOT NULL,
+  end_at     DATETIME     NOT NULL,
+  reason     VARCHAR(500) NOT NULL DEFAULT '',
+  status     VARCHAR(12)  NOT NULL DEFAULT 'entwurf',
+  event_id   BIGINT UNSIGNED NULL,
+  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  decided_at DATETIME     NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_day_kind (day, kind)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Etappe 3: Zuordnung Übung → Muskeln und Bewegungsmuster (von dir korrigierbar)
+CREATE TABLE IF NOT EXISTS d3_exercise_map (
+  name           VARCHAR(160) NOT NULL,
+  primary_json   VARCHAR(400) NOT NULL DEFAULT '[]',
+  secondary_json VARCHAR(400) NOT NULL DEFAULT '[]',
+  movement       VARCHAR(20)  NOT NULL DEFAULT '',
+  source         VARCHAR(12)  NOT NULL DEFAULT 'manuell',
+  confirmed      TINYINT(1)   NOT NULL DEFAULT 1,
+  updated_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

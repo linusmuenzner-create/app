@@ -300,6 +300,8 @@ final class Migrate
             case 18: // Update 15: Garmin-Datenpipeline (Abruf-Protokoll, Felderkatalog, Abweichungen, Aktivitäts-Zeitreihen)
                 self::runCreates('update18.sql');
                 Aggregator::resetTableCache();
+                // Schnell-Check: Muskelkater (1 keiner bis 5 stark) und wo
+                if (Aggregator::hasTable('d3_day_log')) { self::addColumn('d3_day_log', 'soreness', 'TINYINT NULL'); self::addColumn('d3_day_log', 'sore_where', "VARCHAR(20) NULL"); }
                 // Takt auf 5 Min. (tagsüber) / 30 Min. (nachts), aber nur wenn noch die alten Standardwerte gespeichert sind
                 $gc = (array)Settings::get('garmin_cfg', []);
                 if ($gc && (int)($gc['interval_day_min'] ?? 15) === 15 && (int)($gc['interval_night_min'] ?? 60) === 60) {

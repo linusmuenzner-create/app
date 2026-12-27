@@ -107,6 +107,20 @@ final class Readiness
         $score = ($hasBodyData && $wsum > 0) ? (int)round($sum / $wsum) : null;
 
         $card = self::present($score, $facts, array_map('intval', $components));
+        // Update 15: Score, Status und Karte kommen aus dem neuen Rechenkern (28-Tage-Baseline, alle Eingaben, Teilbereitschaft).
+        // Die alten Fakten bleiben für Coach und Tagesentscheidung erhalten.
+        if (class_exists('Bereitschaft')) {
+            try {
+                $b = Bereitschaft::forDay($day);
+                $card = self::cardFrom($b);
+                $score = $b['score'];
+                $components = [];
+                foreach ($b['components'] as $c) if ($c['level'] !== null) $components[$c['key']] = $c['score'];
+                $facts['bereitschaft'] = ['score' => $b['score'], 'status' => $b['status']['text'], 'missing' => $b['missing'], 'warning' => $b['warning']['title'] ?? null,
+                    'teil' => array_filter(['ausdauer' => $b['partial']['ausdauer']['score'] ?? null, 'beweglichkeit' => $b['partial']['beweglichkeit']['score'] ?? null,
+                        'kraft' => array_column($b['partial']['kraft']['groups'] ?? [], 'score', 'name')], fn($v) => $v !== null && $v !== [])];
+            } catch (Throwable $e) { error_log('Bereitschaft: ' . $e->getMessage()); }
+        }
         return [
             'day' => $day,
             'score' => $score,
@@ -230,6 +244,32 @@ final class Readiness
         }
         return ['score' => $incomplete ? null : $score, 'status' => ['level' => $lvl, 'text' => $text, 'cls' => $cls], 'summary' => $summary,
             'incomplete' => (bool)$incomplete, 'missing' => $missing, 'metrics' => $m, 'parts' => $parts];
+    }
+
+    /** Update 15: Karte aus dem neuen Rechenkern (gleiches Format wie present(), plus Teilbereitschaft, Warnung, Gewichte) */
+    public static function cardFrom(array $b): array
+    {
+        $by = array_column($b['components'], null, 'key');
+        $pos = fn(?float $v) => $v === null ? null : round(max(-1.0, min(1.0, $v)), 2);
+        $m = [];
+        foreach (['hrv_night' => ['hrv', 'HRV', 1], 'rhr' => ['rhr', 'Ruhepuls', -1], 'sleep_dur' => ['sleep', 'Schlaf', 0], 'load' => ['load', 'Belastung', 0], 'bb_morning' => ['bb', 'Body Battery', 0]] as $k => [$key, $name, $dir]) {
+            $c = $by[$k] ?? null;
+            if (!$c) { if ($k !== 'bb_morning' && $k !== 'load') $m[] = ['key' => $key, 'name' => $name, 'value' => null, 'value_text' => 'fehlt', 'level' => null, 'pos' => null, 'cmp' => 'Kein Messwert.']; continue; }
+            $p = match ($k) {
+                'hrv_night', 'rhr' => $c['z'] !== null ? $pos($c['z'] / 2) : null,
+                'sleep_dur' => $pos(($c['score'] - 100) / 25),
+                'load' => isset($c['acwr']) ? $pos(($c['acwr'] - 1) / 0.5) : null,
+                default => $pos(($c['score'] - 60) / 40),
+            };
+            $m[] = ['key' => $key, 'name' => $name, 'value' => $c['score'], 'value_text' => $c['value_text'], 'level' => $c['level'], 'pos' => $p, 'cmp' => $c['cmp']];
+        }
+        $teil = [];
+        if (($b['partial']['ausdauer']['score'] ?? null) !== null) $teil[] = ['key' => 'ausdauer', 'name' => 'Ausdauer', 'score' => $b['partial']['ausdauer']['score'], 'text' => $b['partial']['ausdauer']['text']];
+        foreach ($b['partial']['kraft']['groups'] ?? [] as $g) if ($g['score'] !== null && in_array($g['key'], ['beine', 'ruecken', 'brust', 'schultern'], true)) $teil[] = ['key' => 'kraft_' . $g['key'], 'name' => $g['name'], 'score' => $g['score'], 'text' => $g['text']];
+        if (($b['partial']['beweglichkeit']['score'] ?? null) !== null) $teil[] = ['key' => 'beweglichkeit', 'name' => 'Beweglichkeit', 'score' => $b['partial']['beweglichkeit']['score'], 'text' => $b['partial']['beweglichkeit']['text']];
+        return ['score' => $b['score'], 'status' => $b['status'], 'summary' => $b['summary'], 'incomplete' => $b['incomplete'], 'missing' => $b['missing'], 'metrics' => $m,
+            'parts' => $b['parts'], 'all' => $b['components'], 'partial' => $teil, 'partial_full' => $b['partial'], 'warning' => $b['warning'], 'weights_version' => $b['weights_version'],
+            'how' => 'Jede Eingabe wird mit deiner Baseline verglichen (Median der 28 Tage davor, ab 14 Tagen mit Daten). Fehlende Eingaben werden herausgerechnet, ihr Gewicht verteilt sich auf die anderen.'];
     }
 
     /** Statusstufe aus Score, begrenzt durch die Bewertungen der Kennzahlen */
