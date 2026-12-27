@@ -125,7 +125,7 @@
 
   // ================================================================== Alle Werte (Explorer)
   async function renderExplorer() {
-    $app.innerHTML = topbar() + D.subnav(D.BODY_NAV, '#/koerper/werte') + D.ui.skeleton([60, 300, 300]);
+    $app.innerHTML = topbar() + D.subnav(D.BODY_NAV, '#/koerper') + D.ui.skeleton([60, 300, 300]);
     let ex, pf;
     try { [ex, pf] = await Promise.all([api('explore'), prefs()]); } catch (e) { return errBox(e); }
     const q = query();
@@ -165,7 +165,7 @@
       }));
     };
     $app.innerHTML = `${topbar()}<header class="page-h"><div class="eyebrow">Körper und Statistik</div><h1>Alle Werte</h1><p>Jede Datenart antippen: Verlauf, Normalbereich, Tage und Rohdaten.</p></header>
-      ${D.subnav(D.BODY_NAV, '#/koerper/werte')}
+      ${D.subnav(D.BODY_NAV, '#/koerper')}
       <div class="xp-tools"><label class="xp-search">${ico('search', 'sm')}<input type="search" id="xpQ" placeholder="Suchen, z. B. Schlaf" value="${esc(search)}" aria-label="Werte suchen" autocomplete="off"></label>
         <div class="xp-filter" role="group" aria-label="Filter"><button class="pill" data-f="alle">Alle</button><button class="pill" data-f="auffaellig">Heute auffällig <span class="n"></span></button><button class="pill" data-f="favs">${ico('star', 'sm')}Angeheftet</button><button class="pill" data-f="mitdaten">Mit Daten</button></div></div>
       <div id="xpBody"></div>`;
@@ -431,13 +431,13 @@
     return `<svg class="scatter" viewBox="0 0 200 80" aria-hidden="true">${points.map((p) => `<circle cx="${X(p[1]).toFixed(1)}" cy="${Y(p[2]).toFixed(1)}" r="2.4"/>`).join('')}</svg>`;
   }
   async function renderPatterns() {
-    $app.innerHTML = topbar() + D.subnav(D.BODY_NAV, '#/koerper/muster') + D.ui.skeleton([200, 200, 200]);
+    $app.innerHTML = topbar() + D.subnav(D.BODY_NAV, '#/koerper/zusammenhaenge') + D.ui.skeleton([200, 200, 200]);
     let r;
     try { r = await api('explore_patterns'); } catch (e) { return errBox(e); }
     const l = r.load;
     const zbar = (pct) => pct ? `<div class="zbar">${pct.map((p, i) => p ? `<span class="z${i + 1}" style="width:${p}%" title="Zone ${i + 1}: ${p} %"></span>` : '').join('')}</div><div class="zleg small">${l.zone_labels.map((z, i) => `<span><i class="z${i + 1}"></i>${esc(z.zone)} ${pct[i]} %</span>`).join('')}</div>` : '<p class="small secondary">Keine Trainings mit Pulsdaten.</p>';
     $app.innerHTML = `${topbar()}<header class="page-h"><div class="eyebrow">Körper und Statistik</div><h1>Muster und Belastung</h1><p>Zusammenhänge in deinen Daten. Ein Muster ist kein Beweis für Ursache und Wirkung.</p></header>
-      ${D.subnav(D.BODY_NAV, '#/koerper/muster')}
+      ${D.subnav(D.BODY_NAV, '#/koerper/zusammenhaenge')}
       ${D.ui.secHead('Belastung')}
       <section class="card"><div class="xm-stats-wrap"><dl class="xm-stats">
           <div><dt>Akut / chronisch</dt><dd class="${l.status === 'zu_hoch' ? 'bad' : l.status === 'hoch' ? 'warn' : ''}">${l.acwr != null ? String(l.acwr).replace('.', ',') : '–'}</dd></div>
@@ -505,8 +505,9 @@
     if (args[0] === 'm' && args[1]) return renderMetric(args[1]);
     if (args[0] === 'tag') return renderDay(args[1]);
     if (args[0] === 'roh') return renderRaw(args[1] || '');
-    if (args[0] === 'muster') return renderPatterns();
-    if (args[0] === 'zusammenhaenge') return D.analyse.renderPatterns();
+    if (args[0] === 'muster') return D.body16 ? D.body16.withSeg(renderPatterns(), 'm') : renderPatterns();
+    if (args[0] === 'zusammenhaenge') return D.body16 ? D.body16.withSeg(D.analyse.renderPatterns(), 'z') : D.analyse.renderPatterns();
+    if (D.body16 && D.body16.THEMES.includes(args[0])) return D.body16.renderTheme(args[0]);
     return (D.koerperHome || home)();
   });
   // alter Link „#/tag/DATUM“ (Statistik) zeigt jetzt die neue Tagesansicht

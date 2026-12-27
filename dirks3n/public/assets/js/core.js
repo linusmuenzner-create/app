@@ -391,7 +391,7 @@
     return `<nav class="subnav">${items.map(([href, label]) => `<a href="${href}" class="${href === active ? 'on' : ''}">${esc(label)}</a>`).join('')}</nav>`;
   }
   // Update 14: Körper und Statistik sind ein Bereich
-  const BODY_NAV = [['#/koerper', 'Überblick'], ['#/koerper/werte', 'Alle Werte'], ['#/statistik', 'Verlauf'], ['#/statistik/training', 'Training'], ['#/statistik/lernen', 'Lernen'], ['#/statistik/ernaehrung', 'Ernährung'], ['#/koerper/zusammenhaenge', 'Zusammenhänge'], ['#/koerper/muster', 'Muster']];
+  const BODY_NAV = [['#/koerper', 'Überblick'], ['#/koerper/training', 'Training'], ['#/koerper/erholung', 'Erholung'], ['#/koerper/lernen', 'Lernen'], ['#/koerper/schlaf', 'Schlaf'], ['#/koerper/verlauf', 'Verlauf'], ['#/koerper/zusammenhaenge', 'Zusammenhänge & Muster']];
   const TRAINING_NAV = [['#/training', 'Heute'], ['#/yoga', 'Mobility'], ['#/training/plan', 'Plan'], ['#/training/laeufe', 'Läufe'], ['#/training/zonen', 'Lauf-Zonen'], ['#/training/kraft', 'Kraft'], ['#/training/last', 'Belastung & Erholung'], ['#/training/berichte', 'Wochenberichte']];
 
   // ------------------------------------------------------------------ Bildschirm anlassen (Yoga-Timer)

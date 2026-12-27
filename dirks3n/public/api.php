@@ -88,6 +88,10 @@ try {
             if ($t < $f || (strtotime($t) - strtotime($f)) > 45 * 86400) Http::error('Zeitraum höchstens 6 Wochen', 400);
             Http::json(TrainStats::planRange($f, $t));
 
+        case 'body_theme':
+            header('Cache-Control: private, no-store');
+            Http::json(BodyTheme::view((string)($_GET['theme'] ?? ''), (string)($_GET['range'] ?? 'monat'), !empty($_GET['end']) ? validDay($_GET['end']) : null));
+
         case 'tt_assign':
             $b = $post();
             Http::json(TrainToday::assign(validDay($b['day'] ?? today()), (string)($b['uid'] ?? ''), (int)($b['workout_id'] ?? -1)));
