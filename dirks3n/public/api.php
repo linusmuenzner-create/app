@@ -92,6 +92,18 @@ try {
             header('Cache-Control: private, no-store');
             Http::json(BodyTheme::view((string)($_GET['theme'] ?? ''), (string)($_GET['range'] ?? 'monat'), !empty($_GET['end']) ? validDay($_GET['end']) : null));
 
+        case 'nw_questions':
+            $qf = array_intersect_key($_GET, array_flip(['subject', 'chapter', 'unit', 'rel', 'diff', 'type', 'hit', 'reported', 'marked']));
+            Http::json(NwQuestions::view(array_map('strval', $qf)));
+
+        case 'nw_q_session':
+            $b = $post();
+            Http::json(NwQuestions::session((string)($b['mode'] ?? 'ueben'), array_map('strval', array_intersect_key((array)($b['filter'] ?? []), array_flip(['subject', 'chapter', 'unit', 'rel', 'diff', 'type', 'hit', 'marked']))), (int)($b['n'] ?? 10)));
+
+        case 'nw_q_mark':
+            $b = $post();
+            Http::json(NwQuestions::mark((int)($b['id'] ?? 0), !empty($b['on'])));
+
         case 'tt_assign':
             $b = $post();
             Http::json(TrainToday::assign(validDay($b['day'] ?? today()), (string)($b['uid'] ?? ''), (int)($b['workout_id'] ?? -1)));

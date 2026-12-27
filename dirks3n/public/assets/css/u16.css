@@ -353,3 +353,30 @@ a.b16 { display: block; color: var(--c-text); font-weight: inherit; }
 .ktiles .ktile .cmp.lv-warn { color: var(--c-warning); }
 .ktiles .ktile .cmp.lv-bad { color: var(--c-danger); }
 @media (max-width: 359px) { .wring { width: 92px; height: 92px; } .mcell { min-height: 40px; } }
+
+/* ---------------------------------------------------------------- Update 16: Lernen > Fragen */
+.fq-modes { display: flex; flex-wrap: wrap; gap: 8px; }
+.fq-modes .btn { min-height: 44px; }
+.fq-filter summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.fq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 12px; margin: 10px 0; }
+.fq-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fq-f select { min-height: 44px; width: 100%; }
+.fq-chk { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.fq-weak { width: 100%; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.fq-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.fq-top b { font-size: 1.125rem; }
+.fq-stem { font-size: 1.1875rem; line-height: 1.35; margin: 12px 0 14px; overflow-wrap: anywhere; }
+.fq-opts { display: grid; gap: 8px; }
+.fq-opt { display: flex; gap: 12px; align-items: flex-start; text-align: left; width: 100%; min-height: 52px; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--c-border); background: var(--c-card); color: var(--c-text); font: inherit; cursor: pointer; }
+.fq-opt b { flex: none; width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--c-card-2); font-size: .8125rem; }
+.fq-opt span { overflow-wrap: anywhere; }
+.fq-opt:disabled { cursor: default; }
+.fq-opt[aria-pressed="true"] { border-color: var(--c-text); }
+.fq-opt.ok { border-color: var(--c-success); box-shadow: inset 0 0 0 1px var(--c-success); }
+.fq-opt.ok b { background: var(--c-success); color: #fff; }
+.fq-opt.bad { border-color: var(--c-accent); box-shadow: inset 0 0 0 1px var(--c-accent); }
+.fq-opt.bad b { background: var(--c-accent); color: #fff; }
+.fq-exp { margin-top: 14px; padding: 12px 14px; border-radius: 16px; background: var(--c-card-2); }
+.fq-exp p { margin: 6px 0 0; }
+[data-mark][aria-pressed="true"], #fqMark[aria-pressed="true"] { color: var(--c-accent-text); }
+.xp-list [data-mark] { min-width: 44px; min-height: 44px; }

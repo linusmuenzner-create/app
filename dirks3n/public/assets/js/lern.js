@@ -6,7 +6,7 @@
   'use strict';
   const D = window.D3;
   const { $app, esc, api, post, ico, topbar, dayLabel, today, toast, spin, subnav, sheet, closeSheet } = D;
-  const NAV = [['#/lernen', 'Heute'], ['#/lernen/plan', 'Plan'], ['#/lernen/karten', 'Karten'], ['#/lernen/tests', 'Tests'], ['#/lernen/wissen', 'Wissen'], ['#/lernen/import', 'Import']];
+  const NAV = [['#/lernen', 'Heute'], ['#/lernen/plan', 'Plan'], ['#/lernen/karten', 'Karten'], ['#/lernen/fragen', 'Fragen'], ['#/lernen/tests', 'Tests'], ['#/lernen/wissen', 'Wissen'], ['#/lernen/import', 'Import']];
   D.LEARN_NAV = NAV;
   const nav = (a) => subnav(NAV, a);
   const fmtDay = (d, o) => dayLabel(d, o || { weekday: 'short', day: 'numeric', month: 'numeric' });
@@ -25,6 +25,7 @@
     if (sub === 'plan') return renderPlan();
     if (sub === 'karten' && args[1] && MODES.some((m) => m[0] === args[1])) return renderMode(args[1]);
     if (sub === 'karten' && !args[1]) return renderCards();
+    if (sub === 'fragen') return D.fragen16.render(args.slice(1));
     if (sub === 'tests') return renderTests();
     if (sub === 'wissen' && !args[1]) return renderKnowledge();
     if (sub === 'import') return renderImport();
