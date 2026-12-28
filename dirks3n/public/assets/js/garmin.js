@@ -10,6 +10,22 @@
   const stateTag = (s) => `<span class="avail ${s === 'ja' ? 'yes' : s === 'teilweise' ? 'part' : 'no'}">${s === 'ja' ? ico('check', 'sm') + 'ja' : s === 'teilweise' ? 'teilweise' : 'nein'}</span>`;
   const statusTxt = (st) => (st == null ? 'nicht geprüft' : st >= 200 && st < 300 ? `ok (${st})` : `Fehler ${st}`);
 
+  /** Fehler von Garmin als Meldung in der Karte: Titel, Text, nächste Handlung, Details einklappbar */
+  function errNotice(e, id) {
+    const det = [e.status ? `HTTP ${e.status}` : '', e.content_type ? `Format: ${e.content_type}` : '', e.at ? `Zeit: ${e.at}` : '', e.detail ? `Antwort von Garmin: ${e.detail}` : 'Antwort von Garmin: (leer)'].filter(Boolean).join('\n');
+    return D.noticeHtml({ kind: 'error', id, title: e.title || 'Garmin-Fehler', text: e.text || '', action: e.action || '', detail: e.status != null ? det : '' }) +
+      (e.fallback ? `<p class="small" style="margin:-2px 0 10px"><a href="#/einstellungen/garmin-import">Garmin-Datei importieren</a> · <a href="#/einstellungen/kurzbefehl">Apple-Health-Kurzbefehl</a></p>` : '');
+  }
+  /** Länge und Form schon beim Einfügen prüfen (der Server prüft beim Speichern noch einmal) */
+  function shapeText(raw) {
+    if (!raw) return '';
+    const invisible = /[\u200B-\u200D\u2060\uFEFF\u00AD\u00A0\s]/.test(raw) || /^["'“„«]|["'”»]$/.test(raw.trim()) || /^apikey\s/i.test(raw.trim());
+    const k = raw.replace(/[\u200B-\u200D\u2060\uFEFF\u00AD\u00A0\s]+/g, '').replace(/^(Authorization:)?(ApiKey|Bearer)[:=]?/i, '').replace(/^["'`“„«‘<]+|["'`”»’>]+$/g, '');
+    if (k.length < 20) return `${k.length} Zeichen. Der Schlüssel sieht abgeschnitten aus.`;
+    if (/[^\x21-\x7E]/.test(k)) return `${k.length} Zeichen. Er enthält Zeichen, die in einem Schlüssel nicht vorkommen.`;
+    if (/(\.\.\.|…)$/.test(k)) return 'Der Schlüssel endet mit „…“. Er wurde gekürzt kopiert.';
+    return `${k.length} Zeichen, sieht vollständig aus.${invisible ? ' Leerzeichen und unsichtbare Zeichen entferne ich beim Speichern.' : ''}`;
+  }
   function keyCard(g) {
     const k = g.key;
     const warn = k.warn === 'abgelaufen' ? `<div class="warn">${ico('warn', 'sm')}<span>Der Schlüssel ist abgelaufen. Bitte in Garmin Connect einen neuen erzeugen.</span></div>`
@@ -17,11 +33,13 @@
       : k.warn === 'gelb' ? `<div class="hint warn">${ico('clock', 'sm')}<span>Der Schlüssel läuft in ${k.days_left} Tagen ab (${esc(D.dayLabel(k.expires, { day: 'numeric', month: 'long' }))}).</span></div>` : '';
     return `<section class="bcard" data-area="body"><div class="lbl"><span class="ib">${ico('lock')}</span>Persönlicher API-Schlüssel</div>
       ${!g.crypto ? `<div class="warn">${ico('warn', 'sm')}<span>Verschlüsselung fehlt: In private/config.php muss <code>encryption_key</code> stehen. Ohne ihn speichert die App keinen Schlüssel.</span></div>` : ''}
-      ${k.has_key ? `<dl class="kv"><dt>Gespeichert</dt><dd class="mono">${esc(k.masked)}</dd><dt>Seit</dt><dd>${esc(k.saved_at || '–')}</dd><dt>Läuft ab</dt><dd>${k.expires ? esc(D.dayLabel(k.expires, { day: 'numeric', month: 'long', year: 'numeric' })) : 'nicht eingetragen'}</dd></dl>${warn}` :
+      ${k.has_key ? `<dl class="kv"><dt>Gespeichert</dt><dd class="mono">${esc(k.masked)}</dd>${k.length ? `<dt>Länge</dt><dd>${k.length} Zeichen</dd>` : ''}<dt>Seit</dt><dd>${esc(k.saved_at || '–')}</dd><dt>Läuft ab</dt><dd>${k.expires ? esc(D.dayLabel(k.expires, { day: 'numeric', month: 'long', year: 'numeric' })) : 'nicht eingetragen'}</dd></dl>${warn}` :
         '<p class="bsub">Erzeuge in Garmin Connect (im Browser) einen persönlichen API-Schlüssel und füge ihn hier ein. Er wird nur einmal angezeigt.</p>'}
+      ${k.last_error ? errNotice(k.last_error, 'gkErr') : ''}
       <form id="gkForm" class="evform2" autocomplete="off">
         <label class="field"><span>${k.has_key ? 'Neuen Schlüssel einfügen (ersetzt den alten)' : 'Schlüssel einfügen'}</span>
-          <input name="key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Schlüssel aus Garmin Connect" inputmode="text"></label>
+          <input name="key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Schlüssel aus Garmin Connect" inputmode="text" aria-describedby="gkShape"></label>
+        <p class="small secondary" id="gkShape" aria-live="polite" style="margin:-4px 0 4px"></p>
         <label class="field"><span>Ablaufdatum (siehst du beim Erzeugen: 30, 90, 180 Tage oder 1 Jahr)</span><input name="expires" type="date" value="${esc(k.expires || '')}"></label>
         <div class="ev-acts"><button class="btn primary" type="submit">Speichern</button>${k.has_key ? `<button class="btn danger" type="button" id="gkDel">${ico('trash', 'sm')}Schlüssel löschen</button>` : ''}</div>
       </form>
@@ -84,15 +102,18 @@
     };
     const bind = () => {
       const f = document.getElementById('gkForm');
+      const shape = document.getElementById('gkShape');
+      f.key.addEventListener('input', () => { shape.textContent = shapeText(f.key.value); });
       f.addEventListener('submit', async (e) => {
         e.preventDefault();
         const done = spin(f.querySelector('[type=submit]'));
         try {
           g = await post('garmin_key', { key: f.key.value, expires: f.expires.value });
           f.key.value = '';
-          toast('Gespeichert');
           draw();
-        } catch (ex) { done(); toast(ex.message, 5000); }
+          const c = (g.cleaned || []).length ? ` Entfernt: ${g.cleaned.join(', ')}.` : '';
+          D.notice(document.querySelector('#gkForm .ev-acts'), { kind: 'ok', text: 'Gespeichert.' + c + ' Tippe jetzt auf „Verbindung testen“.' });
+        } catch (ex) { done(); D.notice(f.querySelector('.ev-acts'), { kind: 'error', title: 'Nicht gespeichert', text: ex.message }); }
       });
       const del = document.getElementById('gkDel');
       if (del) del.onclick = async () => {
@@ -116,17 +137,19 @@
       });
       document.getElementById('gSync').onclick = async (e) => {
         const done = spin(e.currentTarget);
-        try { const r = await post('garmin_sync'); done(); toast(r.message || (r.ok ? 'Fertig' : 'Fehler'), 6000); } catch (ex) { done(); toast(ex.message, 6000); }
+        const at = e.currentTarget;
+        try { const r = await post('garmin_sync'); done(); D.notice(at, { kind: r.ok ? 'ok' : 'error', text: r.message || (r.ok ? 'Fertig' : 'Abruf hat nicht geklappt.') }); } catch (ex) { done(); D.notice(at, { kind: 'error', text: ex.message }); }
       };
       document.getElementById('gTest').onclick = async (e) => {
         const done = spin(e.currentTarget);
         try {
           const r = await post('garmin_test');
           g = r;
-          if (r.fail) { done(); toast(r.fail, 7000); return; }
+          if (r.fail) { done(); draw(); const i = r.fail_info || { title: 'Test nicht möglich', text: r.fail };
+            const slot = document.getElementById('gTest'); slot.insertAdjacentHTML('afterend', errNotice(i, 'gTestErr')); document.getElementById('gTestErr').scrollIntoView({ block: 'nearest' }); return; }
           toast('Test fertig');
           draw(r.run ? { ...r.run, at: 'gerade eben' } : null);
-        } catch (ex) { done(); toast(ex.message, 6000); }
+        } catch (ex) { done(); D.notice(document.getElementById('gTest'), { kind: 'error', title: 'Test nicht möglich', text: ex.message, action: 'Internetverbindung prüfen und noch einmal tippen.' }); }
       };
     };
     draw();
@@ -181,7 +204,7 @@
     </section>`;
     const cmp = `<section class="bcard span-2" data-area="body"><div class="lbl"><span class="ib">${ico('swap')}</span>Tag vergleichen</div>
       <p class="small secondary" style="margin:0 0 8px">Wähle einen Tag und lege die Garmin-Connect-App daneben. Stimmt etwas nicht, tippe auf den Wert und melde die Abweichung.</p>
-      <form id="gvCmp" class="row" style="gap:8px"><input type="date" name="day" value="${D.addDays(D.today(), -1)}" max="${D.today()}" style="flex:1"><button class="btn" type="submit">Anzeigen</button></form>
+      <form id="gvCmp" class="row" style="gap:8px"><input type="date" name="day" aria-label="Tag zum Vergleichen" value="${D.addDays(D.today(), -1)}" max="${D.today()}" style="flex:1"><button class="btn" type="submit">Anzeigen</button></form>
       <div id="gvCmpOut"></div>
       ${o.reports.length ? `<div class="small muted" style="margin-top:10px">Gemeldet: ${o.reports.map((r) => `${esc(r.day)} ${esc(r.metric)} (App: ${esc(r.app_value)})`).join(' · ')}</div>` : ''}
     </section>`;
@@ -243,7 +266,7 @@
           document.getElementById('gvCopy').onclick = async () => {
             try { await navigator.clipboard.writeText(r.text); toast('Kopiert'); } catch { out.querySelector('textarea').select(); toast('Markiert – jetzt mit Kopieren übernehmen'); }
           };
-        } catch (ex) { done(); toast(ex.message, 6000); }
+        } catch (ex) { done(); D.notice(document.getElementById('gTest'), { kind: 'error', title: 'Test nicht möglich', text: ex.message, action: 'Internetverbindung prüfen und noch einmal tippen.' }); }
       };
     };
     draw();

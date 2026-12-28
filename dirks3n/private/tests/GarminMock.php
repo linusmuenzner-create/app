@@ -187,7 +187,7 @@ final class GarminMock
             // Falscher Schlüssel
             $m->acceptStyle = 'nichts';
             Settings::set('garmin_token_exp', 0);
-            try { Garmin::token(true); $ok('Falscher Schlüssel: verständliche Meldung', false); } catch (RuntimeException $e) { $ok('Falscher Schlüssel: verständliche Meldung', str_contains($e->getMessage(), 'nicht angenommen') && !str_contains($e->getMessage(), self::KEY)); }
+            try { Garmin::token(true); $ok('Falscher Schlüssel: verständliche Meldung', false); } catch (RuntimeException $e) { $ok('Falscher Schlüssel: verständliche Meldung', preg_match('/Schlüssel (nicht|unbekannt)|nicht angenommen|lehnt/u', $e->getMessage()) && !str_contains($e->getMessage(), self::KEY)); }
             $log = (string)@file_get_contents(dirname(__DIR__) . '/logs/app.log');
             $ok('Schlüssel steht nicht im Log', !str_contains($log, self::KEY));
         } catch (Throwable $e) {

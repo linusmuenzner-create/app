@@ -407,3 +407,132 @@ a.b16 { display: block; color: var(--c-text); font-weight: inherit; }
 .zg-tw .ztbl { font-size: .875rem; }
 .zg-tw .ztbl td, .zg-tw .ztbl th { padding-left: 4px; padding-right: 4px; }
 .an-det > summary { color: var(--c-accent-text, var(--c-text)); }
+
+/* ================================================================ Meldungen, Toast, Ebenen, Safe-Area (Layout-Update)
+ * Meldung (.notice): in der Karte, volle Breite, Radius 14, Symbol + Text + X. Toast: oben unter der Statusleiste, volle Breite.
+ * Nie eine Blase über dem Inhalt. Ebenen nur über --z-* (tokens.css). */
+.notice { display: flex; align-items: flex-start; gap: 10px; width: 100%; box-sizing: border-box; margin: 10px 0; padding: 12px 8px 12px 14px; border-radius: 14px;
+  background: var(--c-card-2); border: 1px solid var(--c-border); color: var(--c-text); font-size: var(--fs-sm); line-height: 1.45; text-align: left; }
+.notice .n-ico { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-top: 1px; color: var(--c-text-2); }
+.notice .n-body { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.notice .n-title { display: block; font-weight: 700; }
+.notice .n-text, .notice .n-action { margin: 2px 0 0; }
+.notice .n-action { font-weight: 600; }
+.notice .n-detail { margin-top: 8px; }
+.notice .n-detail summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--c-text-2); font-weight: 600; }
+.notice .n-detail pre { margin: 0; padding: 10px; border-radius: 10px; background: var(--c-card); border: 1px solid var(--c-border); white-space: pre-wrap; overflow-wrap: anywhere; font: 500 .8125rem/1.45 var(--font-mono); max-height: 240px; overflow: auto; }
+.notice .n-x, .toast .n-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -10px -2px -10px 0; border: 0; background: none; color: var(--c-text-2); border-radius: 12px; cursor: pointer; }
+.notice.n-error, .toast.n-error { border-color: color-mix(in srgb, var(--c-danger, var(--c-accent)) 55%, var(--c-border)); }
+.notice.n-error .n-ico, .toast.n-error .n-ico { color: var(--c-accent-text); }
+.notice.n-ok .n-ico, .toast.n-ok .n-ico { color: color-mix(in srgb, var(--c-success) 78%, var(--c-text)); }
+.notice.n-warn .n-ico { color: color-mix(in srgb, var(--c-warning) 78%, var(--c-text)); }
+.notice-slot:empty { display: none; }
+.sheet > .notice-slot { margin: 0 0 6px; padding-right: 44px; }
+
+/* Toast oben, volle Breite minus Rand, nie über der Tab-Leiste */
+.toast { top: calc(env(safe-area-inset-top) + 8px); bottom: auto; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); transform: none; max-width: none;
+  border-radius: 14px; padding: 10px 6px 10px 12px; gap: 10px; align-items: flex-start; background: var(--c-card); border: 1px solid var(--c-border-strong); box-shadow: var(--shadow-pop);
+  animation: d3-toast16 var(--dur-3) var(--ease-out); }
+.toast .n-ico { flex: none; display: grid; place-items: center; width: 24px; height: 24px; color: var(--c-text-2); }
+.toast .t-msg { flex: 1 1 auto; min-width: 0; padding: 2px 0; overflow-wrap: anywhere; line-height: 1.4; }
+.toast .t-undo { flex: none; align-self: center; }
+.toast:not(:has(.t-undo)) { padding-right: 6px; }
+@media (min-width: 700px) { .toast { left: calc(var(--nav-w) + 24px); right: 24px; bottom: auto; max-width: 640px; margin-left: auto; margin-right: auto; } }
+@keyframes d3-toast16 { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+
+/* Popover: abgedunkelter Hintergrund, damit nichts unleserlich halb verdeckt wird */
+.popover-bg { background: var(--c-scrim); }
+
+/* Statusleiste: Bereich unter der Uhr immer deckend (kein durchscheinender Text oben) */
+.sb-cover { position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--c-bg); z-index: var(--z-sticky); pointer-events: none; }
+
+/* Tab-Leiste deckend: kein Text scheint verschwommen durch */
+.tabbar { background: var(--c-bg); }
+
+/* Segmentleisten: kein Ausblenden mit Maske (wirkte wie unscharfer Text), Wischen bleibt */
+.subnav { -webkit-mask-image: none; mask-image: none; }
+
+/* Inhalt endet über der Tab-Leiste (+16 px) */
+@media (max-width: 699px) { .app { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 16px + 12px); } }
+
+/* Text neben Knöpfen: Text bricht um, Knopf bleibt stehen; unter 360 px untereinander */
+.card-head { min-width: 0; }
+.card-head > .card-title { min-width: 0; overflow-wrap: anywhere; }
+.card-head > .btn, .card-head > a.btn, .card-head > button { flex-shrink: 0; }
+@media (max-width: 359px) { .card-head:has(> .btn) { flex-wrap: wrap; } }
+/* Sheets passen sich der Tastatur an (--kb aus visualViewport) */
+@media (max-width: 699px) { .sheet { bottom: var(--kb, 0px); max-height: calc(100dvh - var(--kb, 0px) - env(safe-area-inset-top) - 12px); } }
+/* Update-Hinweis wie ein Toast oben (nicht mehr über dem Inhalt unten) */
+.v-banner { top: calc(env(safe-area-inset-top) + 8px); bottom: auto; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); min-height: 44px; text-align: left;
+  background: var(--c-action); color: var(--c-action-ink); box-shadow: var(--shadow-pop); }
+/* Kalender-Schnellvorschau im Fluss statt darüber schwebend */
+.cal-qprev { position: static; margin-top: 6px; }
+/* Leuchten nur hinter dem Inhalt */
+.hero { isolation: isolate; }
+.hero::after { z-index: var(--z-below); pointer-events: none; }
+
+/* ---------------------------------------------------------------- Tippflächen mindestens 44×44 (layout-audit) */
+.segment button, .seg16 a, .chipsrow button { min-height: 44px; }
+.nw-ulink { display: flex; align-items: center; min-height: 44px; overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }
+/* Wochenleisten: volle Spaltenbreite als Tippfläche, kein Abstand dazwischen */
+.wk, .cal-strip { gap: 0; }
+.wk button, .cal-strip button { min-width: 0; min-height: 64px; }
+/* Knöpfe in Zeilen: Text darf umbrechen statt abgeschnitten zu werden */
+.row > .btn, .row > .pill, .ev-acts > .btn { min-width: 44px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
+.row > .btn.sm, .row > button.btn, .row > a.btn, .row > .pill { flex: 1 0 auto; }
+.btn { min-height: 44px; min-width: 44px; }
+.an-zl { white-space: normal; overflow: visible; overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }
+
+/* Kleinere Texte dürfen umbrechen statt mit … zu enden (kein voller Text erreichbar) */
+.mini-grid span, .h16-t span { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }
+/* Listen: Text links schrumpft und bricht um, Knopf rechts bleibt ganz */
+.list2 > li > .grow, .list2 > li > span:not(.pill):not(.tag) { min-width: 0; overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }
+.list2 > li > .pill, .list2 > li > .btn, .list2 > li > button, .list2 > li > a.pill { flex-shrink: 0; }
+@media (max-width: 359.98px) { .list2 > li:has(> .pill + .pill), .list2 > li:has(> button + button) { flex-wrap: wrap; } }
+.cat-raw summary { flex-wrap: wrap; }
+.cat-raw summary .grow { overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }
+/* Tabellen in Karten: Wörter brechen um, kein Abschneiden */
+.avail-t td, .avail-t th { overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
+.avail-t th { letter-spacing: 0.04em; }
+/* breite Tabellen: wischbar mit sichtbarem Hinweis (Schatten am Rand, solange es weitergeht) */
+.an-tw, .zg-tw { overflow-x: auto; background:
+  linear-gradient(to right, var(--c-card), var(--c-card)) left / 24px 100% no-repeat local,
+  linear-gradient(to left, var(--c-card), var(--c-card)) right / 24px 100% no-repeat local,
+  linear-gradient(to right, color-mix(in srgb, var(--c-text) 14%, transparent), transparent) left / 12px 100% no-repeat scroll,
+  linear-gradient(to left, color-mix(in srgb, var(--c-text) 14%, transparent), transparent) right / 12px 100% no-repeat scroll; }
+.tw-hint { display: none; margin: 4px 0 0; font-size: var(--fs-xs, .75rem); color: var(--c-text-2); }
+.an-tw.is-wide + .tw-hint, .zg-tw.is-wide + .tw-hint { display: block; }
+/* Kontrast: Akzent als Textfarbe nur in der dunkleren Text-Variante */
+#calEarly, .rdy-more { color: var(--c-accent-text); }
+:root .xp-filter .pill.on { color: var(--c-bg); }
+.nw-check.info, .nw-check.info .muted, .nw-check.info .linkbtn { color: var(--c-text); }
+/* Kopf einer Karte: Knöpfe nebeneinander ohne Überlappung */
+.card-head > span:has(> button) { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.card-head > span > .an-info { margin: 0; }
+
+/* Seitenwechsel-Animation: nach dem Einblenden KEIN transform behalten. Sonst werden feste Elemente in #app
+ * (Eingabefeld im Coach, Kopfzeilen) an #app statt am Bildschirm ausgerichtet und schweben mitten im Inhalt. */
+.page-in { animation-fill-mode: backwards; }
+
+/* Tippflächen 44×44 auch auf dem iPad und mit Maus (vorher nur bei Touch) */
+.iconbtn, .layer, .cal-more-h, .quick > button, .quick button, .segment > button, :root .pill.layer, :root .segment.sm > button { min-width: var(--tap, 44px); min-height: var(--tap, 44px); }
+
+/* Coach-Eingabe: deckend, unten über der Tab-Leiste (iPhone) bzw. am unteren Rand (iPad); Inhalt endet darüber */
+.composer { background: var(--c-card); }
+@media (min-width: 700px) { .composer { bottom: calc(env(safe-area-inset-bottom) + 20px); } }
+#app:has(> #composer), #app:has(#composer) { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 120px); }
+@media (min-width: 700px) { #app:has(#composer) { padding-bottom: calc(env(safe-area-inset-bottom) + 120px); } }
+
+/* Lange Wörter: umbrechen statt abschneiden (Knöpfe, Kartentitel, Seitenköpfe) */
+.btn { white-space: normal; overflow-wrap: anywhere; flex-shrink: 0; max-width: 100%; }
+#app { overflow-wrap: break-word; }
+/* Silbentrennung (lang="de") statt Zeichen-Umbruch; "anywhere" nur bei Etiketten in Flex-Zeilen, die sonst überstehen */
+#app :is(dd, dt, .t, .bsub, h1, h2, h3, p, li, td, th, .small) { hyphens: auto; -webkit-hyphens: auto; }
+#app :is(.lbl, .card-title) { overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
+.kv > dd, .kv > dt { min-width: 0; }
+.bcard .lbl, .card-title, .page-h h1, .header h1, .sec-h h2, .sec-h h3 { min-width: 0; overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }
+.header > .btn, .header > button, .sec-h > .pill, .sec-h > button, .card-head > .pill { flex-shrink: 0; }
+.header > :first-child, .sec-h > :first-child { min-width: 0; }
+/* Teilbereitschaft-Kacheln: Silbentrennung statt Buchstaben-Umbruch ("Beweglich-keit" statt "Beweglichkei t") */
+.rdy-pt .small { overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }

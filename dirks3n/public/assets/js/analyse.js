@@ -26,7 +26,7 @@
   const csvBtn = (id) => `<button class="pill sm" type="button" id="${id}">${ico('download', 'sm')}CSV</button>`;
   const onCsv = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
   const chart = (id, opts) => { const el = document.getElementById(id); if (el && D.explore && opts.labels.length) D.explore.xchart(el, opts); };
-  const tableHtml = (headr, rows) => `<div class="an-tw"><table class="avail-t"><thead><tr>${headr.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const tableHtml = (headr, rows) => `<div class="an-tw" tabindex="0" role="region" aria-label="Tabelle"><table class="avail-t"><thead><tr>${headr.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   const lvl = { good: 'lv-good', warn: 'lv-warn', bad: 'lv-bad' };
   const empty = (title, text) => `<section class="card">${D.ui.empty({ icon: 'info', title, text })}</section>`;
   /** kleines Streudiagramm (SVG) mit Achsenbeschriftung */

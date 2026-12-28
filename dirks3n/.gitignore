@@ -11,3 +11,5 @@ node_modules/
 private/backups/*
 !private/backups/.htaccess
 screenshots/
+docs/layout-audit/vorher-shots/
+docs/layout-audit/shots/

@@ -23,6 +23,11 @@
 
 /* Update 16: neues Design. Ruhig, eine Akzentfarbe (Koralle), Schwarz/Weiß für Aktionen.
  * Dunkel = fast schwarz neutral. Hell steht weiter unten. Kontraste: docs/design-system.md */
+/* ------------------------------------------------------------ Ebenen (z-index). Nur diese Werte gibt es in der App.
+ * Inhalt 0 · Sticky-Kopf 10 · Tab-Leiste 20 · Toast 30 · Sheet/Overlay 40 · Modal 50.
+ * --z-below / --z-local nur innerhalb eines Bausteins mit eigenem Stapel (isolation: isolate), z. B. Hintergrund-Schein oder gezogenes Element. */
+:root { --z-below: -1; --z-content: 0; --z-local: 1; --z-sticky: 10; --z-tabbar: 20; --z-toast: 30; --z-sheet: 40; --z-modal: 50; }
+
 :root, .th-dark {
   color-scheme: dark;
 

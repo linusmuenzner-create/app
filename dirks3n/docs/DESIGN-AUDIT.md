@@ -1,4 +1,45 @@
-# Design-Audit (Update 14, Version 36)
+# Design-Audit
+
+## Update 17 (Version 42): Überschneidungen, Pop-ups, Unschärfe
+
+Zuerst lief das Prüfskript `tools/layout-audit` über alles. Danach habe ich die Screenshots von Hand angesehen: Hell und Dunkel, iPhone 393 × 852, kleinstes iPhone 320 × 568, iPad mini 744 × 1133 und iPad 1024 × 1366. Geprüft wurden alle 40 Seiten und Untertabs sowie Toast, Meldung, Sheet, Sheet mit Tastatur, Pop-up, Dialog, Garmin-Fehler und Diagramm-Tooltip.
+
+Ergebnis des Skripts: **vorher 265 Fehler, nachher 0.** Die Berichte liegen unter `docs/layout-audit/`.
+
+### Was ich beim Ansehen gefunden und behoben habe
+
+| Stelle | Was falsch war | Ursache | Fix (gilt in der ganzen App) |
+|---|---|---|---|
+| Alle Meldungen | Runde „Blase“ mitten über dem Inhalt, auch über Feldern im Sheet | Toast als schwebende Pille mit Radius 999 | Drei feste Formen: **Meldung** im Inhalt (volle Breite, Radius 14, Symbol, Text, X), **Toast** oben unter der Statusleiste (5 s, nie über der Tab-Leiste) und **Sheet** für lange Texte (ab 160 Zeichen automatisch). Ist ein Sheet oder Dialog offen, erscheint die Meldung oben darin. |
+| Text oben auf jeder Seite | Text unscharf beim Scrollen unter der Statusleiste | Halbdurchsichtiger Kopf mit `backdrop-filter` und Maske | Kein Blur mehr. Eine deckende Fläche (`.sb-cover`) liegt unter der Statusleiste. Leuchten liegt nur noch hinter dem Inhalt und ist nicht anklickbar. |
+| Tab-Leiste (iPhone) | Inhalt schimmerte durch die Leiste | halbdurchsichtig mit Blur | Deckende Leiste. Unten bleibt so viel Platz wie die Leiste plus 16 px. |
+| Coach auf dem iPad | Eingabefeld schwebte mitten im Bild über den Vorschlägen | Die Einblend-Animation der Seite ließ ein `transform` zurück, und `position: fixed` richtete sich danach am Inhalt aus | Die Animation hinterlässt nichts mehr (`animation-fill-mode: backwards`). Das Feld sitzt jetzt unten. |
+| Sheet mit Tastatur | Feld und Knöpfe lagen unter der Tastatur | Höhe der Tastatur nicht berücksichtigt | Die App misst die Tastatur über `visualViewport`. Das Sheet endet über der Tastatur, und das aktive Feld bleibt im Bild. |
+| Pop-ups | Pop-up ohne Abdunklung, Schließen nur per X | Fehlender Hintergrund | Alle Pop-ups haben eine Abdunklung und schließen per X, Tippen daneben, Wischen nach unten oder Escape. |
+| Ebenen | 33 Stellen mit freien z-index-Zahlen (bis 9999) | gewachsen | Feste Ebenen: Inhalt 0, Kopf 10, Tab-Leiste 20, Toast 30, Sheet 40, Dialog 50. Nur noch diese Variablen. |
+| Mehr > Garmin | Fehler als kurzer Toast, der verschwand; Garmins Antwort unsichtbar | Toast statt Meldung | Meldung im Inhalt mit Ursache in einfachem Deutsch, nächstem Schritt und aufklappbaren Details (HTTP-Status, Format, Garmins Antworttext). Unter dem Feld erscheint live, ob der Schlüssel vollständig aussieht. |
+| Körper > Bereitschaft | „Beweglichkei t“ (Buchstabe allein in der Zeile) | `overflow-wrap: anywhere` an engen Texten | Text trennt jetzt mit Bindestrich („Beweglich-keit“). Hart umbrechen dürfen nur noch Labels und Knöpfe. |
+| Knöpfe in Zeilen (320 px) | „Hinzufügen“ Buchstabe für Buchstabe untereinander | Knöpfe durften auf 0 schrumpfen | Knöpfe schrumpfen nicht mehr. Notfalls rutschen sie in die nächste Zeile (unter 360 px untereinander). |
+| Profil (iPad) | Seite 97 px zu breit | Der farbige Reiter-Hintergrund wurde nur einmal vermessen | Er wird bei jeder Größenänderung neu ausgerichtet. |
+| Breite Tabellen (Analyse, Ziele) | Seitliches Scrollen ohne Hinweis | – | Schatten am Rand und der Satz „Tabelle ist breiter: seitwärts wischen.“ |
+| Tippflächen | 29 Stellen unter 44 × 44 px (Segmente, Chips, kleine Links, Symbol-Tasten) | – | Mindestens 44 px. Ausnahme: Wochenleiste unter 360 px (7 × 44 px passen nicht; dort 41 × 64 px). |
+| Kontrast | 6 Stellen unter 4,5:1 (z. B. „Frühere Stunden“ im Kalender, aktiver Filter im Daten-Explorer) | – | Farben angepasst, axe meldet 0. |
+| Diagramm-Tooltip (Körper > Schlaf) | Bleibt im Diagramm (gut), zeigte aber „Schlafdauer: 536“ ohne Einheit | Bei eingeblendetem Normalbereich passte die Zuordnung von Linie und Format um 2 nicht | Richtig zugeordnet, also „8 h 56 min“. |
+
+### Was gleich geblieben ist (mit Absicht)
+
+- Auf „Heute“ deckt ein Toast oben für 5 Sekunden den Kopf ab. Das ist gewollt: Er liegt nie über der Tab-Leiste und nie über Eingaben.
+- Kalender-Blöcke schneiden Text ab, wenn ein Termin kurz ist (Höhe = Dauer). Der volle Titel steht beim Antippen.
+
+### Hinweis zu den Vorher-Bildern
+
+Die Vorher-Bilder stammen von Version 41 mit derselben Test-Datenbank. Ein Testlauf hat dort zwischendurch neue Beispieldaten erzeugt (nur lokal, nicht deine echten Daten). Deshalb zeigen manche Vorher-Bilder „keine Daten“ und die Nachher-Bilder Werte. Für das Layout spielt das keine Rolle.
+
+Auf den Garmin-Bildern steht oben „Token-Tausch funktioniert mit: Formular …“. Diese Zeile kommt nur von der nachgebauten Test-Verbindung. Mit der echten Garmin-Adresse steht dort die Anmeldung nach Garmin-Anleitung („Authorization: ApiKey“).
+
+---
+
+## Update 14 (Version 36)
 
 Geprüft wurden alle Seiten, wichtige Pop-ups und Editoren:
 - Seiten: Heute, Lernen (Heute, Plan, Karten, Tests, Wissen, Import, Statistik, Karten-Modus), Training (Heute, Verein, Woche, Plan, Übungen, Verlauf, Mobility), Körper, Kalender, Coach, Statistik (Überblick, Körper, Lernen), Profil, Prioritäten, Ziele, Gewohnheiten, Essen, Mitteilungen, Wochenplanung, alle Einstellungsseiten, Einstufung, Styleguide.

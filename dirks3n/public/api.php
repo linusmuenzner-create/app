@@ -714,8 +714,8 @@ try {
         case 'garmin_key':
             $b = $post();
             if (!empty($b['delete'])) { Garmin::deleteKey(); Http::json(Garmin::status()); }
-            Garmin::saveKey(isset($b['key']) ? (string)$b['key'] : null, isset($b['expires']) ? (string)$b['expires'] : null);
-            Http::json(Garmin::status());
+            $saved = Garmin::saveKey(isset($b['key']) ? (string)$b['key'] : null, isset($b['expires']) ? (string)$b['expires'] : null);
+            Http::json(Garmin::status() + ['cleaned' => $saved['cleaned'] ?? []]);
 
         case 'garmin_cfg':
             Garmin::saveConfig($post());
@@ -852,7 +852,8 @@ try {
             $post();
             @set_time_limit(150);
             try { $r = Garmin::discover(30, 100); }
-            catch (Throwable $e) { Http::json(['fail' => $e->getMessage()] + Garmin::status()); }
+            catch (GarminAuthError $e) { Http::json(['fail' => $e->getMessage(), 'fail_info' => $e->info] + Garmin::status()); }
+            catch (Throwable $e) { Http::json(['fail' => $e->getMessage(), 'fail_info' => ['title' => 'Test nicht möglich', 'text' => $e->getMessage(), 'action' => '']] + Garmin::status()); }
             Http::json(['run' => $r] + Garmin::status());
 
         // ------------------------------------------------------------ Tageswerte (Update 12): Wasser, Stimmung, Energie, Tageszeile

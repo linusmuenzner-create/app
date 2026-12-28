@@ -1,0 +1,25 @@
+dirks3n – Update 17 (Version 42)
+================================
+
+Inhalt: Überschneidungen und Pop-ups repariert, unscharfer Text weg, Garmin-Fehler 400 behoben.
+Die Datenbank ändert sich nicht. Es wird nichts gelöscht.
+
+Einspielen (ALL-INKL, per FTP)
+1. Sicherheitshalber die Datenbank im KAS sichern (phpMyAdmin > Exportieren).
+2. Den Ordner public/ ins Webverzeichnis hochladen, private/ in den privaten Ordner (überschreiben).
+   NICHT überschreiben: private/config.php, private/backups/, private/uploads/, private/keys/
+   Der Ordner tools/ gehört NICHT auf den Server (das Prüfskript läuft nur auf dem eigenen Rechner).
+3. Die App am iPhone öffnen. Die neue Version (42) wird automatisch geladen.
+   Falls noch das alte Aussehen erscheint: App ganz schließen und neu öffnen.
+   Wenn das nicht hilft: in Safari die Seite neu laden, dann die App erneut öffnen.
+
+Garmin danach
+1. Mehr > Garmin öffnen.
+2. In Garmin Connect (im Browser) einen NEUEN persönlichen API-Schlüssel erstellen.
+3. Den Schlüssel komplett kopieren und einfügen. Darunter muss stehen: "... Zeichen, sieht vollständig aus".
+4. Speichern, dann "Verbindung testen".
+5. Kommt wieder ein Fehler: "Details" aufklappen und davon einen Screenshot schicken.
+   Darin steht Garmins Antwort, nie dein Schlüssel.
+
+Mehr dazu: docs/GARMIN-FEHLER-400.md, docs/DESIGN-AUDIT.md, docs/TESTBERICHT-UPDATE17.md
+Vorher/Nachher-Bilder: screenshots/update17/

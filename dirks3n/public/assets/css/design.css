@@ -54,7 +54,7 @@ body:has(> #tabbar[hidden]) .app { padding-bottom: calc(env(safe-area-inset-bott
 .aurora { display: none; }
 .aurora i { display: none; }
 body::before { display: none; }
-#app { position: relative; z-index: 1; }
+#app { position: relative; z-index: var(--z-content); }
 
 /* kein Weichzeichner hinter Text: Leisten und Eingabefelder bekommen eine feste Fläche */
 .tabbar, .composer, .pt-top, .sheet-bg, .topbar, .cal-head { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
@@ -144,7 +144,7 @@ a.zrow { color: inherit; font-weight: inherit; }
 /* Segment aus zwei Tasten (44 Tippfläche, 36 sichtbar) und „Heute“ dazwischen */
 .daynav { position: relative; display: flex; align-items: center; height: 44px; flex: none; }
 .daynav::before { content: ""; position: absolute; inset: 4px 0; border-radius: var(--radius-pill); background: var(--c-card); border: 1px solid var(--c-border); }
-.daynav button { position: relative; z-index: 1; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--c-text); cursor: pointer; padding: 0; }
+.daynav button { position: relative; z-index: var(--z-local); width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--c-text); cursor: pointer; padding: 0; }
 .daynav button .ico { width: 18px; height: 18px; }
 .daynav button.dn-today { width: auto; min-width: 44px; padding: 0 var(--space-1); font: 600 0.8125rem/1 var(--font-text); }
 .daynav button:disabled { color: var(--c-text-3); opacity: .5; cursor: default; }

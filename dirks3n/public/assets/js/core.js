@@ -36,21 +36,87 @@
   }
 
   /** Kurze Meldung unten. Mit { undo: fn } erscheint "Rückgängig" (statt Bestätigungsdialog). */
-  function toast(msg, ms = 3200, opts = null) {
+  // ------------------------------------------------------------------ Meldungen (zentral): Toast oben, Meldung in der Karte, Sheet für lange Texte
+  // Nie als schwebende Blase über dem Inhalt. Toast: oben unter der Statusleiste, volle Breite, Symbol + Text + X, schließt nach 5 s.
+  // Ist ein Sheet oder Dialog offen, erscheint die Meldung oben im Sheet (der Toast läge sonst darunter).
+  const KIND_ICO = { error: 'warn', warn: 'warn', ok: 'check', info: 'info' };
+  const guessKind = (msg) => (/(nicht|fehl|ungültig|abgelehnt|bitte|kein[e]? |zu groß|zu kurz|error|fehler)/i.test(msg) ? 'error' : /(gespeichert|fertig|erledigt|gelöscht|übernommen|markiert|kopiert|danke)/i.test(msg) ? 'ok' : 'info');
+  function noticeHtml({ kind = 'info', title = '', text = '', action = '', detail = '', id = '', dismiss = true } = {}) {
+    return `<div class="notice n-${esc(kind)}" role="${kind === 'error' ? 'alert' : 'status'}"${id ? ` id="${esc(id)}"` : ''}>
+      <span class="n-ico">${ico(KIND_ICO[kind] || 'info', 'sm')}</span>
+      <div class="n-body">${title ? `<b class="n-title">${esc(title)}</b>` : ''}${text ? `<p class="n-text">${esc(text)}</p>` : ''}${action ? `<p class="n-action">${esc(action)}</p>` : ''}
+        ${detail ? `<details class="n-detail"><summary>Details</summary><pre>${esc(detail)}</pre></details>` : ''}</div>
+      ${dismiss ? `<button type="button" class="n-x" data-dismiss aria-label="Meldung schließen">${ico('x', 'sm')}</button>` : ''}</div>`;
+  }
+  /** Meldung direkt unter dem auslösenden Element (oder oben in einem Container) zeigen; ersetzt eine frühere Meldung an derselben Stelle */
+  function notice(anchor, opts) {
+    if (!anchor) return null;
+    const holder = anchor.matches && anchor.matches('.notice-slot') ? anchor : null;
+    const next = holder ? holder.firstElementChild : anchor.nextElementSibling;
+    if (next && next.classList.contains('notice')) next.remove();
+    const tpl = document.createElement('div'); tpl.innerHTML = noticeHtml(typeof opts === 'string' ? { text: opts, kind: guessKind(opts) } : opts);
+    const el = tpl.firstElementChild;
+    if (holder) holder.prepend(el); else anchor.insertAdjacentElement('afterend', el);
+    // Tippt man gerade in ein Feld, bleibt das Feld sichtbar (Tastatur!); sonst wird die Meldung ins Bild gerollt
+    const f = document.activeElement;
+    if (f && f.matches && f.matches('input, textarea, select') && f.closest('.sheet, .dlg, .popover, #app') === el.closest('.sheet, .dlg, .popover, #app')) f.scrollIntoView({ block: 'nearest' });
+    else el.scrollIntoView({ block: 'nearest', behavior: D3motionOn() ? 'smooth' : 'auto' });
+    return el;
+  }
+  document.addEventListener('click', (e) => { const x = e.target.closest('.notice [data-dismiss]'); if (x) x.closest('.notice').remove(); });
+
+  // Tastatur (iOS): sichtbarer Bereich aus visualViewport. Fokussierte Felder rollen über die Tastatur, Sheets rücken nach oben.
+  /** Tastaturhöhe setzen (iOS: aus visualViewport). Sheets rücken über die Tastatur, das fokussierte Feld wird sichtbar gerollt. */
+  function keyboard(h) {
+    document.documentElement.style.setProperty('--kb', Math.max(0, Math.round(h)) + 'px');
+    const f = document.activeElement;
+    if (!f || !f.matches || !f.matches('input, textarea, select, [contenteditable]')) return;
+    const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    requestAnimationFrame(() => { const r = f.getBoundingClientRect(); if (r.bottom > Math.min(vh, window.innerHeight - h) - 12 || r.top < 0) f.scrollIntoView({ block: 'center', behavior: 'auto' }); });
+  }
+  if (window.visualViewport) {
+    const vv = window.visualViewport;
+    const kb = () => keyboard(window.innerHeight - vv.height - vv.offsetTop);
+    vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb);
+    document.addEventListener('focusin', () => setTimeout(kb, 300));
+  }
+  // Breite Tabellen: sichtbarer Hinweis "seitwärts wischen", nur wenn sie wirklich breiter sind
+  let twT = null;
+  const markWide = () => document.querySelectorAll('.an-tw, .zg-tw').forEach((w) => {
+    const wide = w.scrollWidth > w.clientWidth + 1; w.classList.toggle('is-wide', wide);
+    if (wide && !(w.nextElementSibling && w.nextElementSibling.classList.contains('tw-hint'))) w.insertAdjacentHTML('afterend', '<p class="tw-hint">Tabelle ist breiter: seitwärts wischen.</p>');
+  });
+  new MutationObserver(() => { clearTimeout(twT); twT = setTimeout(markWide, 150); }).observe(document.getElementById('app'), { childList: true, subtree: true });
+  window.addEventListener('resize', () => { clearTimeout(twT); twT = setTimeout(markWide, 150); });
+
+  function toast(msg, ms = 5000, opts = null) {
     if (ms && typeof ms === 'object') { opts = ms; ms = opts.ms || 0; }
+    msg = String(msg == null ? '' : msg);
+    const kind = (opts && opts.kind) || guessKind(msg);
     const undo = opts && typeof opts.undo === 'function' ? opts.undo : null;
-    if (undo && !ms) ms = 6000;
-    $toast.innerHTML = `<span class="t-msg">${esc(msg)}</span>${undo ? '<button type="button" class="t-undo">Rückgängig</button>' : ''}`;
+    // Offenes Sheet/Dialog: Meldung oben im Sheet statt Toast dahinter
+    const top = [...document.querySelectorAll('.sheet, .dlg, .popover')].pop();
+    if (top && !undo) {
+      let slot = top.querySelector(':scope > .notice-slot');
+      if (!slot) { slot = document.createElement('div'); slot.className = 'notice-slot'; const x = top.querySelector(':scope > .sheet-x'); if (x) x.after(slot); else top.prepend(slot); }
+      notice(slot, { kind, text: msg }); return;
+    }
+    // Lange Texte gehören in ein Sheet, nicht in einen Toast
+    if (msg.length > 160 && !undo) { sheet(`<h2>${kind === 'error' ? 'Hinweis' : 'Info'}</h2>${noticeHtml({ kind, text: msg, dismiss: false })}<button type="button" class="btn block" data-close>OK</button>`); return; }
+    $toast.className = `toast n-${kind}`;
+    $toast.innerHTML = `<span class="n-ico">${ico(KIND_ICO[kind] || 'info', 'sm')}</span><span class="t-msg">${esc(msg)}</span>${undo ? '<button type="button" class="t-undo">Rückgängig</button>' : ''}<button type="button" class="n-x" aria-label="Meldung schließen">${ico('x', 'sm')}</button>`;
+    $toast.setAttribute('role', kind === 'error' ? 'alert' : 'status');
     $toast.hidden = true; void $toast.offsetWidth; $toast.hidden = false; // Einblend-Animation neu starten
+    $toast.querySelector('.n-x').addEventListener('click', () => { $toast.hidden = true; clearTimeout(toast._t); }, { once: true });
     if (undo) $toast.querySelector('.t-undo').addEventListener('click', async () => {
       $toast.hidden = true; clearTimeout(toast._t);
-      try { await undo(); } catch (e) { toast(e.message || 'Rückgängig hat nicht geklappt.'); }
+      try { await undo(); } catch (e) { toast(e.message || 'Rückgängig hat nicht geklappt.', { kind: 'error' }); }
     }, { once: true });
     clearTimeout(toast._t);
-    toast._t = setTimeout(() => { $toast.hidden = true; }, ms || 3200);
+    toast._t = setTimeout(() => { $toast.hidden = true; }, Math.max(5000, ms || 0));
   }
 
-  const APP_V = 41; // gleiche Zahl wie D3_APP_VERSION (PHP) und ?v= in index.html
+  const APP_V = 42; // gleiche Zahl wie D3_APP_VERSION (PHP) und ?v= in index.html
   async function api(action, { method = 'GET', body = null, params = {} } = {}, retried = false) {
     const qs = new URLSearchParams({ a: action, ...params }).toString();
     let res;
@@ -759,7 +825,7 @@
     subnav, TRAINING_NAV, BODY_NAV,
     $app, $tabbar, state, esc, fmt, hm, isoDay, parseDay, addDays, today, dayLabel, signed, mmss, kg, WD, relTime, toast, api, post, spin,
     ico, KIND, TYPE_ICON, TYPE_LABEL, BLOCK_ICON, srcLabel, C, css, alpha, statusOf, destroyCharts, chartDefaults, baseOptions, chart,
-    sparkline, tile, figureSvg, figureAnim, scale, scoreTxt, scoreCls, scoreBadge, poses, sheet, closeSheet, popover, confirmDlg, topLayer, topbar, goBack, keepAwake, applyTheme, setTheme, setPref, getPref, renderLogin, route, register, onLeave, boot, NAV, navBadge, setActiveNav,
+    sparkline, tile, figureSvg, figureAnim, scale, scoreTxt, scoreCls, scoreBadge, poses, sheet, closeSheet, popover, notice, noticeHtml, keyboard, confirmDlg, topLayer, topbar, goBack, keepAwake, applyTheme, setTheme, setPref, getPref, renderLogin, route, register, onLeave, boot, NAV, navBadge, setActiveNav,
   };
   document.addEventListener('DOMContentLoaded', () => boot());
 })();

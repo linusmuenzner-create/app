@@ -107,31 +107,82 @@ final class Garmin
             'days_left' => $days,
             'warn' => $days === null ? null : ($days < 0 ? 'abgelaufen' : ($days <= 3 ? 'rot' : ($days <= 14 ? 'gelb' : null))),
             'saved_at' => Settings::get('garmin_key_saved'),
+            'length' => $enc !== '' ? (int)Settings::get('garmin_key_len', 0) ?: null : null,
+            'last_error' => Settings::get('garmin_last_error'),
         ];
+    }
+
+    /**
+     * Schlüssel vor dem Speichern und vor dem Senden bereinigen: „ApiKey “/„Bearer “ davor, Anführungszeichen, Leerzeichen,
+     * Zeilenumbrüche, Tabs, geschützte Leerzeichen und unsichtbare Zeichen (Zero-Width, Steuerzeichen) entfernen.
+     * @return array{key:string, removed:string[]}
+     */
+    public static function cleanKey(string $raw): array
+    {
+        $removed = [];
+        $k = $raw;
+        if (preg_match('/[\x{200B}-\x{200D}\x{2060}\x{FEFF}\x{00AD}]/u', $k)) $removed[] = 'unsichtbare Zeichen';
+        if (preg_match('/[\x{00A0}\x{2000}-\x{200A}\x{202F}\x{205F}\x{3000}]/u', $k)) $removed[] = 'geschützte Leerzeichen';
+        if (preg_match('/[\r\n]/', $k)) $removed[] = 'Zeilenumbrüche';
+        if (preg_match('/[ \t]/', trim($k))) $removed[] = 'Leerzeichen';
+        // alle Leer- und Steuerzeichen (Unicode) weg; ohne /u-fähige Eingabe nur ASCII
+        $clean = @preg_replace('/[\p{Z}\p{C}\s]+/u', '', $k);
+        $k = $clean === null ? preg_replace('/\s+/', '', $k) : $clean;
+        $k2 = preg_replace('/^(Authorization:)?(ApiKey|Bearer)[:=]?/i', '', $k);
+        if ($k2 !== $k) { $removed[] = 'das Wort „ApiKey“ davor'; $k = $k2; }
+        $k2 = trim($k, "\"'`\u{201C}\u{201D}\u{201E}\u{2018}\u{2019}\u{00AB}\u{00BB}<>");
+        if ($k2 !== $k) { $removed[] = 'Anführungszeichen'; $k = $k2; }
+        return ['key' => $k, 'removed' => array_values(array_unique($removed))];
+    }
+
+    /** Länge und Form prüfen, bevor etwas gesendet wird (nichts erfunden: Garmin nennt keine feste Länge) */
+    public static function keyShape(string $key): array
+    {
+        $len = strlen($key);
+        $problems = [];
+        if ($len === 0) $problems[] = 'Der Schlüssel ist leer.';
+        elseif ($len < 20) $problems[] = "Der Schlüssel ist nur $len Zeichen lang. Er sieht abgeschnitten aus.";
+        if (preg_match('/[^\x21-\x7E]/', $key)) $problems[] = 'Der Schlüssel enthält Zeichen, die in einem Schlüssel nicht vorkommen (z. B. Umlaute oder Sonderzeichen vom Kopieren).';
+        if (preg_match('/(\.\.\.|…)$/u', $key)) $problems[] = 'Der Schlüssel endet mit „…“. Er wurde beim Kopieren gekürzt angezeigt.';
+        if ($len > 4096) $problems[] = 'Der Schlüssel ist ungewöhnlich lang. Vielleicht wurde mehr als nur der Schlüssel kopiert.';
+        return ['ok' => !$problems, 'length' => $len, 'problems' => $problems];
     }
 
     public static function saveKey(?string $key, ?string $expires): array
     {
+        $note = [];
         if ($key !== null && trim($key) !== '') {
-            $key = trim($key);
-            if (strlen($key) < 16 || strlen($key) > 4096 || preg_match('/\s/', $key)) throw new InvalidArgumentException('Das sieht nicht wie ein Garmin-API-Schlüssel aus (zu kurz oder mit Leerzeichen).');
+            $c = self::cleanKey($key);
+            $key = $c['key'];
+            $shape = self::keyShape($key);
+            if (!$shape['ok']) throw new InvalidArgumentException(implode(' ', $shape['problems']) . ' Bitte in Garmin Connect einen neuen Schlüssel erstellen und komplett kopieren.');
             if (!Crypto::configured()) throw new RuntimeException('Verschlüsselung nicht eingerichtet: in config.php fehlt encryption_key.');
-            Settings::set('garmin_key_enc', Crypto::encrypt($key));
+            $enc = Crypto::encrypt($key);
+            Settings::set('garmin_key_enc', $enc);
+            // Rundweg: gespeichert = eingegeben (Spalte zu kurz, doppelt kodiert usw. würde hier auffallen)
+            Settings::flush();
+            if (Crypto::decrypt((string)Settings::get('garmin_key_enc', '')) !== $key) {
+                Settings::set('garmin_key_enc', null);
+                throw new RuntimeException('Der Schlüssel wurde beim Speichern verändert. Bitte melde das, damit ich es reparieren kann.');
+            }
             Settings::set('garmin_key_tail', substr($key, -4));
+            Settings::set('garmin_key_len', strlen($key));
             Settings::set('garmin_key_saved', now()->format('Y-m-d H:i'));
             Settings::set('garmin_token_enc', null);   // altes Token passt nicht mehr
             Settings::set('garmin_token_exp', null);
+            Settings::set('garmin_last_error', null);
+            $note = $c['removed'];
         }
         if ($expires !== null) {
             if ($expires !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $expires)) throw new InvalidArgumentException('Ablaufdatum bitte als Datum.');
             Settings::set('garmin_key_expires', $expires ?: null);
         }
-        return self::keyStatus();
+        return self::keyStatus() + ['cleaned' => $note];
     }
 
     public static function deleteKey(): void
     {
-        foreach (['garmin_key_enc', 'garmin_key_tail', 'garmin_key_saved', 'garmin_token_enc', 'garmin_token_exp', 'garmin_key_expires'] as $k) Settings::set($k, null);
+        foreach (['garmin_key_enc', 'garmin_key_tail', 'garmin_key_len', 'garmin_key_saved', 'garmin_token_enc', 'garmin_token_exp', 'garmin_key_expires', 'garmin_last_error'] as $k) Settings::set($k, null);
     }
 
     private static function key(): ?string
@@ -315,24 +366,35 @@ final class Garmin
             if ($enc !== '' && $exp > time() + 120) { $t = Crypto::decrypt($enc); if ($t) return $t; }
         }
         $key = self::key();
-        $key = $key !== null ? preg_replace('/^ApiKey\s+/i', '', trim($key)) : null;
-        if (!$key) throw new RuntimeException('Noch kein Garmin-API-Schlüssel gespeichert.');
+        if ($key !== null) $key = self::cleanKey($key)['key'];   // auch alte, schon gespeicherte Schlüssel bereinigen
+        if (!$key) throw new GarminAuthError(self::explain(-1, ''));
+        $shape = self::keyShape($key);
+        if (!$shape['ok']) throw new GarminAuthError(self::explain(-2, implode(' ', $shape['problems'])));
         $c = self::config();
         if ($c['token_url'] === '') throw new RuntimeException('Token-Adresse fehlt. Bitte die API-Beschreibung von Garmin einlesen oder die Adresse eintragen.');
-        // gemerkte Art zuerst, danach die übrigen (früher nur die gemerkte: nach Schlüsselwechsel blieb der Tausch dauerhaft hängen)
-        $styles = array_keys(self::TOKEN_STYLES);
-        if ($c['token_style'] && isset(self::TOKEN_STYLES[$c['token_style']])) $styles = array_values(array_unique(array_merge([$c['token_style']], $styles)));
-        $last = '';
-        foreach ($styles as $style) {
-            [$h, $b] = match ($style) {
-                'apikey_header' => [['Authorization: ApiKey ' . $key, 'Content-Length: 0'], ''],
+
+        // Garmin selbst: genau so, wie es in der Garmin-Doku steht (curl -X POST … -H 'Authorization: ApiKey …'),
+        // ohne Inhalt und ohne Content-Type. Nur wenn Garmin genau das bemängelt (411/415), ein zweiter Versuch mit leerem Inhalt.
+        // Andere Formen werden bei Garmin nicht mehr geraten: Sie verdeckten die echte Antwort (früher stand am Ende nur der Code der letzten Form).
+        $official = (bool)preg_match('~^https://[^/]*garmin\.com/~i', $c['token_url']);
+        if ($official) {
+            $tries = [['apikey_header', ['Authorization: ApiKey ' . $key], null]];
+        } else {
+            $styles = array_keys(self::TOKEN_STYLES);
+            if ($c['token_style'] && isset(self::TOKEN_STYLES[$c['token_style']])) $styles = array_values(array_unique(array_merge([$c['token_style']], $styles)));
+            $tries = array_map(fn($style) => array_merge([$style], match ($style) {
+                'apikey_header' => [['Authorization: ApiKey ' . $key], null],
                 'form_client_credentials' => [['Content-Type: application/x-www-form-urlencoded'], http_build_query(['grant_type' => 'client_credentials', 'client_secret' => $key])],
                 'form_api_key' => [['Content-Type: application/x-www-form-urlencoded'], http_build_query(['grant_type' => 'api_key', 'api_key' => $key])],
                 'json_api_key' => [['Content-Type: application/json'], json_encode(['apiKey' => $key])],
-                'bearer_key' => [['Authorization: Bearer ' . $key, 'Content-Length: 0'], ''],
-                'header_api_key' => [['X-API-Key: ' . $key, 'Content-Length: 0'], ''],
-            };
-            [$st, $body] = self::http('POST', $c['token_url'], $h, $b);
+                'bearer_key' => [['Authorization: Bearer ' . $key], null],
+                'header_api_key' => [['X-API-Key: ' . $key], null],
+            }), $styles);
+        }
+        $first = null;
+        for ($i = 0; $i < count($tries); $i++) {
+            [$style, $h, $b] = $tries[$i];
+            [$st, $body, $rh] = self::http('POST', $c['token_url'], $h, $b);
             $j = json_decode($body, true);
             // Feldname des Tokens steht nicht in der Doku: die üblichen Schreibweisen, sonst eine reine Text-Antwort
             $tok = is_array($j) ? ($j['access_token'] ?? $j['accessToken'] ?? $j['token'] ?? $j['personalApiToken'] ?? null) : null;
@@ -342,13 +404,62 @@ final class Garmin
                 if ($ttl > 10 ** 9) $ttl = (int)($ttl > 10 ** 12 ? $ttl / 1000 : $ttl) - time(); // Ablaufzeitpunkt statt Dauer
                 Settings::set('garmin_token_enc', Crypto::encrypt($tok));
                 Settings::set('garmin_token_exp', time() + max(300, min(86400 * 2, $ttl)));
+                Settings::set('garmin_last_error', null);
                 if ($c['token_style'] !== $style) { $c['token_style'] = $style; if (Settings::get('garmin_cfg')) Settings::set('garmin_cfg', $c); }
                 return $tok;
             }
-            $last = "HTTP $st";
-            if ($st === 429 || $st >= 500) break; // nicht weiter probieren, wenn Garmin überlastet ist
+            $first ??= [$st, $body, (array)$rh];
+            if ($official && $i === 0 && in_array($st, [411, 415], true)) {
+                $tries[] = ['apikey_header', ['Authorization: ApiKey ' . $key, 'Content-Type: application/json'], ''];
+                $first = [$st, $body, (array)$rh];
+                continue;
+            }
+            if ($official) $first = [$st, $body, (array)$rh];
+            if ($st === 429 || $st >= 500 || $st === 0) break; // nicht weiter probieren, wenn Garmin überlastet oder nicht erreichbar ist
         }
-        throw new RuntimeException("Garmin hat den Schlüssel nicht angenommen ($last). Ist er abgelaufen oder falsch kopiert?");
+        [$st, $body, $rh] = $first;
+        $excerpt = self::safeExcerpt($body, [$key]);
+        $info = self::explain($st, $body) + ['detail' => $excerpt, 'content_type' => (string)($rh['content-type'] ?? ''), 'at' => now()->format('Y-m-d H:i')];
+        Settings::set('garmin_last_error', $info);
+        app_log('Garmin Token-Tausch abgelehnt: HTTP ' . $st . ($info['content_type'] ? ' (' . $info['content_type'] . ')' : '') . ' Antwort: ' . ($excerpt !== '' ? $excerpt : '(leer)'));
+        throw new GarminAuthError($info);
+    }
+
+    /** Antworttext kürzen und säubern: nie den Schlüssel, nie Tokens, keine Steuerzeichen, höchstens 400 Zeichen */
+    public static function safeExcerpt(string $body, array $secrets = []): string
+    {
+        $t = $body;
+        foreach ($secrets as $sec) if (is_string($sec) && strlen($sec) >= 6) $t = str_replace($sec, '[Schlüssel]', $t);
+        $t = preg_replace('/[A-Za-z0-9._~+\/=-]{32,}/', '[…]', $t);          // lange Zeichenketten (Tokens, Schlüssel-Teile)
+        $t = preg_replace('/[\x00-\x08\x0B-\x1F\x7F]/', '', (string)$t);
+        $t = trim(preg_replace('/\s+/', ' ', (string)$t));
+        return mb_strlen($t) > 400 ? mb_substr($t, 0, 400) . ' …' : $t;
+    }
+
+    /**
+     * Fehler beim Token-Tausch in einfachem Deutsch: Titel, Text, nächste Handlung, ob die Rückfälle (Datei-Import, Kurzbefehl) helfen.
+     * -1 = kein Schlüssel, -2 = Schlüssel hat eine falsche Form, 0 = keine Verbindung.
+     */
+    public static function explain(int $st, string $body): array
+    {
+        $b = strtolower($body);
+        $has = fn(array $w) => (bool)array_filter($w, fn($x) => str_contains($b, $x));
+        $renew = 'In Garmin Connect (Einstellungen > Persönlicher API-Schlüssel) einen neuen Schlüssel erstellen, komplett kopieren und hier einfügen.';
+        $fallback = 'Bis dahin kommen deine Daten über den Garmin-Datei-Import oder den Apple-Health-Kurzbefehl (Mehr > Import, Mehr > Einstellungen > Kurzbefehl).';
+        $r = match (true) {
+            $st === -1 => ['code' => 'kein_schluessel', 'title' => 'Noch kein Schlüssel gespeichert', 'text' => 'Die App hat noch keinen Garmin-Schlüssel.', 'action' => $renew],
+            $st === -2 => ['code' => 'form', 'title' => 'Der Schlüssel sieht nicht vollständig aus', 'text' => $body, 'action' => $renew],
+            $st === 0 => ['code' => 'netz', 'title' => 'Keine Verbindung zu Garmin', 'text' => 'Der Server hat Garmin nicht erreicht (Netzwerk oder Zeitüberschreitung).', 'action' => 'In ein paar Minuten noch einmal „Verbindung testen“ tippen.'],
+            $st === 429 => ['code' => 'zu_viele', 'title' => 'Zu viele Anfragen', 'text' => 'Garmin bremst gerade, weil in kurzer Zeit zu viele Anfragen kamen.', 'action' => 'Etwa 15 Minuten warten und dann noch einmal testen.'],
+            $st >= 500 => ['code' => 'garmin_stoerung', 'title' => 'Garmin hat gerade eine Störung', 'text' => "Garmin antwortet mit einem Serverfehler (HTTP $st). Am Schlüssel liegt das nicht.", 'action' => 'Später noch einmal testen.'],
+            $has(['expired', 'abgelaufen']) => ['code' => 'abgelaufen', 'title' => 'Schlüssel abgelaufen', 'text' => 'Garmin sagt: Der Schlüssel ist abgelaufen.', 'action' => $renew],
+            $st === 403 || $has(['not enabled', 'not eligible', 'not allowed', 'not authorized for', 'forbidden', 'access denied', 'program', 'consent']) => ['code' => 'nicht_freigegeben', 'title' => 'Zugang nicht freigegeben', 'text' => 'Garmin sagt: Dein Konto oder Gerät ist für die Personal API nicht freigegeben.', 'action' => 'Prüfen, ob du in Garmin Connect die Bedingungen der Personal API angenommen hast. Wenn Garmin den Zugang nicht anbietet, kann die App das nicht umgehen. ' . $fallback, 'fallback' => true],
+            $st === 404 => ['code' => 'adresse', 'title' => 'Garmin kennt die Adresse nicht', 'text' => 'Die Token-Adresse antwortet mit „nicht gefunden“ (HTTP 404). Vielleicht hat Garmin die Schnittstelle geändert.', 'action' => 'Schick mir einen Screenshot von „Details“. ' . $fallback, 'fallback' => true],
+            $st === 401 || $has(['invalid', 'unknown', 'not found', 'unauthorized', 'bad credentials', 'malformed']) => ['code' => 'unbekannt', 'title' => 'Garmin kennt den Schlüssel nicht', 'text' => 'Garmin sagt: Schlüssel unbekannt oder ungültig. Meist ist er beim Kopieren unvollständig geworden, oder er wurde in Garmin Connect gelöscht.', 'action' => $renew],
+            $st === 400 => ['code' => 'abgelehnt', 'title' => 'Garmin lehnt die Anfrage ab', 'text' => 'Garmin antwortet mit „ungültige Anfrage“ (HTTP 400). Am häufigsten ist der Schlüssel beim Kopieren unvollständig geworden oder abgelaufen.', 'action' => $renew . ' Hilft das nicht: Schick mir einen Screenshot von „Details“.'],
+            default => ['code' => 'sonst', 'title' => 'Garmin hat den Schlüssel nicht angenommen', 'text' => "Garmin antwortet mit HTTP $st.", 'action' => $renew],
+        };
+        return $r + ['status' => max(0, $st), 'fallback' => $r['fallback'] ?? false];
     }
 
     /**
@@ -634,9 +745,18 @@ final class Garmin
     public static function status(): array
     {
         $c = self::config();
-        return ['key' => self::keyStatus(), 'token_url' => $c['token_url'], 'base_url' => $c['base_url'], 'token_style' => $c['token_style'] ? self::TOKEN_STYLES[$c['token_style']] ?? '' : '',
+        return ['key' => self::keyStatus(), 'token_url' => $c['token_url'], 'base_url' => $c['base_url'], 'token_style' => preg_match('~^https://[^/]*garmin\.com/~i', (string)$c['token_url']) ? self::TOKEN_STYLES['apikey_header'] : ($c['token_style'] ? self::TOKEN_STYLES[$c['token_style']] ?? '' : ''),
             'spec' => $c['spec_name'] ? ['name' => $c['spec_name'], 'at' => $c['spec_at'], 'endpoints' => count($c['endpoints'])] : null,
             'intervals' => ['day' => $c['interval_day_min'], 'night' => $c['interval_night_min']],
             'discovery' => self::lastDiscovery(), 'sync' => Settings::get('garmin_sync_state', null), 'crypto' => Crypto::configured()];
+    }
+}
+
+/** Fehler beim Token-Tausch mit Erklärung für die Oberfläche (Titel, Text, nächste Handlung, Details) */
+final class GarminAuthError extends RuntimeException
+{
+    public function __construct(public array $info)
+    {
+        parent::__construct(trim(($info['title'] ?? 'Garmin-Fehler') . '. ' . ($info['text'] ?? '') . ' ' . ($info['action'] ?? '')));
     }
 }

@@ -1,0 +1,118 @@
+{
+  "_hinweis": "Ausnahmen für tools/layout-audit/layout-audit.js. Jede Ausnahme hat einen Grund. Nur Selektoren, keine Seiten pauschal.",
+  "routes": [
+    "#/heute",
+    "#/kalender",
+    "#/wochenplanung",
+    "#/lernen",
+    "#/lernen/fragen",
+    "#/lernen/karten",
+    "#/lernen/nw/plan",
+    "#/lernen/nw/wissen",
+    "#/lernen/nw/einstellungen",
+    "#/lernen/nw/import",
+    "#/training",
+    "#/training/plan",
+    "#/training/laeufe",
+    "#/training/zonen",
+    "#/training/kraft",
+    "#/training/last",
+    "#/training/berichte",
+    "#/training/verein",
+    "#/training/bereitschaft",
+    "#/koerper",
+    "#/koerper/schlaf",
+    "#/koerper/zusammenhaenge",
+    "#/koerper/werte",
+    "#/koerper/erholung",
+    "#/koerper/verlauf",
+    "#/mehr",
+    "#/ziele",
+    "#/coach",
+    "#/profil",
+    "#/gewohnheiten",
+    "#/yoga",
+    "#/essen",
+    "#/mitteilungen",
+    "#/einstellungen/garmin",
+    "#/einstellungen/garmin-import",
+    "#/einstellungen/kurzbefehl",
+    "#/einstellungen/strava",
+    "#/einstellungen/datenkatalog",
+    "#/einstellungen/ki-gesundheit",
+    "#/einstellungen/garmin/vollstaendigkeit"
+  ],
+  "overlapIgnore": [
+    {
+      "sel": ".ringc *",
+      "grund": "Zahl in der Mitte des Rings liegt gewollt über dem Kreis"
+    },
+    {
+      "sel": ".sr-only, [aria-hidden=true], [aria-hidden=true] *",
+      "grund": "unsichtbar oder Dekoration"
+    },
+    {
+      "sel": ".seg-ind, .nav-ind",
+      "grund": "Markierung hinter dem aktiven Reiter"
+    },
+    {
+      "sel": "canvas, .xchart canvas",
+      "grund": "Diagramm: Beschriftungen liegen im Diagramm"
+    },
+    {
+      "sel": ".cal-grid *",
+      "grund": "Kalenderraster: Termine liegen gewollt auf Stundenlinien; Überschneidungen von Terminen prüft der Planer-Test"
+    }
+  ],
+  "hscrollAllowed": [
+    {
+      "sel": ".subnav, .segment, .chips, .seg-scroll, .chipsrow, .seg16",
+      "grund": "Segmentleiste (wischbar)"
+    },
+    {
+      "sel": ".tbl-wrap, .table-wrap, .avail-wrap, .xc-table, pre",
+      "grund": "Tabelle mit sichtbarem Hinweis (Rand rechts)"
+    },
+    {
+      "sel": ".cal-week, .cal-scroll, .cal-days",
+      "grund": "Kalender-Wochenstreifen (wischbar)"
+    },
+    {
+      "sel": ".an-tw, .zg-tw",
+      "grund": "breite Tabelle mit sichtbarem Hinweis: Schatten am Rand und Text 'seitwärts wischen'"
+    }
+  ],
+  "tapExempt": [
+    {
+      "sel": "p a, li .small a, .n-text a, dd a",
+      "grund": "Link im Fließtext (WCAG 2.5.8 Ausnahme 'inline')"
+    },
+    {
+      "sel": "input[type=checkbox], input[type=radio]",
+      "grund": "Tippfläche ist das umgebende label"
+    },
+    {
+      "sel": ".xchart *",
+      "grund": "Diagramm-Werte: Bedienung zusätzlich per Tabelle"
+    },
+    {
+      "sel": ".cal-grid *",
+      "grund": "Kalenderraster: Termin-Blöcke haben die Höhe ihrer Dauer"
+    },
+    {
+      "sel": ".wk button, .cal-strip button",
+      "maxWidth": 359,
+      "grund": "Wochenleiste mit 7 Tagen: unter 360 px Breite passen 7 × 44 px nicht nebeneinander. Jeder Tag nutzt die volle Spaltenbreite (41 × 64 px, ohne Abstand); ab 360 px sind es mindestens 44 px."
+    }
+  ],
+  "clipAllowed": [
+    {
+      "sel": ".ellipsis, [title]",
+      "grund": "gekürzt mit … und voller Text beim Tippen/als title"
+    },
+    {
+      "sel": ".cev-in, .cev",
+      "grund": "Kalender-Termin: Block ist so hoch wie die Dauer; kurzer Termin zeigt den Anfang, voller Text beim Tippen im Termin-Sheet"
+    }
+  ]
+}

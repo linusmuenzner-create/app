@@ -1,5 +1,17 @@
 # Änderungen
 
+## Update 17 (Version 42) – Überschneidungen, Pop-ups, Garmin-Fehler 400
+Anleitung: `LIESMICH-UPDATE-17.txt`. Garmin: `docs/GARMIN-FEHLER-400.md`. Design: `docs/DESIGN-AUDIT.md`. Prüfberichte: `docs/layout-audit/`. Tests: `docs/TESTBERICHT-UPDATE17.md`. Keine Datenbank-Änderung (Schema bleibt 18), keine Funktion entfernt.
+- Garmin 400: Token-Tausch genau nach Garmin-Anleitung (eine Anfrage, `Authorization: ApiKey`, kein Inhalt). Der Schlüssel wird von unsichtbaren Zeichen gereinigt, Länge und Form werden vor dem Senden geprüft, nach dem Speichern wird zurückgelesen und verglichen. Der Fehler steht in klarem Deutsch mit Details und Garmins Antwort (nie Schlüssel, nie Messwerte). Bei „nicht freigegeben“ werden Datei-Import und Apple-Health-Kurzbefehl angeboten.
+- Meldungen: drei feste Formen (Meldung im Inhalt, Toast oben, Sheet für lange Texte). Keine schwebenden Blasen mehr.
+- Pop-ups: alle mit Abdunklung, schließen per X, Tippen daneben, Wischen und Escape. Das Sheet weicht der Tastatur aus.
+- Feste Ebenen (z-index 0/10/20/30/40/50), kein Blur auf Text, deckende Tab-Leiste und Statusleisten-Fläche.
+- Text- und Knopf-Regeln: Silbentrennung statt Buchstaben-Umbruch, Knöpfe schrumpfen nicht, unter 360 px untereinander, 44-px-Tippflächen, Hinweis bei breiten Tabellen.
+- Coach-Eingabe auf dem iPad sitzt wieder unten (Ursache: Rest-`transform` der Seiten-Animation).
+- Diagramm-Tooltip zeigt Werte mit Einheit, auch wenn der Normalbereich eingeblendet ist.
+- Neues Prüfskript `tools/layout-audit` (Playwright, läuft nur auf dem eigenen Rechner, nicht auf dem Server). Ergebnis: vorher 265 Fehler, nachher 0.
+- Neue Tests: `private/tests/garmin_fehler.php` (34 Prüfungen).
+
 ## Update 16 (Version 41) – im Paket „Update 15 komplett“
 Anleitung, Alt/Neu-Tabelle, Abnahmeliste, Grenzen und offene Fragen: `docs/UPDATE15-KOMPLETT.md`. Tests: `docs/TESTBERICHT-UPDATE16.md`. Keine Datenbank-Änderung (Schema bleibt 18).
 - Design: Hell und dunkel (automatisch nach iPhone), eine Akzentfarbe, neues Logo und neue App-Icons, 5 Tabs (Heute, Lernen, Training, Körper, Mehr).

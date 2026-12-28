@@ -190,7 +190,7 @@
     const box = host.querySelector('.xc-box'); const canvas = host.querySelector('canvas');
     const c = D.C();
     const base = D.baseOptions();
-    const fmtTip = (ctx) => { const s = opts.sets[ctx.datasetIndex]; return s && s.fmt ? `${s.label}: ${s.fmt(ctx.raw)}` : `${ctx.dataset.label}: ${ctx.formattedValue}`; };
+    const fmtTip = (ctx) => { const s = opts.sets[ctx.datasetIndex - (opts.band ? 2 : 0)]; /* die zwei Band-Linien stehen vorn */ return s && s.fmt ? `${s.label}: ${s.fmt(ctx.raw)}` : `${ctx.dataset.label}: ${ctx.formattedValue}`; };
     const slice = (arr) => arr.slice(a, b + 1);
     const datasets = () => {
       const ds = [];

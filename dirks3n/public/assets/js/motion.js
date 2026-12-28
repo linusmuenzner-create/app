@@ -78,6 +78,8 @@
       indicator(box);
     });
     new MutationObserver(() => indicator(box)).observe(box, { attributes: true, subtree: true, attributeFilter: ['aria-pressed', 'class'] });
+    // Größe ändert sich (Schrift geladen, iPad gedreht, Seitenleiste auf/zu): Indikator neu ausrichten, sonst steht er daneben
+    if (window.ResizeObserver) new ResizeObserver(() => indicator(box)).observe(box);
     if (box.classList.contains('subnav')) {
       const on = box.querySelector('a.on');
       if (on && box.scrollWidth > box.clientWidth) box.scrollLeft = Math.max(0, on.offsetLeft - 24);

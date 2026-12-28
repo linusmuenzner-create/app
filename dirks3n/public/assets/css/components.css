@@ -18,7 +18,7 @@
 .bcard { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; gap: var(--s-3);
   background: var(--c-card); border: 1px solid var(--c-border); border-radius: var(--r-lg); padding: var(--pad-card);
   box-shadow: var(--shadow-1); color: var(--c-text); min-height: 152px; }
-.bcard::before { content: ""; position: absolute; z-index: -1; inset: -1px; border-radius: inherit; pointer-events: none;
+.bcard::before { content: ""; position: absolute; z-index: var(--z-below); inset: -1px; border-radius: inherit; pointer-events: none;
   background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 55%); opacity: .9; }
 .bcard.is-active { border-color: var(--accent-line); box-shadow: var(--accent-glow); }
 a.bcard, button.bcard { text-align: left; font: inherit; font-weight: inherit; cursor: pointer; }
@@ -165,14 +165,14 @@ a.bcard:active, button.bcard:active, .bcard.tap:active { transform: scale(.985);
 .subnav a { position: relative; flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: var(--r-pill); background: transparent; color: var(--c-text-2); font-size: var(--fs-sm); font-weight: 600; transition: color var(--dur-2); }
 .subnav a.on { color: var(--accent); background: transparent; }
 .subnav:not(.has-ind) a.on { background: var(--accent-soft); }
-.subnav > .seg-ind { position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 0; border-radius: var(--r-pill); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); transition: transform var(--dur-3) var(--ease-spring), width var(--dur-3) var(--ease-spring); }
+.subnav > .seg-ind { position: absolute; z-index: var(--z-below); top: 4px; bottom: 4px; left: 0; border-radius: var(--r-pill); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); transition: transform var(--dur-3) var(--ease-spring), width var(--dur-3) var(--ease-spring); }
 
 /* ============================================================ Seitenfenster (Popover) */
-.popover { position: fixed; z-index: 45; width: min(360px, calc(100vw - 24px)); max-height: min(78vh, 640px); overflow: auto; overscroll-behavior: contain;
+.popover { position: fixed; z-index: var(--z-sheet); width: min(360px, calc(100vw - 24px)); max-height: min(78vh, 640px); overflow: auto; overscroll-behavior: contain;
   background: var(--c-card); border: 1px solid var(--c-border-strong); border-radius: var(--r-md); box-shadow: var(--shadow-pop); padding: var(--s-4);
   transform-origin: var(--origin, top left); animation: d3-pop-in var(--dur-3) var(--ease-spring); }
 .popover.closing { animation: d3-pop-out var(--dur-1) var(--ease-in-out) forwards; }
-.popover-bg { position: fixed; inset: 0; z-index: 44; background: transparent; }
+.popover-bg { position: fixed; inset: 0; z-index: var(--z-sheet); background: transparent; }
 @keyframes d3-pop-in { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: scale(1); } }
 @keyframes d3-pop-out { to { opacity: 0; transform: scale(.96); } }
 
@@ -182,11 +182,11 @@ a.bcard:active, button.bcard:active, .bcard.tap:active { transform: scale(.985);
 .backlink { min-height: var(--tap); }
 
 /* ============================================================ Dialog (nur für wirklich Unumkehrbares) */
-.dlg { position: fixed; z-index: 70; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(400px, calc(100vw - 32px)); background: var(--c-card); border: 1px solid var(--c-border-strong); border-radius: var(--r-lg); padding: var(--s-6) var(--s-5) var(--s-5); box-shadow: var(--shadow-pop); animation: d3-dialog-in var(--dur-3) var(--ease-spring); }
+.dlg { position: fixed; z-index: var(--z-modal); left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(400px, calc(100vw - 32px)); background: var(--c-card); border: 1px solid var(--c-border-strong); border-radius: var(--r-lg); padding: var(--s-6) var(--s-5) var(--s-5); box-shadow: var(--shadow-pop); animation: d3-dialog-in var(--dur-3) var(--ease-spring); }
 .dlg h2 { margin: 0 0 var(--s-2); font-size: var(--fs-lg); }
 .dlg p { margin: 0 0 var(--s-5); color: var(--c-text-2); }
 .dlg .row { gap: var(--s-2); }
-.dlg-bg { position: fixed; inset: 0; z-index: 69; background: var(--c-scrim); animation: d3-fade var(--dur-2); }
+.dlg-bg { position: fixed; inset: 0; z-index: var(--z-modal); background: var(--c-scrim); animation: d3-fade var(--dur-2); }
 
 /* ============================================================ Skeleton-Bausteine */
 .skel { position: relative; overflow: hidden; display: block; background: var(--c-card-2); border-radius: var(--r-xs); height: 12px; }
@@ -211,7 +211,7 @@ a.bcard:active, button.bcard:active, .bcard.tap:active { transform: scale(.985);
 
 /* ============================================================ Meilenstein (Ring leuchtet, wenige Partikel – nie Vollbild) */
 .ms-host { position: relative; }
-.ms-burst { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: 3; }
+.ms-burst { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: var(--z-local); }
 .ms-burst i { position: absolute; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--accent); opacity: 0; animation: d3-particle 700ms var(--ease-out) forwards; animation-delay: calc(var(--k) * 12ms); }
 .ms-burst i:nth-child(3n) { background: var(--accent-2); width: 4px; height: 4px; }
 @keyframes d3-particle { 0% { opacity: 1; transform: rotate(var(--a)) translateX(0) scale(1); } 100% { opacity: 0; transform: rotate(var(--a)) translateX(var(--d, 46px)) scale(.4); } }
@@ -219,7 +219,7 @@ a.bcard:active, button.bcard:active, .bcard.tap:active { transform: scale(.985);
 @keyframes d3-glow { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 100% { box-shadow: 0 0 0 18px transparent; } }
 
 /* ============================================================ Aurora (nur Startseite, sehr langsam, GPU-schonend) */
-.aurora { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; contain: strict; }
+.aurora { position: fixed; inset: 0; z-index: var(--z-below); pointer-events: none; overflow: hidden; contain: strict; }
 .aurora i { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; opacity: .16; filter: blur(60px); will-change: transform; }
 .aurora i:nth-child(1) { background: radial-gradient(circle, var(--a-learn), transparent 62%); left: -25vmax; top: -38vmax; animation: d3-drift1 38s var(--ease-in-out) infinite alternate; }
 .aurora i:nth-child(2) { background: radial-gradient(circle, var(--a-stats), transparent 62%); right: -30vmax; top: -30vmax; opacity: .11; animation: d3-drift2 46s var(--ease-in-out) infinite alternate; }
@@ -308,7 +308,7 @@ a.bcard:active, button.bcard:active, .bcard.tap:active { transform: scale(.985);
 .cal-quick input { flex: 1; min-width: 0; border: 0; background: transparent; box-shadow: none; padding: 10px 0; min-height: var(--tap); font-size: 1rem; color: var(--c-text); }
 .cal-quick input:focus { outline: none; box-shadow: none; }
 .cal-quick input::placeholder { color: var(--c-text-3); }
-.cal-qprev { position: absolute; left: 8px; right: 8px; top: calc(100% + 6px); z-index: 6; }
+.cal-qprev { position: absolute; left: 8px; right: 8px; top: calc(100% + 6px); z-index: var(--z-local); }
 .q-prev { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; text-align: left; padding: 10px 14px; min-height: var(--tap); border-radius: var(--r-md);
   background: var(--c-card-2); border: 1px solid var(--accent-line); color: var(--c-text); font: inherit; font-size: var(--fs-sm); box-shadow: var(--shadow-2); cursor: pointer; animation: d3-rise var(--dur-2) var(--ease-out); }
 .q-prev b { font-weight: 600; }
