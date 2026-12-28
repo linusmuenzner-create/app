@@ -242,7 +242,7 @@ a.link, .card a.small, .sec-h a { color: var(--c-accent-text); }
 :root, [data-area] { --ring1: var(--c-text); --ring2: var(--c-accent); --ring3: var(--d-g1); }
 
 /* ============================================================ Startseite Kopf */
-.h16 { padding-top: calc(env(safe-area-inset-top) + 8px); }
+.h16 { padding-top: calc(var(--safe-t) + 8px); }
 .h16-head { display: flex; align-items: center; gap: var(--s-3); min-height: 56px; margin: 0 0 var(--s-3); }
 .h16-head .brand-lnk { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
 .h16-head .brand-logo { width: 40px; height: 40px; }
@@ -430,7 +430,7 @@ a.b16 { display: block; color: var(--c-text); font-weight: inherit; }
 .sheet > .notice-slot { margin: 0 0 6px; padding-right: 44px; }
 
 /* Toast oben, volle Breite minus Rand, nie über der Tab-Leiste */
-.toast { top: calc(env(safe-area-inset-top) + 8px); bottom: auto; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); transform: none; max-width: none;
+.toast { top: calc(var(--safe-t) + 8px); bottom: auto; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); transform: none; max-width: none;
   border-radius: 14px; padding: 10px 6px 10px 12px; gap: 10px; align-items: flex-start; background: var(--c-card); border: 1px solid var(--c-border-strong); box-shadow: var(--shadow-pop);
   animation: d3-toast16 var(--dur-3) var(--ease-out); }
 .toast .n-ico { flex: none; display: grid; place-items: center; width: 24px; height: 24px; color: var(--c-text-2); }
@@ -445,7 +445,7 @@ a.b16 { display: block; color: var(--c-text); font-weight: inherit; }
 .popover-bg { background: var(--c-scrim); }
 
 /* Statusleiste: Bereich unter der Uhr immer deckend (kein durchscheinender Text oben) */
-.sb-cover { position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--c-bg); z-index: var(--z-sticky); pointer-events: none; }
+.sb-cover { position: fixed; top: 0; left: 0; right: 0; height: var(--safe-t); background: var(--c-bg); z-index: var(--z-sticky); pointer-events: none; }
 
 /* Tab-Leiste deckend: kein Text scheint verschwommen durch */
 .tabbar { background: var(--c-bg); }
@@ -462,9 +462,9 @@ a.b16 { display: block; color: var(--c-text); font-weight: inherit; }
 .card-head > .btn, .card-head > a.btn, .card-head > button { flex-shrink: 0; }
 @media (max-width: 359px) { .card-head:has(> .btn) { flex-wrap: wrap; } }
 /* Sheets passen sich der Tastatur an (--kb aus visualViewport) */
-@media (max-width: 699px) { .sheet { bottom: var(--kb, 0px); max-height: calc(100dvh - var(--kb, 0px) - env(safe-area-inset-top) - 12px); } }
+@media (max-width: 699px) { .sheet { bottom: var(--kb, 0px); max-height: calc(100dvh - var(--kb, 0px) - var(--safe-t) - 12px); } }
 /* Update-Hinweis wie ein Toast oben (nicht mehr über dem Inhalt unten) */
-.v-banner { top: calc(env(safe-area-inset-top) + 8px); bottom: auto; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); min-height: 44px; text-align: left;
+.v-banner { top: calc(var(--safe-t) + 8px); bottom: auto; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); min-height: 44px; text-align: left;
   background: var(--c-action); color: var(--c-action-ink); box-shadow: var(--shadow-pop); }
 /* Kalender-Schnellvorschau im Fluss statt darüber schwebend */
 .cal-qprev { position: static; margin-top: 6px; }

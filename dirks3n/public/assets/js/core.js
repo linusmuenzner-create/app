@@ -80,6 +80,25 @@
     vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb);
     document.addEventListener('focusin', () => setTimeout(kb, 300));
   }
+  // Statusleiste (iOS): Manche iOS-Versionen legen die Vollbild-App unter die Statusleiste, melden aber 0 als Höhe.
+  // Dann deckt nichts den Text ab, und iOS verwischt ihn dort. Ersatzwert nach Gerätegröße, nur im Hochformat-Vollbild.
+  function safeTopFallback() {
+    const pr = document.createElement('div');
+    pr.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none';
+    document.body.appendChild(pr); const envH = pr.offsetHeight; pr.remove();
+    const standalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+    const portrait = window.innerHeight > window.innerWidth;
+    const full = Math.abs(window.innerHeight - screen.height) <= 1 || Math.abs(window.innerHeight - screen.width) <= 1 && !portrait;
+    let fb = 0;
+    if (envH === 0 && standalone && portrait && full && /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document) {
+      const long = Math.max(screen.width, screen.height); const short = Math.min(screen.width, screen.height);
+      fb = short >= 700 ? 24 : ({ 956: 62, 874: 62, 932: 59, 852: 59, 926: 47, 844: 47, 896: 48, 812: 44, 736: 20, 667: 20, 568: 20 })[long] || 54;
+    }
+    document.documentElement.style.setProperty('--sb-fallback', fb + 'px');
+  }
+  safeTopFallback();
+  window.addEventListener('resize', safeTopFallback); window.addEventListener('orientationchange', () => setTimeout(safeTopFallback, 300));
+
   // Breite Tabellen: sichtbarer Hinweis "seitwärts wischen", nur wenn sie wirklich breiter sind
   let twT = null;
   const markWide = () => document.querySelectorAll('.an-tw, .zg-tw').forEach((w) => {
@@ -116,7 +135,7 @@
     toast._t = setTimeout(() => { $toast.hidden = true; }, Math.max(5000, ms || 0));
   }
 
-  const APP_V = 42; // gleiche Zahl wie D3_APP_VERSION (PHP) und ?v= in index.html
+  const APP_V = 43; // gleiche Zahl wie D3_APP_VERSION (PHP) und ?v= in index.html
   async function api(action, { method = 'GET', body = null, params = {} } = {}, retried = false) {
     const qs = new URLSearchParams({ a: action, ...params }).toString();
     let res;

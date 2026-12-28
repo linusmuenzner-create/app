@@ -1,4 +1,4 @@
-# Garmin-Fehler „HTTP 400“: Ursache und Lösung (Version 42)
+# Garmin-Fehler „HTTP 400“ und „HTTP 406“: Ursache und Lösung (Version 42 und 43)
 
 ## Kurz und einfach
 
@@ -14,6 +14,18 @@ Die App tauscht deinen persönlichen API-Schlüssel zuerst bei Garmin gegen eine
 3. **Ein leerer Inhalt mit falschem Format.**
    - Die Anfrage hatte einen leeren Inhalt, und das Programm (curl) hat dazu still ein Formular-Format gesetzt.
    - Die Garmin-Anleitung schickt gar keinen Inhalt.
+
+## Nachtrag Version 43: HTTP 406
+
+Nach Version 42 kam bei dir „HTTP 406“ statt 400. Das ist ein Fortschritt: Die Anfrage ist jetzt richtig aufgebaut, nur ein letztes Detail hat nicht gepasst.
+
+- **Was 406 heißt:** „Nicht annehmbar“. Die App hatte Garmin vorgeschrieben, nur in den Formaten JSON oder Binärdatei zu antworten (Kopfzeile `Accept`). Garmin will in einem anderen Format antworten und hat deshalb abgelehnt. **Am Schlüssel liegt das nicht.**
+- **Fix:** Der Token-Tausch schickt jetzt `Accept: */*`, genau wie curl in der Garmin-Anleitung. Damit darf Garmin in jedem Format antworten. Kommt trotzdem 406, probiert die App höchstens noch JSON und reinen Text, sonst nichts.
+- Auch die normalen Datenabrufe erlauben jetzt jedes Format (JSON bevorzugt). So gibt es dort ebenfalls kein 406, zum Beispiel bei ZIP- oder FIT-Dateien.
+- Die Meldung bei 406 sagt jetzt klar „Am Schlüssel liegt das nicht“. Unbekannte Fehler beschuldigen nicht mehr automatisch den Schlüssel.
+- Getestet mit dem nachgebauten Garmin-Server: `private/tests/garmin_fehler.php`, jetzt 38 Prüfungen.
+
+Du musst keinen neuen Schlüssel erstellen. Nach dem Einspielen einfach noch einmal „Verbindung testen“ tippen.
 
 ## Was jetzt anders ist
 

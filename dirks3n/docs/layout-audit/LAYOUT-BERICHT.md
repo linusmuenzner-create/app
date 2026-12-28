@@ -1,6 +1,6 @@
-# Layout-Bericht NACHHER (Version 42)
+# Layout-Bericht NACHHER (Version 43)
 
-Erzeugt von `tools/layout-audit/layout-audit.js` am 2026-12-28 10:36 UTC.
+Erzeugt von `tools/layout-audit/layout-audit.js` am 2026-12-28 11:01 UTC.
 
 Geprüft: 872 Ansichten (40 Seiten und Untertabs, 9 Pop-up-Fälle; hell und dunkel; 393×852, 320×568, 744×1133, 1024×1366; Daten voll, teilweise, leer, Netzfehler, lange Texte, Schrift 130 %).
 

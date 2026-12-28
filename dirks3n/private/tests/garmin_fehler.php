@@ -3,7 +3,7 @@
  * Garmin-Token-Tausch (HTTP 400 und andere Fehler) gegen einen nachgebauten Garmin-Server.
  * Aufruf: php private/tests/garmin_fehler.php – in einer Transaktion, wird zurückgerollt. Kein echter Schlüssel.
  * Fälle: gültig, abgelaufen, abgeschnitten, mit Leerzeichen/unsichtbaren Zeichen, falscher Content-Type (415), 429, 5xx, Netzwerkfehler,
- * nicht freigegeben (403), reines 400, langer Schlüssel (2048 Zeichen) unverändert gespeichert, Antworttext im Protokoll ohne Schlüssel.
+ * nicht freigegeben (403), reines 400, 406 (Antwortformat), langer Schlüssel (2048 Zeichen) unverändert gespeichert, Antworttext im Protokoll ohne Schlüssel.
  */
 declare(strict_types=1);
 require dirname(__DIR__) . '/src/bootstrap.php';
@@ -27,6 +27,8 @@ final class TokenMock
             '503' => [503, '<html>Service Unavailable</html>', ['content-type' => 'text/html']],
             '403' => [403, '{"error":"forbidden","message":"Personal API not enabled for this account"}', $json],
             '400' => [400, '', []],
+            '406' => in_array('Accept: */*', $headers, true) && $auth === $this->key ? [200, '{"accessToken":"atok-406","expiresIn":86400}', $json] : [406, '{"error":"Not Acceptable"}', $json],
+            '406immer' => [406, '', []],
             'abgelaufen' => [401, '{"error":"api_key_expired","message":"API key expired"}', $json],
             '415' => $body === null ? [415, '{"message":"Unsupported Media Type"}', $json] : ($auth === $this->key ? [200, '{"accessToken":"atok-415","expiresIn":86400}', $json] : [401, '{}', $json]),
             default => $method === 'POST' && $body === null && $auth === $this->key
@@ -114,6 +116,14 @@ try {
     // ---- falscher Content-Type: zweiter Versuch mit Content-Type, sonst nichts
     Garmin::saveKey($KEY, null); $m->mode = '415'; $m->calls = [];
     $t('415 (Content-Type bemängelt): ein zweiter Versuch mit Content-Type, dann Token', Garmin::token(true) === 'atok-415' && count($m->calls) === 2);
+    // ---- HTTP 406 (Antwortformat): Token-Tausch erlaubt jedes Format wie curl in der Garmin-Doku
+    Garmin::saveKey($KEY, null); $m->mode = '406'; $m->calls = [];
+    $t('406: erste Anfrage mit „Accept: */*“ wie curl, Token klappt mit genau 1 Anfrage', Garmin::token(true) === 'atok-406' && count($m->calls) === 1 && in_array('Accept: */*', $m->calls[0][2], true));
+    $m->mode = '406immer'; $m->calls = [];
+    $i = $try();
+    $t('406 bleibt: höchstens 3 Anfragen (andere Formate), klare Meldung „am Schlüssel liegt das nicht“', count($m->calls) === 3 && $i && $i['code'] === 'antwortformat' && str_contains($i['text'], 'Am Schlüssel liegt das nicht'), $i ? $i['code'] : 'kein Fehler');
+    $t('Normale Abrufe verlangen kein enges Format mehr (*/* erlaubt)', str_contains(Garmin::ACCEPT_DEFAULT, '*/*'));
+    $t('Unbekannter Status: Meldung beschuldigt nicht den Schlüssel', !str_contains(Garmin::explain(418, '')['title'], 'Schlüssel'));
     $t('Ohne Schlüssel: Meldung „Noch kein Schlüssel“', (function () use ($try) { Garmin::deleteKey(); $i = $try(); return $i && $i['code'] === 'kein_schluessel'; })());
 } catch (Throwable $e) { echo 'ABBRUCH: ' . get_class($e) . ': ' . $e->getMessage() . ' @' . $e->getFile() . ':' . $e->getLine() . PHP_EOL; $all++;
 } finally {

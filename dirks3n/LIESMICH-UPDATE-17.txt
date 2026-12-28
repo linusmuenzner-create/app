@@ -1,5 +1,8 @@
-dirks3n – Update 17 (Version 42)
+dirks3n – Update 17 (Version 43)
 ================================
+
+Version 43: Garmin-Fehler 406 behoben (am Schlüssel lag es nicht) und unscharfer Text
+unter der Statusleiste abgedeckt. Einfach alles wie unten einspielen.
 
 Inhalt: Überschneidungen und Pop-ups repariert, unscharfer Text weg, Garmin-Fehler 400 behoben.
 Die Datenbank ändert sich nicht. Es wird nichts gelöscht.
@@ -9,15 +12,15 @@ Einspielen (ALL-INKL, per FTP)
 2. Den Ordner public/ ins Webverzeichnis hochladen, private/ in den privaten Ordner (überschreiben).
    NICHT überschreiben: private/config.php, private/backups/, private/uploads/, private/keys/
    Der Ordner tools/ gehört NICHT auf den Server (das Prüfskript läuft nur auf dem eigenen Rechner).
-3. Die App am iPhone öffnen. Die neue Version (42) wird automatisch geladen.
+3. Die App am iPhone öffnen. Die neue Version (43) wird automatisch geladen.
    Falls noch das alte Aussehen erscheint: App ganz schließen und neu öffnen.
    Wenn das nicht hilft: in Safari die Seite neu laden, dann die App erneut öffnen.
 
 Garmin danach
 1. Mehr > Garmin öffnen.
-2. In Garmin Connect (im Browser) einen NEUEN persönlichen API-Schlüssel erstellen.
-3. Den Schlüssel komplett kopieren und einfügen. Darunter muss stehen: "... Zeichen, sieht vollständig aus".
-4. Speichern, dann "Verbindung testen".
+2. "Verbindung testen" tippen. Einen neuen Schlüssel brauchst du wegen 406 NICHT.
+3. Nur falls dann "Schlüssel unbekannt" oder "abgelaufen" erscheint: in Garmin Connect einen neuen
+   Schlüssel erstellen, komplett kopieren, einfügen, speichern und wieder testen.
 5. Kommt wieder ein Fehler: "Details" aufklappen und davon einen Screenshot schicken.
    Darin steht Garmins Antwort, nie dein Schlüssel.
 

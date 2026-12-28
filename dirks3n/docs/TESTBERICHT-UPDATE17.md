@@ -1,4 +1,6 @@
-# Testbericht Update 17 (Version 42)
+# Testbericht Update 17 (Version 42 und 43)
+
+Version 43: zusätzlich HTTP 406 (Antwortformat) im nachgebauten Garmin-Server, und die Statusleisten-Abdeckung im nachgestellten iPhone-Vollbild (iOS meldet Höhe 0): Fläche 59 px hoch, Text darunter abgedeckt. Im normalen Browser bleibt sie 0 px.
 
 ## Datensicherung
 
@@ -8,7 +10,7 @@ Vor dem Umbau wurde die Test-Datenbank gesichert (`d3test-vor-layout-garmin.sql`
 
 | Test | Ergebnis | Inhalt |
 |---|---|---|
-| garmin_fehler.php (neu) | 34/34 | Schlüssel-Reinigung (Leerzeichen, Tabs, Zeilenumbrüche, Nullbreite, NBSP, Anführungszeichen, „ApiKey“ davor). Formprüfung (zu kurz, abgeschnitten, „…“). Speichern und Zurücklesen mit 2048 Zeichen. Nachgebauter Garmin-Server: gültig, abgelaufen, abgeschnitten, Leerzeichen, falsches Format (415), 429, 5xx, Netzwerkfehler, 403 „nicht freigegeben“ mit Ersatzwegen. Garmins Antwort steht im Protokoll, der Schlüssel nie. |
+| garmin_fehler.php (neu) | 38/38 | Schlüssel-Reinigung (Leerzeichen, Tabs, Zeilenumbrüche, Nullbreite, NBSP, Anführungszeichen, „ApiKey“ davor). Formprüfung (zu kurz, abgeschnitten, „…“). Speichern und Zurücklesen mit 2048 Zeichen. Nachgebauter Garmin-Server: gültig, abgelaufen, abgeschnitten, Leerzeichen, falsches Format (415), 429, 5xx, Netzwerkfehler, 403 „nicht freigegeben“ mit Ersatzwegen. Garmins Antwort steht im Protokoll, der Schlüssel nie. |
 | garmin.php | 32/32 | |
 | garmin_personal.php | 22/22 | |
 | sicherheit.php | 58/58 | no-store, CSRF, keine Schlüssel im Frontend oder in Logs |
@@ -30,7 +32,7 @@ Vor dem Umbau wurde die Test-Datenbank gesichert (`d3test-vor-layout-garmin.sql`
 | Lauf | Fehler | Fundstellen |
 |---|---|---|
 | Vorher (Version 41) | 265 | 2980 |
-| Nachher (Version 42) | 0 | 0 |
+| Nachher (Version 43) | 0 | 0 |
 
 Die Berichte stehen in `docs/layout-audit/LAYOUT-BERICHT-VORHER.md` und `docs/layout-audit/LAYOUT-BERICHT.md`. Die Bilder mit roter Markierung liegen in der ZIP.
 

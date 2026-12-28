@@ -1,5 +1,9 @@
 # Änderungen
 
+## Update 17b (Version 43) – Garmin HTTP 406, Statusleiste
+- Garmin: Token-Tausch mit `Accept: */*` wie in der Garmin-Anleitung (vorher nur JSON/Binär erlaubt, Garmin antwortete mit 406). Normale Abrufe erlauben jedes Format. Eigene Meldung für 406. Tests: garmin_fehler.php 38/38.
+- Statusleiste: Meldet iOS in der Vollbild-App die Höhe 0, obwohl der Inhalt darunter liegt, setzt die App einen Ersatzwert nach Gerätegröße. So deckt die Fläche oben den Text ab, und nichts erscheint verwischt.
+
 ## Update 17 (Version 42) – Überschneidungen, Pop-ups, Garmin-Fehler 400
 Anleitung: `LIESMICH-UPDATE-17.txt`. Garmin: `docs/GARMIN-FEHLER-400.md`. Design: `docs/DESIGN-AUDIT.md`. Prüfberichte: `docs/layout-audit/`. Tests: `docs/TESTBERICHT-UPDATE17.md`. Keine Datenbank-Änderung (Schema bleibt 18), keine Funktion entfernt.
 - Garmin 400: Token-Tausch genau nach Garmin-Anleitung (eine Anfrage, `Authorization: ApiKey`, kein Inhalt). Der Schlüssel wird von unsichtbaren Zeichen gereinigt, Länge und Form werden vor dem Senden geprüft, nach dem Speichern wird zurückgelesen und verglichen. Der Fehler steht in klarem Deutsch mit Details und Garmins Antwort (nie Schlüssel, nie Messwerte). Bei „nicht freigegeben“ werden Datei-Import und Apple-Health-Kurzbefehl angeboten.

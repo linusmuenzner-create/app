@@ -340,7 +340,7 @@ final class Garmin
         $ch = curl_init($url);
         $respHeaders = [];
         curl_setopt_array($ch, [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 25, CURLOPT_CONNECTTIMEOUT => 8,
-            CURLOPT_HTTPHEADER => array_merge(['Accept: application/json, application/octet-stream;q=0.8', 'User-Agent: dirks3n-private/1.0'], $headers),
+            CURLOPT_HTTPHEADER => array_merge(['User-Agent: dirks3n-private/1.0'], self::hasHeader($headers, 'Accept') ? [] : [self::ACCEPT_DEFAULT], $headers),
             CURLOPT_HEADERFUNCTION => function ($c, $h) use (&$respHeaders) { $p = explode(':', $h, 2); if (count($p) === 2) $respHeaders[strtolower(trim($p[0]))] = trim($p[1]); return strlen($h); }]);
         if ($body !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
         $res = curl_exec($ch);
@@ -349,6 +349,18 @@ final class Garmin
         curl_close($ch);
         if ($res === false) return [0, '', ['error' => $err]];
         return [$status, (string)$res, $respHeaders];
+    }
+
+    /**
+     * Antwortformate für normale Abrufe. Früher stand hier nur JSON und Binärdaten: Garmin antwortete dann mit HTTP 406
+     * („nicht annehmbar“), wenn es etwas anderes schicken wollte. Jetzt ist jedes Format erlaubt, JSON nur bevorzugt.
+     */
+    public const ACCEPT_DEFAULT = 'Accept: application/json, application/octet-stream;q=0.9, */*;q=0.5';
+
+    private static function hasHeader(array $headers, string $name): bool
+    {
+        foreach ($headers as $h) if (stripos($h, $name . ':') === 0) return true;
+        return false;
     }
 
     private static function pause(float $s): void
@@ -378,7 +390,8 @@ final class Garmin
         // Andere Formen werden bei Garmin nicht mehr geraten: Sie verdeckten die echte Antwort (früher stand am Ende nur der Code der letzten Form).
         $official = (bool)preg_match('~^https://[^/]*garmin\.com/~i', $c['token_url']);
         if ($official) {
-            $tries = [['apikey_header', ['Authorization: ApiKey ' . $key], null]];
+            // „Accept: */*“ wie curl in der Garmin-Anleitung: Garmin darf in jedem Format antworten (sonst HTTP 406).
+            $tries = [['apikey_header', ['Accept: */*', 'Authorization: ApiKey ' . $key], null]];
         } else {
             $styles = array_keys(self::TOKEN_STYLES);
             if ($c['token_style'] && isset(self::TOKEN_STYLES[$c['token_style']])) $styles = array_values(array_unique(array_merge([$c['token_style']], $styles)));
@@ -409,8 +422,14 @@ final class Garmin
                 return $tok;
             }
             $first ??= [$st, $body, (array)$rh];
+            // 406 = Garmin mag das verlangte Antwortformat nicht: höchstens zwei weitere Formate, sonst nichts raten
+            if ($official && $st === 406 && $i < 2) {
+                $tries[] = ['apikey_header', [$i === 0 ? 'Accept: application/json' : 'Accept: text/plain', 'Authorization: ApiKey ' . $key], null];
+                $first = [$st, $body, (array)$rh];
+                continue;
+            }
             if ($official && $i === 0 && in_array($st, [411, 415], true)) {
-                $tries[] = ['apikey_header', ['Authorization: ApiKey ' . $key, 'Content-Type: application/json'], ''];
+                $tries[] = ['apikey_header', ['Accept: */*', 'Authorization: ApiKey ' . $key, 'Content-Type: application/json'], ''];
                 $first = [$st, $body, (array)$rh];
                 continue;
             }
@@ -454,10 +473,11 @@ final class Garmin
             $st >= 500 => ['code' => 'garmin_stoerung', 'title' => 'Garmin hat gerade eine Störung', 'text' => "Garmin antwortet mit einem Serverfehler (HTTP $st). Am Schlüssel liegt das nicht.", 'action' => 'Später noch einmal testen.'],
             $has(['expired', 'abgelaufen']) => ['code' => 'abgelaufen', 'title' => 'Schlüssel abgelaufen', 'text' => 'Garmin sagt: Der Schlüssel ist abgelaufen.', 'action' => $renew],
             $st === 403 || $has(['not enabled', 'not eligible', 'not allowed', 'not authorized for', 'forbidden', 'access denied', 'program', 'consent']) => ['code' => 'nicht_freigegeben', 'title' => 'Zugang nicht freigegeben', 'text' => 'Garmin sagt: Dein Konto oder Gerät ist für die Personal API nicht freigegeben.', 'action' => 'Prüfen, ob du in Garmin Connect die Bedingungen der Personal API angenommen hast. Wenn Garmin den Zugang nicht anbietet, kann die App das nicht umgehen. ' . $fallback, 'fallback' => true],
+            $st === 406 => ['code' => 'antwortformat', 'title' => 'Garmin will in einem anderen Format antworten', 'text' => 'Garmin antwortet mit HTTP 406 („nicht annehmbar“). Das heißt: Die App hat ein Antwortformat verlangt, das Garmin nicht liefert. Am Schlüssel liegt das nicht.', 'action' => 'Seit Version 43 lässt die App jedes Antwortformat zu. Bitte noch einmal „Verbindung testen“ tippen. Kommt 406 wieder: Schick mir einen Screenshot von „Details“.'],
             $st === 404 => ['code' => 'adresse', 'title' => 'Garmin kennt die Adresse nicht', 'text' => 'Die Token-Adresse antwortet mit „nicht gefunden“ (HTTP 404). Vielleicht hat Garmin die Schnittstelle geändert.', 'action' => 'Schick mir einen Screenshot von „Details“. ' . $fallback, 'fallback' => true],
             $st === 401 || $has(['invalid', 'unknown', 'not found', 'unauthorized', 'bad credentials', 'malformed']) => ['code' => 'unbekannt', 'title' => 'Garmin kennt den Schlüssel nicht', 'text' => 'Garmin sagt: Schlüssel unbekannt oder ungültig. Meist ist er beim Kopieren unvollständig geworden, oder er wurde in Garmin Connect gelöscht.', 'action' => $renew],
             $st === 400 => ['code' => 'abgelehnt', 'title' => 'Garmin lehnt die Anfrage ab', 'text' => 'Garmin antwortet mit „ungültige Anfrage“ (HTTP 400). Am häufigsten ist der Schlüssel beim Kopieren unvollständig geworden oder abgelaufen.', 'action' => $renew . ' Hilft das nicht: Schick mir einen Screenshot von „Details“.'],
-            default => ['code' => 'sonst', 'title' => 'Garmin hat den Schlüssel nicht angenommen', 'text' => "Garmin antwortet mit HTTP $st.", 'action' => $renew],
+            default => ['code' => 'sonst', 'title' => 'Garmin hat die Anfrage nicht angenommen', 'text' => "Garmin antwortet mit HTTP $st. Ob es am Schlüssel liegt, steht unter „Details“ in Garmins Antwort.", 'action' => 'Schick mir einen Screenshot von „Details“. Wenn dort „invalid“ oder „expired“ steht: ' . $renew],
         };
         return $r + ['status' => max(0, $st), 'fallback' => $r['fallback'] ?? false];
     }
