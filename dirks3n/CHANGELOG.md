@@ -1,5 +1,19 @@
 # Änderungen
 
+## Update 17 Lernphase (Version 44) – neuer Gesamtplan bis zum TMSnat am 8.5.2027
+Anleitung: `LIESMICH-UPDATE-17-LERNPHASE.txt`. Plan, Wochenübersicht, Machbarkeit, Abnahme, offene Fragen: `docs/UPDATE17-LERNPHASE.md`. Bestandsaufnahme und Wechsel: `docs/PLAN-ERSETZEN.md`. Tests: `docs/TESTBERICHT-UPDATE17-LERNPHASE.md`. Datenbank: Migration 19 (Tabelle `d3_nw_switch`, Spalte `d3_nw_plan.slot`), Rückweg `private/sql/rollback19.sql`.
+- Lernfreie Woche 31.12.–3.1.: keine Blöcke, keine Tests, keine Sonntagsnachricht, Serie bleibt. Karten und Fragen freiwillig.
+- Planwechsel als neue Version desselben Plans (gleiche IDs): Vorschau „gelöscht / ersetzt / bleibt“, Übernehmen nur mit Bestätigung und Backup, „Alten Plan wiederherstellen“ bis zur Bestätigung, automatisch aktiv am Stichtag 4.1. (Einstellung).
+- Phasen: P1 Chemie 4.–16.1., P2 Biologie/Physik/Mathematik verzahnt 18.1.–13.3. mit 25 Min. Untertest, P3 Üben 15.3.–7.5., letzte Woche leicht.
+- Wöchentlicher Puffer (60 Min., Samstag), Verpasstes zuerst in den Puffer, sonst Neuverteilung mit Protokoll („Neue Verteilung: +12 Min. pro Tag“).
+- Sonntagspensum ab 10.1., erste Woche als Vorschau am 2./3.1., Montag-Warnung, „Importiere heute“.
+- Machbarkeit je Phase mit Optionen ab 10 % Abweichung, die App entscheidet nicht allein. 9 Regeln geprüft (Planprüfung 11 neu).
+- Probetests: 7.3. NW halbe Länge, Teilsimulationen wöchentlich in Phase 3, volle Länge 25.4. und 2.5., mit Uhr, Kennzeichnung KI/NACHBAU/ORIGINAL und Auswertung „Schätzung, keine Garantie“.
+- Selbsteinschätzung 1–5 je Untertest beeinflusst die Reihenfolge.
+- Lern-Tab: Zeitstrahl mit Phase 0–3, freien Tagen, Test-Markern und heute; Wochenübersicht; Plan-Versionen.
+- Behoben: Planzeilen für heute blieben stehen, wenn der Teil schon anders erledigt war (jetzt „erledigt“). Vergangene Tage in „Tag für Tag“ mit ausreichendem Kontrast.
+- Neuer Test `private/tests/lernphase.php` (50 Prüfungen, mit Zufallsfällen).
+
 ## Update 17b (Version 43) – Garmin HTTP 406, Statusleiste
 - Garmin: Token-Tausch mit `Accept: */*` wie in der Garmin-Anleitung (vorher nur JSON/Binär erlaubt, Garmin antwortete mit 406). Normale Abrufe erlauben jedes Format. Eigene Meldung für 406. Tests: garmin_fehler.php 38/38.
 - Statusleiste: Meldet iOS in der Vollbild-App die Höhe 0, obwohl der Inhalt darunter liegt, setzt die App einen Ersatzwert nach Gerätegröße. So deckt die Fläche oben den Text ab, und nichts erscheint verwischt.

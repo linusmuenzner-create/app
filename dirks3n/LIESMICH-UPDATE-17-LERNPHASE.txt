@@ -1,0 +1,43 @@
+dirks3n – Update 17 Lernphase (Version 44)
+==========================================
+
+Inhalt: Neuer Gesamtplan bis zum TMSnat am Sa 8.5.2027. Lernfreie Woche 31.12. bis 3.1.,
+dann Phase 1 Chemie (4.–16.1.), Phase 2 Rest NW und Untertests (18.1.–13.3.),
+Phase 3 Üben mit Probetests (15.3.–7.5.). Puffer jede Woche, ehrliche Machbarkeit, Probetests.
+Es wird nichts gelöscht, was du gelernt oder eingetragen hast.
+
+Am besten noch heute (30.12.) einspielen, damit die lernfreie Woche ab morgen gilt.
+
+Einspielen (ALL-INKL, per FTP)
+1. Datenbank im KAS sichern (phpMyAdmin > Exportieren). Die App legt zusätzlich selbst ein Backup an.
+2. Den Ordner public/ ins Webverzeichnis hochladen, private/ in den privaten Ordner (überschreiben).
+   NICHT überschreiben: private/config.php, private/backups/, private/uploads/, private/keys/
+   Der Ordner tools/ gehört NICHT auf den Server.
+3. Die App am iPhone öffnen. Version 44 wird automatisch geladen.
+   Beim ersten Öffnen läuft die Datenbank-Änderung 19 (eine neue Tabelle, eine neue Spalte).
+   Vorher legt die App das Backup "vor-lernphase" an.
+   Falls noch das alte Aussehen erscheint: App ganz schließen und neu öffnen.
+
+Neuen Plan übernehmen
+1. Lernen > Plan > "Vorschau ansehen". Du siehst, was gelöscht, ersetzt und was bleibt.
+   Bis hier wird nichts geändert.
+2. "Neuen Plan übernehmen" und bestätigen. Die App legt vorher ein Backup an.
+   Das dauert einige Sekunden.
+3. Wenn du nichts tust, wird der neue Plan am Mo 4.1. automatisch aktiv.
+4. Gefällt dir der neue Plan nicht: "Alten Plan wiederherstellen". Das geht, bis du
+   "Neuen Plan bestätigen" tippst.
+5. Wenn alles passt: "Neuen Plan bestätigen". Der alte Plan bleibt als Version archiviert.
+
+Vereinsplan, Fußball und eigene Termine werden nie verändert.
+
+Falls etwas schiefgeht (nur im Notfall)
+1. In der App "Alten Plan wiederherstellen" benutzen, wenn der neue Plan schon übernommen ist.
+2. Dann private/sql/rollback19.sql in phpMyAdmin ausführen (Reiter SQL, Inhalt einfügen, OK).
+3. Die alten Dateien von Version 43 wieder hochladen.
+Oder: die Sicherung aus Schritt 1 in phpMyAdmin importieren.
+
+Mehr dazu:
+  docs/UPDATE17-LERNPHASE.md   Phasen, Wochenübersicht 4.1.–8.5., Machbarkeit, Abnahmeliste, offene Fragen
+  docs/PLAN-ERSETZEN.md        Bestandsaufnahme und was beim Wechsel genau passiert
+  docs/TESTBERICHT-UPDATE17-LERNPHASE.md   Tests
+Bilder: screenshots/update17-lernphase/

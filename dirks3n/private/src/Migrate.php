@@ -8,9 +8,9 @@ declare(strict_types=1);
  */
 final class Migrate
 {
-    public const LATEST = 18;
+    public const LATEST = 19;
     /** Name der Sicherung vor dem jeweils neuesten Umbau */
-    private const BACKUP_LABEL = [7 => 'vor-lernumbau', 8 => 'vor-lernumbau', 11 => 'vor-lernphase-nw', 12 => 'vor-nw-analyse', 13 => 'vor-wochenpensum', 14 => 'vor-stabiler-plan', 15 => 'vor-update12-design', 16 => 'vor-update13', 17 => 'vor-update14', 18 => 'vor-update15'];
+    private const BACKUP_LABEL = [7 => 'vor-lernumbau', 8 => 'vor-lernumbau', 11 => 'vor-lernphase-nw', 12 => 'vor-nw-analyse', 13 => 'vor-wochenpensum', 14 => 'vor-stabiler-plan', 15 => 'vor-update12-design', 16 => 'vor-update13', 17 => 'vor-update14', 18 => 'vor-update15', 19 => 'vor-lernphase'];
     private static bool $checked = false;
 
     public const SQL_NUTRITION = "CREATE TABLE IF NOT EXISTS d3_nutrition (
@@ -308,6 +308,11 @@ final class Migrate
                     $gc['interval_day_min'] = 5; $gc['interval_night_min'] = 30;
                     Settings::set('garmin_cfg', $gc);
                 }
+                break;
+            case 19: // Update 17 Lernphase: Planwechsel ab 4.1. (Schnappschuss-Tabelle, Puffer-Kennzeichen an Planzeilen)
+                self::runCreates('update19.sql');
+                if (Aggregator::hasTable('d3_nw_plan')) self::addColumn('d3_nw_plan', 'slot', "VARCHAR(10) NOT NULL DEFAULT ''");
+                Aggregator::resetTableCache();
                 break;
         }
     }

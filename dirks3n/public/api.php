@@ -597,6 +597,48 @@ try {
         case 'lern_phases':
             Http::json(NwPlan::phases());
 
+        // ------------------------------------------------------------ Update 17 Lernphase: Planwechsel ab 4.1., Machbarkeit, Wochenübersicht, Probetests
+        case 'lern_switch_status':
+            Http::json(LernPhase::status());
+
+        case 'lern_switch_preview':   // rechnet den Wechsel in einer Transaktion und rollt sie zurück – ändert nichts
+            Http::json(LernPhase::preview());
+
+        case 'lern_switch_apply':
+            $b = $post();
+            Http::json(LernPhase::apply(!empty($b['confirm'])));
+
+        case 'lern_switch_rollback':
+            $b = $post();
+            if (empty($b['confirm'])) Http::json(['error' => 'Bitte bestätigen.'], 400);
+            Http::json(LernPhase::rollback());
+
+        case 'lern_switch_confirm':
+            $b = $post();
+            if (empty($b['confirm'])) Http::json(['error' => 'Bitte bestätigen.'], 400);
+            Http::json(LernPhase::confirm());
+
+        case 'lern_plan17':
+            Http::json(LernPhase::plan17());
+
+        case 'lern_probe_list':
+            Http::json(Probetest::overview());
+
+        case 'lern_probe_start':
+            $b = $post();
+            Http::json(Probetest::start((int)($b['session_id'] ?? 0)));
+
+        case 'lern_probe_get':
+            Http::json(Probetest::get((int)($_GET['id'] ?? 0)));
+
+        case 'lern_probe_answer':
+            $b = $post();
+            Http::json(Probetest::answer((int)($b['id'] ?? 0), (string)($b['key'] ?? ''), $b));
+
+        case 'lern_probe_finish':
+            $b = $post();
+            Http::json(Probetest::finish((int)($b['id'] ?? 0), isset($b['used_min']) ? (int)$b['used_min'] : null));
+
         case 'lern_home':
             Http::json(Lern::home());
 

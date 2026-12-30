@@ -164,6 +164,8 @@ final class WeekPlan
         $log = [];
         $wd = (int)now()->format('N');
         $h = (int)now()->format('G');
+        // Update 17 Lernphase: keine Sonntagsnachricht in der lernfreien Woche (31.12.–3.1.)
+        if ($wd === 7 && $h >= 17 && class_exists('NwPlan') && NwPlan::available() && NwPlan::isPause(today()) && (NwPlan::newRules() || LernPhase::applied())) return $log;
         if ($wd === 7 && $h >= 17) {
             $mon = (new DateTimeImmutable('monday next week'))->format('Y-m-d');
             $key = 'sunday-plan-' . $mon;

@@ -91,7 +91,7 @@ final class Lern
             'imports' => Migrate::hasColumn('d3_nw_units', 'import_status') ? array_count_values(array_column(Db::all('SELECT import_status FROM d3_nw_units WHERE active = 1 AND learn = 1'), 'import_status')) : [],
             'warnings' => array_slice(array_values(array_filter((array)Settings::get('tms_conflicts', []), fn($w) => in_array($w['type'] ?? '', ['zu_voll', 'phase1', 'knapp', 'lang'], true))), 0, 3),
             'sunday' => (int)(new DateTimeImmutable($today))->format('N') === 7,
-        ];
+        ] + (class_exists('LernPhase') && NwPlan::available() ? ['phase17' => LernPhase::homeExtras()] : []);
     }
 
     // ------------------------------------------------------------------ Kurz-Check je Einheit (B5)

@@ -25,7 +25,7 @@ final class TmsPlan
         'hinweise' => 'Hinweise lesen', 'lesen' => 'Lesen', 'einleitung' => 'Strategie lernen', 'simulation' => 'Simulation',
         'fl_ein' => 'Fakten lernen: Einprägen', 'fl_wieder' => 'Fakten lernen: Wiedergabe', 'karten' => 'Karteikarten', 'wiederholen' => 'Wiederholen',
         'natfragen' => 'Nat-Fragen', 'strategie' => 'Strategie-Training',
-        'nw_lernen' => 'Unterkapitel lernen', 'nw_test' => 'Abschlusstest 20 min', 'nw_reserve' => 'Reserve', 'nw_sonntag' => 'Sonntagstest', 'nw_final' => 'Großer Abschlusstest', 'nw_untertest' => 'Andere Untertests', 'nw_reparatur' => 'Reparatur', 'zwischentest' => 'Zwischentest', 'boss' => 'Wochen-Boss', 'generalprobe' => 'Generalprobe', 'pause' => 'Pause', 'leicht' => 'Locker wiederholen',
+        'nw_lernen' => 'Unterkapitel lernen', 'nw_test' => 'Abschlusstest 20 min', 'nw_reserve' => 'Reserve', 'nw_sonntag' => 'Sonntagstest', 'nw_final' => 'Großer Abschlusstest', 'nw_untertest' => 'Andere Untertests', 'nw_reparatur' => 'Reparatur', 'nw_puffer' => 'Puffer', 'nw_wdh' => 'Wiederholung', 'nw_probe' => 'Probetest', 'zwischentest' => 'Zwischentest', 'boss' => 'Wochen-Boss', 'generalprobe' => 'Generalprobe', 'pause' => 'Pause', 'leicht' => 'Locker wiederholen',
     ];
     private const STRAT = ['mng', 'qfp', 'dt', 'aps', 'tv'];
 
@@ -181,6 +181,8 @@ final class TmsPlan
     public static function ensureFresh(): ?array
     {
         if (!self::available()) return null;
+        // Update 17 Lernphase: am Stichtag wird der neue Plan automatisch aktiv (falls du ihn nicht vorher übernommen hast)
+        if (class_exists('LernPhase')) LernPhase::autoActivate();
         $dirty = Settings::get('tms_dirty', null);
         $last = (string)Settings::get('tms_regen_day', '');
         $missed = (int)Db::value("SELECT COUNT(*) FROM d3_tms_sessions WHERE day < ? AND status = 'geplant'", [today()]);
@@ -1018,6 +1020,28 @@ final class TmsPlan
                 $r['ref'] = ['unit_id' => $nu['id'], 'plan_id' => $it['plan_id'] ?? null, 'part_id' => $p['part_id'] ?? null, 'part_no' => $p['part_no'], 'part_of' => $p['part_of'], 'page_from' => $p['page_from'], 'page_to' => $p['page_to'],
                     'pages' => $p['page_to'] - $p['page_from'] + 1, 'effort' => round($p['effort'], 2), 'est' => (int)round($p['est']), 'relevance' => $nu['relevance'], 'subject' => $nu['subject'], 'chapter' => $nu['chapter_nr'] . ' ' . $nu['chapter_title']];
                 $r['plan_key'] = !empty($p['part_id']) ? 'nwp:' . $p['part_id'] : 'nw:' . $nu['id'] . ':' . $p['part_no'];
+                if (!empty($it['puffer'])) { $r['title'] = 'Puffer: ' . $r['title']; $r['detail'] = 'Nachgeholt im Pufferblock (verpasst). ' . $r['detail']; $r['ref']['puffer'] = true; }
+                break;
+            case 'nw_puffer':
+                $r['subtest'] = 'nw'; $r['book'] = 'nw';
+                $r['title'] = 'Puffer (' . (int)$it['minutes'] . ' min)';
+                $r['detail'] = 'Fester Puffer der Woche. Hier landet zuerst, was du verpasst hast. Ist nichts offen: fällige Karten wiederholen oder Lücken aus dem Sonntagstest schließen.';
+                $r['plan_key'] = 'nwb:' . $day;
+                break;
+            case 'nw_wdh':
+                $r['subtest'] = 'nw'; $r['book'] = 'nw';
+                $r['title'] = !empty($it['light']) ? 'Ruhige Wiederholung (freiwillig)' : 'Wiederholung Naturwissenschaften';
+                $r['detail'] = !empty($it['light']) ? 'Tag vor dem Test: kein Test, nur kurz fällige Karten, wenn du magst. Früh schlafen.'
+                    : 'Kein neuer Stoff. Fällige Karten und Übungsfragen, danach rote und gelbe Lernziele aus der Wissenslandkarte.';
+                $r['plan_key'] = 'nww:' . $day;
+                break;
+            case 'nw_probe':
+                $pb = $it['probe'];
+                $r['subtest'] = 'nw'; $r['book'] = 'nw';
+                $r['title'] = $pb['title'];
+                $r['detail'] = $pb['detail'];
+                $r['ref'] = ['probe' => $pb['kind'], 'part' => $pb['part'], 'subtests' => $pb['subtests'], 'limit' => (int)$it['minutes']];
+                $r['plan_key'] = 'nwx:' . $day . ':' . $pb['part'];
                 break;
             case 'nw_test':
                 $r['subtest'] = 'nw'; $r['book'] = 'nw';
@@ -1036,7 +1060,7 @@ final class TmsPlan
             case 'nw_untertest':
                 $t = $it['task'];
                 $r['subtest'] = $t['subtest']; $r['book'] = 'nw';
-                $r['title'] = $t['short'] . ': ' . ($t['unit'] ? $t['unit']['title'] : 'Übung') . ' (' . (int)$it['minutes'] . ' min)';
+                $r['title'] = (!empty($it['ueben']) ? 'Üben ' : '') . $t['short'] . ': ' . ($t['unit'] ? $t['unit']['title'] : 'Übung') . ' (' . (int)$it['minutes'] . ' min)';
                 $tu = $t['unit'];
                 $where = $tu ? ($tu['kind'] === 'einleitung' ? 'Einleitung im Übungsbuch lesen und die Strategie an den ersten Beispielen ausprobieren' : 'Simulation ' . ($tu['sim_no'] ?? '') . ($tu['page_from'] ? ' (S. ' . $tu['page_from'] . '–' . $tu['page_to'] . ')' : '') . ' aus deinem Übungsbuch: so viele Aufgaben wie in die Zeit passen, mit Stoppuhr')
                     : 'Aufgaben aus deinem Übungsbuch mit Stoppuhr';

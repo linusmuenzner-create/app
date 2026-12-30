@@ -536,3 +536,30 @@ a.b16 { display: block; color: var(--c-text); font-weight: inherit; }
 .header > :first-child, .sec-h > :first-child { min-width: 0; }
 /* Teilbereitschaft-Kacheln: Silbentrennung statt Buchstaben-Umbruch ("Beweglich-keit" statt "Beweglichkei t") */
 .rdy-pt .small { overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }
+
+/* Update 17 Lernphase: Zeitstrahl mit freien Tagen und Test-Markern, Planwechsel-Vorschau, Wochenübersicht, Probetest */
+.phbar .fd { position: absolute; top: 0; bottom: 0; min-width: 2px; background: color-mix(in srgb, var(--c-text-3) 45%, transparent); pointer-events: none; }
+.phbar .mk { position: absolute; bottom: 2px; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--c-bg); pointer-events: none; }
+.phbar .mk-sonntag { background: var(--a-learn); }
+.phbar .mk-probe { background: var(--c-warning); width: 10px; height: 10px; }
+.phbar .mk-pruefung { background: var(--c-danger); width: 12px; height: 12px; bottom: auto; top: 50%; transform: translateY(-50%); }
+.phleg .lg { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.phleg .lg-fd { border-radius: 2px; background: color-mix(in srgb, var(--c-text-3) 45%, transparent); }
+.phleg .lg-sonntag { background: var(--a-learn); } .phleg .lg-probe { background: var(--c-warning); } .phleg .lg-pruefung { background: var(--c-danger); }
+.phleg .lg-now { width: 2px; height: 10px; border-radius: 1px; background: var(--c-text); }
+.ph.ph0 { background: color-mix(in srgb, var(--c-text-3) 25%, transparent); }
+.sw17 { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--c-hairline); }
+.sw17 .list2 { max-height: 320px; overflow: auto; }
+.wk17 li .tag { margin-left: 4px; }
+.wk17 li.now { background: color-mix(in srgb, var(--a-learn) 10%, transparent); }
+.pq { padding: 10px 0; border-top: 1px solid var(--c-hairline); }
+.pq:first-of-type { border-top: 0; }
+.pq-stem { margin: 4px 0 8px; overflow-wrap: anywhere; }
+.pq-opts { display: grid; gap: 8px; }
+.pq-opts .opt { width: 100%; }
+.pf-clock { position: sticky; top: calc(var(--safe-t) + 8px); z-index: var(--z-sticky); padding: 10px 14px; font-variant-numeric: tabular-nums; }
+/* Vergangene Tage und verpasste Zeilen: nicht mehr über Deckkraft abschwächen (Kontrast), sondern über Farbe und Durchstreichen */
+.nw-past, .nw-row.missed { opacity: 1; }
+.nw-past .nw-dh, .nw-row.missed .nw-ulink { color: var(--c-text-2); }
+.imp17 .grow, .imp17 .grow a, .imp17 .grow b { min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; hyphens: auto; white-space: normal; }
+.imp17 .grow a { display: block; }

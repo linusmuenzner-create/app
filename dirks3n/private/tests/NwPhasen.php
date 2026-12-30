@@ -61,7 +61,8 @@ final class NwPhasen
         // 5) Reihenfolge innerhalb eines Fachs (Teil 1 vor Teil 2)
         $pos = []; foreach ($open as $i => $p) $pos[$p['part_id']] = $i;
         $lastBySub = [];
-        foreach ($rows as $r) { $s = (int)$r['subject_id']; $i = $pos[(int)$r['part_id']] ?? -1; if ($i < ($lastBySub[$s] ?? -1)) $bad[] = "I5 Reihenfolge Fach $s am {$r['day']}"; $lastBySub[$s] = max($lastBySub[$s] ?? -1, $i); }
+        foreach ($rows as $r) { if (($r['slot'] ?? '') === 'puffer') continue;   // Update 17: Verpasstes im Pufferblock ist bewusst außer der Reihe
+            $s = (int)$r['subject_id']; $i = $pos[(int)$r['part_id']] ?? -1; if ($i < ($lastBySub[$s] ?? -1)) $bad[] = "I5 Reihenfolge Fach $s am {$r['day']}"; $lastBySub[$s] = max($lastBySub[$s] ?? -1, $i); }
         // 7) jeder Lernblock verweist auf eine gültige Planzeile/Einheit
         $ids = array_flip(array_map(fn($r) => (int)$r['id'], $rows));
         foreach (Db::all("SELECT id, ref_json FROM d3_tms_sessions WHERE day >= ? AND kind = 'nw_lernen' AND status = 'geplant'", [$from]) as $x) {

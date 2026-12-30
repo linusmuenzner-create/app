@@ -14,7 +14,7 @@
   const AMPEL = { gruen: 'grün', gelb: 'gelb', rot: 'rot' };
   const KIND_ICON = { lesen: 'book', hinweise: 'info', einleitung: 'spark', simulation: 'timer', generalprobe: 'flag', fl_ein: 'clock', fl_wieder: 'timer', karten: 'list', leicht: 'list',
     wiederholen: 'refresh', natfragen: 'target', zwischentest: 'flag', boss: 'trophy', pause: 'pause', strategie: 'spark',
-    nw_lernen: 'book', nw_test: 'timer', nw_reserve: 'refresh', nw_sonntag: 'flag', nw_final: 'flag', nw_untertest: 'target', nw_reparatur: 'refresh' };
+    nw_lernen: 'book', nw_test: 'timer', nw_reserve: 'refresh', nw_sonntag: 'flag', nw_final: 'flag', nw_untertest: 'target', nw_reparatur: 'refresh', nw_puffer: 'shield', nw_wdh: 'refresh', nw_probe: 'flag' };
   const fcls = (s) => (s.book ? 'f-' + s.book : s.subtest ? 'f-' + s.subtest : '');
   D.fcls = fcls;
 
@@ -176,6 +176,7 @@
     const limit = isTimed ? Number((s.ref && s.ref.limit) || s.minutes) : s.minutes;
     const open = s.status === 'geplant';
     const nwTest = ['nw_test', 'nw_sonntag', 'nw_final'].includes(s.kind);
+    const probe = s.kind === 'nw_probe';
     const t = getTimer(id);
     $app.innerHTML = `${topbar()}<a class="backlink" href="#/lernen">${ico('prev', 'sm')}Lernen</a>
       <header class="header" style="margin-top:4px"><div><div class="eyebrow">${esc(dayLabel(s.day, { weekday: 'long', day: 'numeric', month: 'long' }))}${s.time ? ' · ' + esc(s.time) : ''} · ${s.minutes} min</div><h1 style="font-size:26px">${esc(s.title)}</h1></div></header>
@@ -183,9 +184,10 @@
         <p style="margin:0">${esc(s.detail)}</p>
         ${s.unit && s.unit.est_end ? `<p class="small" style="color:var(--warning);margin:8px 0 0">Das Ende dieses Abschnitts ist geschätzt. Wenn es anders ist: in „Stoff“ korrigieren.</p>` : ''}
         ${blockExtra(s)}</section>
+      ${s.kind === 'nw_probe' ? `<a class="btn ${open ? 'primary' : 'ghost'} block" href="#/lernen/probe/${s.id}" style="margin:10px 0">${ico('flag', 'sm')}${open ? 'Probetest starten' : 'Probetest und Auswertung ansehen'}</a><p class="small muted" style="margin:0 0 10px">Feste Zeit je Untertest. Auswertung danach: Schätzung, keine Garantie.</p>` : ''}
       ${nwTest ? `<a class="btn ${open ? 'primary' : 'ghost'} block" href="#/lernen/nw/test/${s.id}" style="margin:10px 0">${ico('timer', 'sm')}${open ? 'Test starten' : 'Test und Ergebnis ansehen'}</a>
         <p class="small muted" style="margin:0 0 10px">${s.kind === 'nw_test' ? 'Mischung: 40 % Stoff von heute, 40 % fällige Karten, 20 % Schwachstellen.' : `Etwa ${Math.max(3, Math.floor(s.minutes / 1.5))} Fragen (1,5 min je Frage). Rote Unterkapitel sind immer dabei.`} Der Termin wird beim Beenden automatisch abgehakt.</p>` : ''}
-      ${open && !nwTest ? `<section class="card" id="timerCard"><div class="card-title">${ico('timer', 'sm')}${isTimed ? `Timer – echtes Zeitlimit ${limit} min` : 'Lernzeit'}</div>
+      ${open && !nwTest && !probe ? `<section class="card" id="timerCard"><div class="card-title">${ico('timer', 'sm')}${isTimed ? `Timer – echtes Zeitlimit ${limit} min` : 'Lernzeit'}</div>
         <div class="timer-big" id="tm">${isTimed ? mmss(limit * 60) : '0:00'}</div>
         <div class="row" style="gap:8px"><button class="btn primary grow" id="tmStart">${ico('play', 'sm')}${t ? 'Läuft' : 'Start'}</button><button class="btn ghost" id="tmReset">${ico('refresh', 'sm')}</button></div></section>` : ''}
       <div id="doneArea"></div>
@@ -246,7 +248,7 @@
 
   function renderDoneForm(s, isTimed) {
     const area = document.getElementById('doneArea');
-    if (['nw_test', 'nw_sonntag', 'nw_final'].includes(s.kind)) return;   // wird über den Test selbst abgehakt
+    if (['nw_test', 'nw_sonntag', 'nw_final', 'nw_probe'].includes(s.kind)) return;   // wird über den Test selbst abgehakt
     const id = s.id;
     const usedNow = () => { const t = getTimer(id); return t ? Math.max(1, Math.round((Date.now() - t.start) / 60000)) : ''; };
     const finish = async (btn, body) => {
